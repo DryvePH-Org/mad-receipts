@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { applyScanAnswer } from "@/lib/docs/bot-scan";
-import { dispatch, isScanJob } from "@/lib/grokbot/client";
+import { dispatch, isScanJob, isSoldSheetJob } from "@/lib/grokbot/client";
 import { defaultGrokbotDeps } from "@/lib/grokbot/store";
 import { receiveAnswer, tokenMatches } from "@/lib/grokbot/client";
 
@@ -34,5 +34,7 @@ export async function POST(request: Request) {
   if (r.status === 200) after(() => dispatch(deps).then(() => undefined, () => undefined));
   // a scan answer is turned into readings in the background; the bot is answered at once
   if (r.status === 200 && isScanJob(job)) after(() => applyScanAnswer(job).then(() => undefined, (e) => console.warn(`[docs] could not apply a scan answer: ${e instanceof Error ? e.message : "unknown"}`)));
+  // the sheet grokbot wrote SOLD INFORMATION: the request takes its answer, and the sheet is copied again
+  if (r.status === 200 && isSoldSheetJob(job)) after(() => import("@/lib/soldinfo/requests").then((m) => m.applySoldSheetAnswer(job)).then(() => undefined, (e) => console.warn(`[soldinfo] could not apply the sheet grokbot's answer: ${e instanceof Error ? e.message : "unknown"}`)));
   return Response.json(r.body, { status: r.status });
 }

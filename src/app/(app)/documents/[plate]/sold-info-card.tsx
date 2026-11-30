@@ -6,6 +6,8 @@ import { formatDate } from "@/lib/dates";
 import { rowLink, SOLD_INFO_SHEET_ID } from "@/lib/dashboard/sheets";
 import { soldInfoOf, type SoldInfoView } from "@/lib/soldinfo/copy-server";
 import { SOLD_INFO_TAB_GID } from "@/lib/soldinfo/parse";
+import { SoldSheetRequests } from "../../sold-info/requests-list";
+import { SoldSheetSendForm } from "../../sold-info/send-form";
 
 const STATE: Record<SoldInfoView["state"], { label: string; tone: Tone }> = {
   open: { label: "In process", tone: "zinc" }, transferred: { label: "Transferred CR back", tone: "amber" }, released: { label: "Released to client", tone: "emerald" }, attention: { label: "Needs attention", tone: "red" },
@@ -15,8 +17,9 @@ const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDig
 /** The car's row of the SOLD INFORMATION sheet (SOLD - FOR TRANSFER), as MAD last copied it. The sheet grokbot keeps the sheet; nothing is typed here. */
 export async function SoldInfoCard({ plate }: { plate: string }) {
   const rows = await soldInfoOf(plate).catch(() => []);
-  if (!rows.length) return null;
   return (
+    <>
+    {rows.length > 0 && (
     <Card id="sold-info">
       <CardHeader><CardTitle className="flex flex-wrap items-center gap-3">From the SOLD INFORMATION sheet {rows.map((r) => <Pill key={r.rowNo} tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>)}</CardTitle></CardHeader>
       <CardContent className="space-y-4 text-sm">
@@ -37,5 +40,14 @@ export async function SoldInfoCard({ plate }: { plate: string }) {
         </div>
       </CardContent>
     </Card>
+    )}
+    <Card id="sold-sheet-send">
+      <CardHeader><CardTitle>Send papers to the SOLD INFORMATION sheet</CardTitle></CardHeader>
+      <CardContent className="space-y-6">
+        <details className="text-sm"><summary className="cursor-pointer font-medium">Send to the sheet grokbot (the CR, the OR, the buyer&apos;s ID, a release note…)</summary><div className="mt-4"><SoldSheetSendForm plate={plate} /></div></details>
+        <SoldSheetRequests plate={plate} limit={5} />
+      </CardContent>
+    </Card>
+    </>
   );
 }

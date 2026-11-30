@@ -2,7 +2,7 @@
 
 Today staff send photos to the sheet grokbot in Telegram and it writes the **SOLD - FOR TRANSFER** tab of the SOLD INFORMATION sheet
 (`1wL7-ZeCPwu_BXRg16nhlODwNKIhDTa7Q5xq1GY5Tyo4`). From now on staff upload the same photos **in MAD** (the car's Sale and transfer tab, or
-Sold information). MAD files them in the car's Drive folder and sends the grokbot **one job**; the grokbot writes the sheet exactly as it does now
+Sold information). MAD keeps them (a private store, not the car's Drive folder) and sends the grokbot **one job**; the grokbot writes the sheet exactly as it does now
 (the row rules, the CHANGELOG tab, the colours) and answers MAD with what it did. MAD then copies the tab again and shows the staff the answer.
 
 MAD never writes the sheet. The grokbot never writes MAD's database.
@@ -53,9 +53,9 @@ makes MAD try again later; a `4xx` fails the job.
   "requested_by": "Ella Santos",
 
   "files": [
-    { "file_id": "6d1f…", "name": "20261130064221_cr.jpg", "doc": "cr", "url": "https://mad.dryveph.io/api/docs/scan-file/…" },
-    { "file_id": "8a2e…", "name": "20261130064222_or.jpg", "doc": "or", "url": "https://mad.dryveph.io/api/docs/scan-file/…" },
-    { "file_id": "91c4…", "name": "20261130064223_id.jpg", "doc": "buyer_id", "url": "https://mad.dryveph.io/api/docs/scan-file/…" }
+    { "file_id": "6d1f…", "name": "20261130064221_cr.jpg", "doc": "cr", "url": "https://<project>.supabase.co/storage/v1/object/sign/sold-sheet/NKF4771/…?token=…" },
+    { "file_id": "8a2e…", "name": "20261130064222_or.jpg", "doc": "or", "url": "https://<project>.supabase.co/storage/v1/object/sign/sold-sheet/NKF4771/…?token=…" },
+    { "file_id": "91c4…", "name": "20261130064223_id.jpg", "doc": "buyer_id", "url": "https://<project>.supabase.co/storage/v1/object/sign/sold-sheet/NKF4771/…?token=…" }
   ]
 }
 ```
@@ -68,7 +68,7 @@ makes MAD try again later; a `4xx` fails the job.
 | `sales_agent`, `date_sold`, `transmission`, `agreed_price`, `buyer_address` | What staff tell you today in the chat. `date_sold` is `YYYY-MM-DD` (write it as MM/DD/YYYY). `agreed_price` is a number of pesos or null (then use the amount written on the CR/OR, or flag it). `buyer_address` null means: use the buyer's ID. |
 | `note` | Anything else the staff typed. |
 | `files[].doc` | What staff said the photo is: `cr`, `or`, `buyer_id`, `deed`, `secretary_certificate`, `release_note`, `other`. Read every photo anyway; a mislabelled one is fine. |
-| `files[].url` | A link to the photo as a JPEG (HEIC is converted). No login is needed; each link works for **90 minutes**. Download them early. |
+| `files[].url` | A signed link to the photo as a JPEG of at most 2400 px (HEIC is converted in the browser). No login or header is needed; each link works for **90 minutes**, so download them early. A job that waited longer than that has stale links: answer `ok: false` with "links expired" and the person sends it again. |
 
 ## 2. grokbot → MAD: the answer
 
@@ -108,13 +108,13 @@ Could not do it:
 ```
 
 MAD's answers to your callback: `200` received; `401` the token does not match this job; `404` unknown job; `409` already answered;
-`413` over 2 MB; `400` not valid JSON.
+`413` over 512 KB; `400` not valid JSON.
 
 ## 3. What MAD does with the answer
 
-It stores the answer on the job, copies the SOLD - FOR TRANSFER tab again (so Sold information and the car's Sale and transfer tab show the new
-row), and shows the `summary` and the `flags` to the person who uploaded. A failed job is shown with its `error`; the photos stay in the car's
-folder, so the person can try again without uploading them twice.
+It stores the answer on the request, copies the SOLD - FOR TRANSFER tab again (so Sold information and the car's Sale and transfer tab show the new
+row), and shows the `summary` and the `flags` to the person who uploaded. A failed job is shown with its `error`; a job with no answer after 30 minutes is closed as failed.
+The person sends it again from the same form.
 
 ## Rules that stay the grokbot's
 

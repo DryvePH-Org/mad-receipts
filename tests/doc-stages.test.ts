@@ -9,7 +9,7 @@ describe("three scanners, one queue each", () => {
   it("each stage has its own action and its own bot", () => {
     expect(SCAN_ACTION).toEqual({ in: "docs_scan", out: "docs_scan_out", transfer: "docs_scan_transfer" });
     expect([botOf("docs_scan"), botOf("docs_scan_out"), botOf("docs_scan_transfer"), botOf("ping")]).toEqual(["scan", "scan_out", "scan_transfer", "scan"]);
-    expect(BOTS).toEqual(["scan", "scan_out", "scan_transfer"]);
+    expect(BOTS).toEqual(["scan", "scan_out", "scan_transfer", "sold_sheet"]); // and the sheet grokbot (SOLD INFORMATION), on its own line only
     expect([stageOfAction("docs_scan"), stageOfAction("docs_scan_out"), stageOfAction("docs_scan_transfer"), stageOfAction("ping")]).toEqual(["in", "out", "transfer", null]);
     expect([isDocStage("out"), isDocStage("sold")]).toEqual([true, false]);
   });
@@ -26,8 +26,8 @@ describe("three scanners, one queue each", () => {
     expect(grokbotConfig({ ...env, GROKBOT_SCAN_OUT_WEBHOOK_SECRET: "" })!.lines).toBeUndefined(); // an address without its key is not used
   });
   it("each bot has its own number of places", () => {
-    expect(capacityFromEnv({})).toEqual({ scan: 1, scan_out: 1, scan_transfer: 1 });
-    expect(capacityFromEnv({ GROKBOT_SCAN_OUT_PARALLEL: "3", GROKBOT_SCAN_PARALLEL: "9" })).toEqual({ scan: 1, scan_out: 3, scan_transfer: 1 });
+    expect(capacityFromEnv({})).toEqual({ scan: 1, scan_out: 1, scan_transfer: 1, sold_sheet: 1 });
+    expect(capacityFromEnv({ GROKBOT_SCAN_OUT_PARALLEL: "3", GROKBOT_SCAN_PARALLEL: "9" })).toEqual({ scan: 1, scan_out: 3, scan_transfer: 1, sold_sheet: 1 });
   });
 });
 
