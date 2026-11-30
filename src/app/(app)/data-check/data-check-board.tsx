@@ -12,7 +12,7 @@ export function DataCheckBoard({ review, differences, canEdit, seesDifferences, 
   const openReview = review.filter((i) => i.status === "open").length, openDiff = differences.filter((i) => i.status === "open").length;
   const [tab, setTab] = useState<"move" | "differences">(initial ?? (seesDifferences && openDiff > 0 ? "differences" : openReview > 0 || !seesDifferences ? "move" : "differences"));
   const tabs = [
-    ...(seesDifferences ? [{ key: "differences" as const, label: "Car Inventory and Car documents differ", count: openDiff }] : []),
+    ...(seesDifferences ? [{ key: "differences" as const, label: "The price list and MAD differ", count: openDiff }] : []),
     { key: "move" as const, label: "From the move to MAD", count: openReview },
   ];
   return (
@@ -25,7 +25,7 @@ export function DataCheckBoard({ review, differences, canEdit, seesDifferences, 
         ))}
       </div>
       {tab === "differences" && seesDifferences ? (
-        differences.length === 0 && openDiff === 0 ? <p className="text-sm text-muted-foreground">Car Inventory and Car documents say the same about every car.</p> : <SyncBoard items={differences} />
+        differences.length === 0 && openDiff === 0 ? <p className="text-sm text-muted-foreground">The price list and MAD say the same about every car.</p> : <SyncBoard items={differences} />
       ) : <ReviewBoard items={review} canEdit={canEdit} />}
     </div>
   );

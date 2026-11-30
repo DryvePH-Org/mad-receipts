@@ -175,6 +175,13 @@ Two dashboards, **Buy** and **Sell / Online marketing**, read live from the team
   **Fast and safe:** the tabs of a step are read in one call to the bridge (`sheets.getMany`, Code.gs of 30 Nov 2026; an older bridge is read tab by tab), a tab whose cells have not
   changed since the last copy is not written again (`cells_hash`; change `PARSER_VERSION` in `fast-copy.ts` when a parser changes), and each tab's rows are replaced in one step by
   `replace_sheet_rows` (all or nothing), so a failure leaves the last good copy. `npm run test:live -- sheet-copy` reads the real sheets and prints what would be copied (read only).
+- **MAD PRICE LIST → Car Inventory:** "Copy from the price list now" on Car Inventory (Admins, Sales, Buying, Documentation) copies the INVENTORY 2026 tab into
+  `sheet_inventory_rows` (migration 81; `src/lib/pricelist/copy-server.ts`, `copy-plan.ts`) and compares it with the car records. **It changes no car.** Every price, target,
+  reprice, re-target, location, tools, remarks, OR expiry or car detail that differs, every plate on the sheet that MAD does not have, every car still for sale in MAD that the
+  sheet does not list, and every value that cannot be read becomes an item of the Data check (`car_sync_items`, source `pricelist_copy`), shown at the top of Car Inventory.
+  A person uses the price list's value, keeps MAD's, or notes it. A finding already settled is not raised again; the button closes its own items once both sides agree.
+  The same value written another way is not a difference ("108T KMS" and "108,000 KM", "GAS-HYBRID", a loan's state in brackets). The comparison runs on every press;
+  the copy table is rewritten only when the sheet changed. `npm run test:live -- pricelist-copy` (with `PRICELIST_CELLS`, a JSON of the tab's cells) is a read-only dry run.
 - Staff type these sheets by hand, so reading is forgiving: "₱458,000", "Php20,000", "400K", "290+20k", "October 14", "11/03/2026" all work, and a car price typed
   without its K ("460") or with a typo ("1,030M") is read as thousands.
 - Only the Approver and Admin see it. `npm run test:live` reads the real sheets and prints counts.

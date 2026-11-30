@@ -1,3 +1,4 @@
+import { parseSheetDate } from "@/lib/cars/model";
 import { stateFromLegacy, stateFromStockNote } from "@/lib/cars/state";
 import type { SyncField } from "./import";
 
@@ -7,12 +8,13 @@ import type { SyncField } from "./import";
 export const DOCS_COLUMN: Partial<Record<SyncField, string>> = {
   arrival_date: "arrival_date", model: "model_variant", color: "color", mileage: "mileage", fuel: "fuel", encumbrance: "encumbrance",
   year: "year_model", brand: "make", trans: "trans", spare_key: "spare_key", docs_code: "papers_with",
-  or_expiry: "renewal", // the typed date: the database turns it into the real date (or_expiry) by itself
+  or_expiry: "or_expiry", // one real date: the sheet's typed date ("05/2027", "3/7/27") is turned into it when it is chosen
+  list_price: "list_price", target_price: "target_price", reprice: "reprice", retarget: "retarget", location: "location", tools: "tools", stock_note: "stock_note",
 };
 
 export type Choice = "list" | "docs" | "noted" | "add" | "plate";
 /** A code with nothing to compare it with (or an odd value) can only be noted; two different codes can be chosen between. */
-export const choicesFor = (field: SyncField, hasRecordValue = true): Choice[] => (field === "unmatched" ? ["add", "plate", "noted"] : field === "odd_value" || (field === "docs_code" && !hasRecordValue) ? ["noted"] : ["list", "docs", "noted"]);
+export const choicesFor = (field: SyncField, hasRecordValue = true): Choice[] => (field === "unmatched" ? ["add", "plate", "noted"] : field === "odd_value" || field === "not_on_list" || (field === "docs_code" && !hasRecordValue) ? ["noted"] : ["list", "docs", "noted"]);
 
 export interface SettlePlan { decision: string; docsPatch?: Record<string, string | null>; /** a car that is only on the price list: make its Docs Bible row from Car Inventory row */ addUnit?: boolean; /** ...or link its price list row to this plate, which is already in MAD */ linkPlate?: string }
 
@@ -35,6 +37,10 @@ export function planSettle(field: SyncField, choice: Choice, item: { listValue: 
   const column = DOCS_COLUMN[field];
   if (!column) return { error: "That field cannot be settled here." };
   if (choice === "docs") return { decision: "The car record's value was kept" };
-  if (!item.listValue) return { error: "Car Inventory has no value to copy." };
-  return { decision: "Car Inventory's value was copied into the car record", docsPatch: { [column]: field === "year" ? yy(item.listValue) : item.listValue } };
+  if (!item.listValue) return { error: "The price list has no value to copy." };
+  if (field === "or_expiry") {
+    const date = parseSheetDate(item.listValue);
+    return date ? { decision: "The price list's OR expiry was copied into the car record", docsPatch: { or_expiry: date } } : { error: `"${item.listValue}" is not a clear date. Change it in the car record instead.` };
+  }
+  return { decision: "The price list's value was copied into the car record", docsPatch: { [column]: field === "year" ? yy(item.listValue) : item.listValue } };
 }
