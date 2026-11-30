@@ -25,7 +25,7 @@ import { unitForFolder } from "@/lib/docsbible/unit-lookup";
 //
 // Actors in this app are profile ids (uploaded_by, audit actor_id, docs_units.created_by, the history trigger).
 // A name cannot be stored there. DocsBot is a switched-off profile, DOCSBOT_ACTOR_ID, created by migration
-// 20261130000081_docsbot_actor.sql. Its full_name is "DocsBot", so the car page, the audit and the new-car notice
+// 20261130000082_docsbot_actor.sql. Its full_name is "DocsBot", so the car page, the audit and the new-car notice
 // show that name. The account is disabled and banned and has no password, so it cannot sign in.
 
 /** The profile id document uploads from DocsBot are filed under. Must match the migration. */
@@ -34,8 +34,13 @@ export const DOCSBOT_ACTOR_NAME = "DocsBot";
 
 /** One photo per request on the page, and the page queue holds 60. One request here carries the batch, so the cap is lower: the container has 1 GB. */
 export const MAX_PHOTOS = 20;
-/** The same per-photo limit as POST /api/docs/add. The page compresses before it sends; this route sees the bytes as sent. */
-export const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
+/** One photo as the phone took it: an iPhone HEIC or a full-size JPEG. Each is turned into a JPEG of at most 2400 px (about 1 MB) before it is filed. */
+export const MAX_PHOTO_BYTES = 30 * 1024 * 1024;
+/** The whole request. Cloudflare refuses bodies over 100 MB; this stays under it. The route is left out of the session proxy, so Next's 10 MB proxy cap does not cut it. */
+export const MAX_REQUEST_BYTES = 95 * 1024 * 1024;
+/** Requests handled at the same time by this server: each holds its photos in memory while they are converted. */
+export const MAX_AT_ONCE = 2;
+let atOnce = 0;
 
 const FIELD_MAX: Record<string, number> = {
   plate: 20, make: 120, model_variant: 160, year_model: 10, color: 120, body_type: 60, trans: 10, fuel: 40, mileage: 40,
@@ -51,6 +56,7 @@ export const BOT_REQUIRED: readonly { key: keyof UnitDetailsInput; label: string
 ];
 
 export interface BotPhoto { bytes: Uint8Array; mime: string }
+export type ImageKind = "jpeg" | "png" | "webp" | "heic";
 export interface FiledPhoto { name: string; drive_file_id: string }
 export interface BotAddBody {
   ok: boolean;
@@ -87,17 +93,23 @@ export function nextDocNo(filenames: readonly string[]): number {
   return (Number.isSafeInteger(max) ? max : 0) + 1;
 }
 
-/** Why this photo cannot be filed, or null when it can. Same types and size as the Add Documents request. The bytes must also be that type of image. */
-export function photoError(mime: string, size: number, bytes: Uint8Array): { error: string; status: number } | null {
+const HEIC_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"]);
+
+/** What the bytes are, whatever the request said: a JPEG, PNG, WebP or HEIC/HEIF photo, or null. A bot often labels a photo as a plain file. */
+export function sniffImage(bytes: Uint8Array): ImageKind | null {
+  const at = (i: number, ...v: number[]) => v.every((x, k) => bytes[i + k] === x);
+  if (bytes.length >= 3 && at(0, 0xff, 0xd8, 0xff)) return "jpeg";
+  if (bytes.length >= 4 && at(0, 0x89, 0x50, 0x4e, 0x47)) return "png";
+  if (bytes.length >= 12 && at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "webp";
+  if (bytes.length >= 12 && at(4, 0x66, 0x74, 0x79, 0x70) && HEIC_BRANDS.has(String.fromCharCode(...bytes.subarray(8, 12)).toLowerCase())) return "heic";
+  return null;
+}
+
+/** Why this photo cannot be filed, or null when it can. The bytes decide the type (JPEG, PNG, WebP, HEIC), not the label the request gave it. */
+export function photoError(_mime: string, size: number, bytes: Uint8Array): { error: string; status: number } | null {
   if (size <= 0 || bytes.length === 0) return { error: "That photo is empty.", status: 400 };
-  if (!/^image\/(jpeg|png|webp)$/.test(mime)) return { error: "Send a JPEG, PNG or WebP photo.", status: 415 };
-  if (size > MAX_PHOTO_BYTES || bytes.length > MAX_PHOTO_BYTES) return { error: "That photo is too large.", status: 413 };
-  const ok = mime === "image/jpeg"
-    ? bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
-    : mime === "image/png"
-      ? bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
-      : bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
-  return ok ? null : { error: "That file is not a JPEG, PNG or WebP photo.", status: 415 };
+  if (size > MAX_PHOTO_BYTES || bytes.length > MAX_PHOTO_BYTES) return { error: `That photo is over ${MAX_PHOTO_BYTES / 1024 / 1024} MB.`, status: 413 };
+  return sniffImage(bytes) ? null : { error: "That file is not a JPEG, PNG, WebP or HEIC photo.", status: 415 };
 }
 
 export interface NewUnitPlan { details: UnitDetailsInput; classification: string | null; caseType: CaseType | null }
@@ -136,6 +148,8 @@ export interface BotAddDeps {
   notifyNewCar: (plate: string, name: string) => void;
   revalidate: (plate: string) => void;
   reportDrive: (message: string) => void;
+  /** The photo as the JPEG the page would have sent (HEIC decoded, upright, at most 2400 px). */
+  toJpeg: (bytes: Uint8Array, kind: ImageKind) => Promise<Uint8Array>;
 }
 
 const photoDeps = (): DocsDeps => ({ ...defaultDocsDeps(), after: undefined });
@@ -193,6 +207,7 @@ function defaultBotAddDeps(): BotAddDeps {
       revalidatePath("/documents");
     },
     reportDrive: (message) => { after(() => driveProblem(message)); },
+    toJpeg: async (bytes, kind) => (await import("./photo-convert")).photoToJpeg(bytes, kind),
   };
 }
 
@@ -283,6 +298,14 @@ export async function handleBotAdd(request: Request, deps: BotAddDeps = defaultB
   if (auth === "disabled") return Response.json({ ok: false, error: "DocsBot upload is not set up on this server." }, { status: 503 });
   if (auth === "unauthorized") return Response.json({ ok: false, error: "The DocsBot token was missing or wrong." }, { status: 401 });
 
+  const length = Number(request.headers.get("content-length") ?? 0);
+  if (length > MAX_REQUEST_BYTES) return Response.json({ ok: false, error: `The request is over ${MAX_REQUEST_BYTES / 1024 / 1024} MB. Send fewer photos at a time for the same plate.` }, { status: 413 });
+  if (atOnce >= MAX_AT_ONCE) return Response.json({ ok: false, error: "DocsBot is already sending photos. Try again in a minute." }, { status: 429, headers: { "Retry-After": "30" } });
+  atOnce += 1;
+  try { return await handleAccepted(request, deps); } finally { atOnce -= 1; }
+}
+
+async function handleAccepted(request: Request, deps: BotAddDeps): Promise<Response> {
   const form = await request.formData().catch(() => null);
   if (!form) return Response.json({ ok: false, error: "Send the car and the photos as multipart form data." }, { status: 400 });
 
@@ -305,12 +328,15 @@ export async function handleBotAdd(request: Request, deps: BotAddDeps = defaultB
   const uploads = [...form.getAll("file"), ...form.getAll("files")].filter(isUpload);
   if (uploads.length === 0) return Response.json({ ok: false, error: "Choose at least one photo.", plate: key }, { status: 400 });
   if (uploads.length > MAX_PHOTOS) return Response.json({ ok: false, error: `Send at most ${MAX_PHOTOS} photos in one request. Send the rest in another request for the same plate.`, plate: key }, { status: 400 });
+  if (uploads.reduce((n, f) => n + f.size, 0) > MAX_REQUEST_BYTES) return Response.json({ ok: false, error: `The photos are over ${MAX_REQUEST_BYTES / 1024 / 1024} MB together. Send fewer at a time for the same plate.`, plate: key }, { status: 413 });
+  // every photo is checked and turned into the page's JPEG before anything is saved: a bad photo stops the request with nothing written
   const photos: BotPhoto[] = [];
-  for (const file of uploads) {
+  for (const [i, file] of uploads.entries()) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const problem = photoError(file.type, file.size || bytes.length, bytes);
-    if (problem) return Response.json({ ok: false, error: problem.error, plate: key }, { status: problem.status });
-    photos.push({ bytes, mime: file.type });
+    if (problem) return Response.json({ ok: false, error: `Photo ${i + 1}: ${problem.error}`, plate: key }, { status: problem.status });
+    try { photos.push({ bytes: await deps.toJpeg(bytes, sniffImage(bytes)!), mime: "image/jpeg" }); }
+    catch { return Response.json({ ok: false, error: `Photo ${i + 1} could not be opened as a picture. Send it again as a JPEG.`, plate: key }, { status: 415 }); }
   }
 
   const carName = [fields.year_model, fields.make, fields.model_variant].filter(Boolean).join(" ");

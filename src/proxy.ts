@@ -69,6 +69,7 @@ function redirectKeepingCookies(request: NextRequest, from: NextResponse, path: 
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|offline\\.html|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // api/bot/ (DocsBot's photo uploads) is left out: the proxy would cut a request body over 10 MB, and that route checks its own token
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|offline\\.html|manifest\\.webmanifest|api/bot/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

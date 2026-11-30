@@ -27,10 +27,10 @@ Actions are attributed to a switched-off profile named **DocsBot** (`00000000-00
 |---|---|
 | `src/app/api/bot/docs/add/route.ts` | The HTTP entry. It only calls `handleBotAdd`. |
 | `src/lib/docs/bot-add.ts` | Token check, input checks, and the sequence above. The staff page does not import it. |
-| `supabase/migrations/20261130000081_docsbot_actor.sql` | Inserts the DocsBot auth user and profile so the foreign keys accept the actor id. The owner applies this. It is not applied to the live database by this change. |
+| `supabase/migrations/20261130000082_docsbot_actor.sql` | Inserts the DocsBot auth user and profile so the foreign keys accept the actor id. The owner applies this. It is not applied to the live database by this change. |
 | `tests/docsbot-add.test.ts` | Token, session exemption, photo rules, new-car checks, create vs existing plate, partial upload. |
 | `tests/db/docsbot-actor.test.ts` | The migration produces a disabled profile named DocsBot, and that id can be `created_by`, `uploaded_by`, and an audit `actor_id`. |
-| `docs/DOCSBOT_UPLOAD_API.md` | This report. |
+| `Docs/DOCSBOT_UPLOAD_API.md` | This report. |
 
 ### Changed
 
@@ -192,11 +192,11 @@ If two requests race and the second `addUnit` reports that the plate now exists,
 | `classification` | no | `Clean`, `Repo (bank)`, or `Encumbered (Indiv)`. Applied only when this request creates the car. |
 | `case_type` | no | `clean`, `encumbered`, `encumbered_bank`, `encumbered_financing`, `repo_bank`, `company`. Applied only when this request creates the car, after the folder exists. |
 | `arrival_date` | no | Default is today in Manila. `2026-11-30` or `11/30/2026`. |
-| `file` | at least one | Repeat the part for each photo. `files` is also accepted. JPEG, PNG, or WebP. |
+| `file` | at least one | Repeat the part for each photo. `files` is also accepted. JPEG, PNG, WebP or HEIC/HEIF (iPhone), whatever the part's label says. |
 
-HEIC is not accepted. The page converts HEIC in the browser before it calls `/api/docs/add`. This route has no browser step, so the bot sends JPEG, PNG, or WebP.
+**Photos are turned into the page's JPEG on the server** (`src/lib/docs/photo-convert.ts`): the type is read from the bytes (a bot often sends a photo as `application/octet-stream`); HEIC is decoded with `heic-decode` (libheif); every photo is turned upright, brought down to at most 2400 px on its longest side and saved as a JPEG at quality 82, which is what the page's browser step makes (about 1 MB each). All photos of a request are checked and converted before anything is saved, so a photo that cannot be opened stops the request with nothing written (415).
 
-At most **20** photos in one request (the page's queue allows 60, but it sends them one HTTP request at a time). Each photo at most **6 MB**, the same cap as `/api/docs/add`. The bytes must actually be that image type (JPEG `FF D8 FF`, PNG signature, or `RIFF`…`WEBP`), not only the `Content-Type`.
+**Sizes.** At most **20** photos in one request, each at most **30 MB** as sent (a full-size phone photo or HEIC), and at most **95 MB** for the whole request (Cloudflare refuses bodies over 100 MB). The route is left out of the session proxy (`src/proxy.ts`, the matcher skips `api/bot/`), because Next's proxy cuts any request body over 10 MB; the route checks its own token. At most **2** requests are handled at the same time; a third gets **429** with `Retry-After: 30`. Send big batches as a few requests for the same plate: the doc numbers continue.
 
 New car:
 
@@ -262,8 +262,9 @@ Failures after the request is accepted are **422**, not 5xx. The staff upload do
 | 503 | `DOCSBOT_API_TOKEN` is not set. Nothing is written. |
 | 401 | Bearer token missing or wrong. Nothing is written. |
 | 400 | Not multipart; plate missing or not 5–8 letters/digits; a field over its length cap; no photo; more than 20 photos; empty photo; new plate missing brand, model, year, or transmission; bad fuel, body, mileage, date, classification, or case. `fields` is set when a named detail is wrong. Nothing is written. |
-| 413 | A photo is over 6 MB. Nothing is written. |
-| 415 | Not JPEG, PNG, or WebP, or the bytes do not match the type (including HEIC). Nothing is written. |
+| 413 | A photo is over 30 MB, or the request (or its photos together) is over 95 MB. Nothing is written. |
+| 415 | The bytes are not a JPEG, PNG, WebP or HEIC photo, or the photo could not be opened. Nothing is written. |
+| 429 | Two DocsBot requests are already running on this server. Try again after `Retry-After` seconds. Nothing is written. |
 | 422 | Drive, the database, or `addUnit` failed. If the car was created or some photos were filed, the body says so. Send the remaining photos in a new request for the same plate. Do not send the car fields again; they will be ignored. |
 
 `addUnit` messages are passed through (for example a database error on insert).
@@ -297,7 +298,7 @@ This pull request must not be merged as part of the implementation, and nothing 
 
 Do this in order, after review:
 
-1. **Apply the migration** `supabase/migrations/20261130000081_docsbot_actor.sql` to the live Supabase database (the owner applies migrations; this change does not). Confirm a profile named DocsBot exists and is disabled. If the insert into `auth.users` fails because the live table has a required column this script does not set, stop and adjust the migration. The script only writes columns that exist, and it is one transaction.
+1. **Apply the migration** `supabase/migrations/20261130000082_docsbot_actor.sql` to the live Supabase database (the owner applies migrations; this change does not). Confirm a profile named DocsBot exists and is disabled. If the insert into `auth.users` fails because the live table has a required column this script does not set, stop and adjust the migration. The script only writes columns that exist, and it is one transaction.
 2. **Set `DOCSBOT_API_TOKEN`** in `/opt/mad-receipts/.env` as above.
 3. **Merge to `main`** when the review is done. CI deploys this project. If the token was added after the container was already recreated, run `docker compose up -d` in `/opt/mad-receipts` so the process sees it.
 
@@ -313,7 +314,8 @@ Against a local app (not production), with `DOCSBOT_API_TOKEN` set and Drive eit
 2. Unset the token and restart: 503.
 3. New plate plus two small JPEGs and the required fields: `created: true`, a `docs_units` row with `source = app` and `last_change_source = add`, a history row `(created)` / `add` whose actor is the DocsBot id, a folder under Available named from the year and the car, `folder_files` rows `…_doc1.jpg` and `…_doc2.jpg` with `source = upload`, `stage = in`, `uploaded_by` the DocsBot id, `read_status = pending` when `DOCS_READER=grokbot`, an audit row `docs.upload`, a `car_added` outbox line that says DocsBot, and a `grokbot_jobs` row `docs_scan` / `scan` whose id is `scan_job_id`.
 4. The same plate again with one more photo and different car fields: `created: false`, the car's make and color unchanged, the new file `…_doc3.jpg`.
-5. A plate of 3 characters, a text file labeled `image/jpeg`, a 7 MB JPEG, and a new plate with no `trans`: 400 / 415 / 413, and no row.
+5. A plate of 3 characters, a text file labeled `image/jpeg`, a 31 MB photo, and a new plate with no `trans`: 400 / 415 / 413, and no row.
+6. An iPhone HEIC sent as `application/octet-stream`: filed as `…_docN.jpg`, a JPEG of at most 2400 px.
 
 Do not point the curl examples at production until the migration is applied and the token is set on purpose.
 
@@ -331,7 +333,7 @@ The Add Documents page was not exercised in a browser. Its files were not change
 - **Reader.** With `DOCS_READER` not `grokbot`, each photo is read during upload by the picture API and `scan_job_id` is null. Production uses the grokbot.
 - **Filename clock.** The stamp is UTC, because `uploadPhoto` uses `toISOString()`. Staff uploads are the same. It is not Manila local time.
 - **`.jpg` suffix.** PNG and WebP are stored under a `.jpg` name, with the real `mime_type`. Same as the page.
-- **Size and time.** 20 × 6 MB is a large body for a 1 GB container, and Cloudflare may time out a long Apps Script sequence. Send a smaller batch and call again for the same plate. The page compresses to about 3 MB before upload; this route does not compress.
+- **Size and time.** Up to 95 MB per request is held in memory while it is converted (two requests at once at most, in a 1 GB container), and a long Drive sequence may hit Cloudflare's time limit. Send 5–10 photos per request; the doc numbers continue on the next request.
 - **No second arrival.** The page can record "this car arrived again". This route will not. Say if DocsBot needs that, and it should be an explicit flag, not the default.
 - **Overlapping requests** for a new plate can both pick the same `docN`. The timestamps differ, so the Drive names still differ. The page has the same kind of race across two browsers.
 - **The route is on the public internet.** The bearer token is the only gate. Rotate it by changing `/opt/mad-receipts/.env` and recreating only the `mad-receipts` container. Old tokens stop working when the process restarts.

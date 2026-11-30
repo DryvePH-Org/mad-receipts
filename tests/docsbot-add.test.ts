@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkNewUnit } from "@/lib/docsbible/add-unit";
 import { plateKey } from "@/lib/docsbible/normalize";
 import {
-  BOT_REQUIRED, DOCSBOT_ACTOR_ID, docsBotAuth, handleBotAdd, MAX_PHOTO_BYTES, nextDocNo, photoError, planNewUnit,
+  BOT_REQUIRED, DOCSBOT_ACTOR_ID, docsBotAuth, handleBotAdd, MAX_PHOTO_BYTES, MAX_REQUEST_BYTES, nextDocNo, photoError, planNewUnit, sniffImage,
   type BotAddDeps, type BotPhoto,
 } from "@/lib/docs/bot-add";
 import { sessionNotRequired } from "@/proxy";
@@ -40,6 +40,7 @@ function harness(over: Partial<BotAddDeps> = {}) {
     notifyNewCar: (plate) => { calls.notify.push(plate); },
     revalidate: () => undefined,
     reportDrive: () => undefined,
+    toJpeg: async (bytes) => bytes, // the conversion itself is tested on a real HEIC in docsbot-photo.test.ts
     ...over,
   };
   return { deps, calls };
@@ -77,18 +78,32 @@ describe("who may skip the login check", () => {
   });
 });
 
+describe("the proxy does not hold DocsBot's upload", () => {
+  it("skips /api/bot/ (so a body over 10 MB is not cut) and still covers every other route", async () => {
+    const { config } = await import("@/proxy");
+    const runs = (path: string) => config.matcher.some((m: string) => new RegExp(`^${m}$`).test(path));
+    expect(runs("/api/bot/docs/add")).toBe(false);
+    expect(runs("/api/docs/add")).toBe(true);
+    expect(runs("/api/repairs")).toBe(true);
+    expect(runs("/documents/NKF4771")).toBe(true);
+  });
+});
+
 describe("photo names and checks", () => {
   it("continues doc numbers already in the folder", () => {
     expect(nextDocNo([])).toBe(1);
     expect(nextDocNo(["cr-or.jpg", "20260101120000_doc4.jpg"])).toBe(5);
     expect(nextDocNo(["20260101120000_doc2.jpg", "20260101120001_doc10.PNG"])).toBe(11);
   });
-  it("accepts a real JPEG, PNG or WebP and refuses the rest, at the same size as the page", () => {
+  it("accepts a real JPEG, PNG, WebP or HEIC, whatever it was labelled, and refuses the rest", () => {
     expect(photoError("image/jpeg", 4, Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]))).toBeNull();
     expect(photoError("image/png", 4, Uint8Array.from([0x89, 0x50, 0x4e, 0x47]))).toBeNull();
     const webp = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
     expect(photoError("image/webp", webp.length, webp)).toBeNull();
-    expect(photoError("image/jpeg", 4, Uint8Array.from([0x89, 0x50, 0x4e, 0x47]))?.status).toBe(415);
+    expect(photoError("image/jpeg", 4, Uint8Array.from([0x89, 0x50, 0x4e, 0x47]))).toBeNull(); // a PNG labelled JPEG: the bytes decide
+    const heic = Uint8Array.from([0, 0, 0, 0x24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]); // ....ftypheic
+    expect(photoError("application/octet-stream", heic.length, heic)).toBeNull();
+    expect(sniffImage(heic)).toBe("heic");
     expect(photoError("image/heic", 4, Uint8Array.from([0, 0, 0, 0]))?.status).toBe(415);
     expect(photoError("image/jpeg", 0, Uint8Array.from([0xff, 0xd8, 0xff]))?.status).toBe(400);
     expect(photoError("image/jpeg", MAX_PHOTO_BYTES + 1, Uint8Array.from([0xff, 0xd8, 0xff]))?.status).toBe(413);
@@ -205,5 +220,24 @@ describe("POST /api/bot/docs/add", () => {
       files: [{ name: "20261130120000_doc1.jpg", drive_file_id: "drv-doc1" }],
     });
     expect(h.calls.finish).toBe(1);
+  });
+});
+
+describe("big batches and HEIC", () => {
+  it("refuses a request over the limit before reading it, and turns every photo into a JPEG before anything is saved", async () => {
+    const { deps, calls } = harness();
+    const huge = new Request("https://mad.test/api/bot/docs/add", { method: "POST", headers: { authorization: "Bearer secret", "content-length": String(MAX_REQUEST_BYTES + 1) }, body: "x" });
+    process.env.DOCSBOT_API_TOKEN = "secret";
+    expect((await handleBotAdd(huge, deps)).status).toBe(413);
+    expect(calls.status).toBe(0);
+    const converted: string[] = [];
+    const heic = new File([Uint8Array.from([0, 0, 0, 0x24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63])], "IMG_1.HEIC", { type: "application/octet-stream" });
+    const ok = harness({ toJpeg: async (_b, kind) => { converted.push(kind); return Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]); } });
+    expect((await post(NEW, [heic, jpeg()], ok.deps)).status).toBe(200);
+    expect(converted).toEqual(["heic", "jpeg"]);
+    const broken = harness({ toJpeg: async () => { throw new Error("bad"); } });
+    const res = await post(NEW, [jpeg()], broken.deps);
+    expect(res.status).toBe(415);
+    expect(broken.calls.add).toEqual([]); // nothing was written
   });
 });
