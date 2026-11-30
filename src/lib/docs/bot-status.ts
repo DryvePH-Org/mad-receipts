@@ -29,10 +29,11 @@ export function resetStatusLimit() { rate = { start: 0, count: 0 }; }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-export async function handleBotStatus(request: Request, deps: StatusDeps = defaultStatusDeps()): Promise<Response> {
+export async function handleBotStatus(request: Request, given?: StatusDeps): Promise<Response> {
   const auth = docsBotAuth(request.headers.get("authorization"), process.env.DOCSBOT_API_TOKEN);
   if (auth === "disabled") return json({ ok: false, error: "DocsBot upload is not set up on this server." }, 503);
   if (auth === "unauthorized") return json({ ok: false, error: "The DocsBot token was missing or wrong." }, 401);
+  const deps = given ?? defaultStatusDeps(); // the database only after the token: nothing is opened for a request that is refused
   const t = deps.now().getTime();
   if (t - rate.start > 60_000) rate = { start: t, count: 0 };
   if (++rate.count > LIMIT) return json({ ok: false, error: "Too many requests. Try again in a minute." }, 429);
