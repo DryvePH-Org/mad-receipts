@@ -7,7 +7,7 @@ import { isPrivateSheet, loadRows } from "./sheets";
 // What the copy buttons share (Buy, Sell and Payments): read several tabs at once, skip a tab that has not changed, and replace a tab's rows in one step.
 
 /** Change this when a parser changes, so the next copy reads every tab again instead of skipping the ones whose cells did not change. */
-export const PARSER_VERSION = "2026-11-30";
+export const PARSER_VERSION = "2026-11-30b"; // b: SOLD INFORMATION's red rows
 
 /** A fingerprint of a tab's cells (and of the parsers): the same fingerprint as the last copy means the tab has not changed. */
 export const fingerprint = (cells: string[][]) => createHash("sha256").update(PARSER_VERSION).update(JSON.stringify(cells)).digest("hex");

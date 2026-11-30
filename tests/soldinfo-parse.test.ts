@@ -26,7 +26,9 @@ describe("the SOLD - FOR TRANSFER tab", () => {
     expect(rows[2].row.problems).toEqual(['plate: a date was typed where the plate goes ("2026-01-12")']);
     expect(rows.every((r) => r.row.state === "open")).toBe(true); // no colours known: every row is open
   });
-  it("tells the colours apart: white is open, light and strong yellow are transferred, light and strong green are released", () => {
+  it("tells the colours apart: white is open, yellow transferred, green released, red needs attention", () => {
     expect(["#ffffff", "#ffff00", "#fff2cc", "#00ff00", "#b7e1cd", "#d9ead3", "#cfe2f3", "", "nonsense"].map(stateOfColor)).toEqual(["open", "transferred", "transferred", "released", "released", "released", "open", "open", "open"]);
+    // red, light or strong, needs attention (the sheet's #ea9999 and #dd7e6b)
+    expect(["#ea9999", "#dd7e6b", "#f4cccc", "#ff0000", "#e6b8af"].map(stateOfColor)).toEqual(["attention", "attention", "attention", "attention", "attention"]);
   });
 });

@@ -2,7 +2,7 @@ import { cellProblems, clean, parseMoney, parseSheetDate, plateKey, rawRow } fro
 import { cleanPhone, normPlate, plateProblem } from "@/lib/sold/parse";
 
 // The SOLD INFORMATION sheet's SOLD - FOR TRANSFER tab, read the way the sheet grokbot writes it: by column letter (A–AI), under month headings
-// ("NOVEMBER 2026"), with the row's colour telling how far the transfer got (yellow: the transferred CR is back; green: released). Pure.
+// ("NOVEMBER 2026"), with the row's colour telling how far the transfer got (yellow: the transferred CR is back; green: released; red: needs attention). Pure.
 
 export const SOLD_INFO_TAB = "SOLD - FOR TRANSFER";
 /** The tab's id in Google, for a link that opens the sheet on one row. */
@@ -13,9 +13,9 @@ const COL = { sales: 0, year: 1, make: 2, model: 3, plate: 4, fuel: 5, trans: 6,
   owner: 15, ownerAddress: 16, crOffice: 17, latestOr: 18, deeds: 19, status: 20, agreed: 21, dateSold: 22, buyer: 23, contact: 24, buyerAddress: 25, docStatus: 26,
   liaison: 27, coordination: 28, liaisonStatus: 29, timeline: 30, remarks: 31, needToDo: 32, daily: 33, next: 34 } as const;
 
-export type SoldInfoState = "open" | "transferred" | "released";
+export type SoldInfoState = "open" | "transferred" | "released" | "attention";
 
-/** A row's fill as the transfer state it stands for: yellow → the transferred CR is back, green → released to the client. White, none or another colour → open. */
+/** A row's fill as the state it stands for: yellow → the transferred CR is back, green → released to the client, red → needs attention. White, none or another colour → open. */
 export function stateOfColor(hex: string | null | undefined): SoldInfoState {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(clean(hex));
   if (!m) return "open";
@@ -23,6 +23,7 @@ export function stateOfColor(hex: string | null | undefined): SoldInfoState {
   if (r > 230 && g > 230 && b > 230) return "open"; // white
   if (r > 200 && g > 200 && b < g - 25 && Math.abs(r - g) < 40) return "transferred"; // yellow, light (#fff2cc) or strong (#ffff00)
   if (g > r + 15 && g > b + 15) return "released"; // green
+  if (r - Math.max(g, b) >= 35) return "attention"; // red, light (#ea9999, #f4cccc) or strong (#dd7e6b, #ff0000)
   return "open";
 }
 

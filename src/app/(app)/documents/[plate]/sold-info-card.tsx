@@ -8,7 +8,7 @@ import { soldInfoOf, type SoldInfoView } from "@/lib/soldinfo/copy-server";
 import { SOLD_INFO_TAB_GID } from "@/lib/soldinfo/parse";
 
 const STATE: Record<SoldInfoView["state"], { label: string; tone: Tone }> = {
-  open: { label: "In process", tone: "zinc" }, transferred: { label: "Transferred CR back", tone: "amber" }, released: { label: "Released to client", tone: "emerald" },
+  open: { label: "In process", tone: "zinc" }, transferred: { label: "Transferred CR back", tone: "amber" }, released: { label: "Released to client", tone: "emerald" }, attention: { label: "Needs attention", tone: "red" },
 };
 const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
 
@@ -25,7 +25,9 @@ export async function SoldInfoCard({ plate }: { plate: string }) {
             <p className="text-muted-foreground">Row {r.rowNo}{r.month ? ` (${r.month})` : ""}{r.agent ? `, sold by ${r.agent}` : ""}.</p>
             <p><b>{r.buyer || "No buyer written"}</b>{r.dateSold ? ` · ${formatDate(r.dateSold)}` : ""}{r.agreedPrice !== null ? ` · ${peso(r.agreedPrice)}` : ""}</p>
             {(r.owner || r.crOffice) && <p className="text-muted-foreground">CR owner {r.owner || "—"}{r.crOffice ? `, ${r.crOffice}` : ""}{r.latestOr ? `; OR valid until ${r.latestOr}` : ""}</p>}
-            {[r.next, r.daily, r.remarks, r.needToDo].filter(Boolean).slice(0, 2).map((t) => <p key={t} className="rounded-md bg-muted px-2 py-1">{t}</p>)}
+            {r.state === "attention" && <p className="rounded-md bg-red-50 px-2 py-1 font-medium text-red-900 dark:bg-red-500/10 dark:text-red-100">Needs attention: {r.remarks || r.needToDo || r.daily || "no remarks written in the sheet"}</p>}
+            {/* the newest notes after that (a row that needs attention already shows its latest remarks above) */}
+            {(r.state === "attention" ? [r.needToDo, r.daily, r.next] : [r.next, r.daily, r.remarks, r.needToDo]).filter((t) => !!t && !(r.state === "attention" && t === r.remarks)).slice(0, 2).map((t) => <p key={t} className="rounded-md bg-muted px-2 py-1">{t}</p>)}
             {r.problems.length > 0 && <p className="text-amber-700 dark:text-amber-300">To check in the sheet: {r.problems.join("; ")}</p>}
           </div>
         ))}

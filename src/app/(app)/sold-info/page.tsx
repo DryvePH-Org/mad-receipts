@@ -24,6 +24,7 @@ async function Content() {
   await requireModule("soldinfo");
   const data = await loadSoldInfo().catch(() => null);
   const toCheck = data?.rows.filter((r) => r.problems.length).length ?? 0;
+  const attention = data?.rows.filter((r) => r.state === "attention").length ?? 0;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3 text-sm">
@@ -31,6 +32,7 @@ async function Content() {
         <Button type="button" size="sm" variant="ghost" nativeButton={false} render={<a href={sheetUrl(SOLD_INFO_SHEET_ID)} target="_blank" rel="noreferrer" />}><ExternalLink /> Open the sheet</Button>
         <CopySoldInfoButton />
       </div>
+      {attention > 0 && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-950 dark:bg-red-500/10 dark:text-red-100">{attention} {attention === 1 ? "row is" : "rows are"} red in the sheet: needs attention. Filter by Status, Needs attention: each shows its latest remarks.</p>}
       {toCheck > 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">{toCheck} {toCheck === 1 ? "row has" : "rows have"} a value that could not be read (a plate, a price or a date). Filter by To check to see them, and fix them in the sheet.</p>}
       {data && data.rows.length > 0 && <SoldInfoBoard rows={data.rows} />}
     </div>

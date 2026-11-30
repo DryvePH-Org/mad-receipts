@@ -102,6 +102,7 @@ describe("the copy of SOLD INFORMATION (migration 83)", () => {
     await replace([{ row_no: 7, plate_no: "NDZ7659", state: "open", agreed_price: null, raw: {}, problems: [] }]);
     expect((await db.query<{ row_no: number }>("select row_no from public.sheet_sold_info_rows")).rows).toEqual([{ row_no: 7 }]);
     await expect(replace([{ row_no: 8, plate_no: "X", state: "sold", agreed_price: null, raw: {}, problems: [] }])).rejects.toThrow();
+    await replace([{ row_no: 9, plate_no: "NEV4082", state: "attention", agreed_price: null, raw: {}, problems: [] }]); // migration 84: red rows
     await db.query("insert into public.sheet_copy_tabs (sheet, tab, kind) values ('soldinfo', 'SOLD - FOR TRANSFER', 'for_transfer')");
   });
 });

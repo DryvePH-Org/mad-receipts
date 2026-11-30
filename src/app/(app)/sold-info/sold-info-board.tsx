@@ -13,7 +13,10 @@ const STATE: Record<SoldInfoView["state"], { label: string; tone: Tone }> = {
   open: { label: "In process", tone: "zinc" },
   transferred: { label: "Transferred CR back", tone: "amber" },
   released: { label: "Released to client", tone: "emerald" },
+  attention: { label: "Needs attention", tone: "red" },
 };
+/** What to read first about a row: a row that needs attention leads with its latest remarks (AF), the others with the newest step. */
+const latest = (r: SoldInfoView) => (r.state === "attention" ? [r.remarks, r.needToDo, r.daily, r.next] : [r.next, r.daily, r.remarks]).find(Boolean) || "";
 const sub = "text-xs font-normal text-muted-foreground";
 
 const filters: Filter<SoldInfoView>[] = [
@@ -29,7 +32,7 @@ const columns: Column<SoldInfoView>[] = [
   { head: "Buyer", cell: (r) => <div>{r.buyer || "—"}<p className={sub}>{r.contact || r.buyerAddress || ""}</p></div> },
   { head: "Sold", cell: (r) => <div>{r.dateSold ? formatDate(r.dateSold) : "—"}<p className={sub}>{r.agreedPrice !== null ? peso(r.agreedPrice) : ""}</p></div> },
   { head: "Status", cell: (r) => <div className="space-y-1"><Pill tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>{r.problems.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{r.problems.length} to check</p>}</div> },
-  { head: "Latest", cell: (r) => <p className="max-w-64 text-xs text-muted-foreground">{[r.next, r.daily, r.remarks].find(Boolean) || "—"}</p> },
+  { head: "Latest", cell: (r) => <p className={r.state === "attention" ? "max-w-64 text-xs font-medium text-red-700 dark:text-red-300" : "max-w-64 text-xs text-muted-foreground"}>{latest(r) || "—"}</p> },
 ];
 
 const line = (label: string, value: string | null | undefined) => (value ? <div className="grid grid-cols-[9rem_1fr] gap-2"><span className="text-muted-foreground">{label}</span><span className="break-words">{value}</span></div> : null);
@@ -38,6 +41,7 @@ const detail: Detail<SoldInfoView> = {
   body: (r) => (
     <div className="space-y-4 text-sm">
       <div className="flex flex-wrap items-center gap-2"><Pill tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>{r.month && <span className="text-muted-foreground">{r.month} · row {r.rowNo}</span>}</div>
+      {r.state === "attention" && <div className="rounded-lg bg-red-50 p-3 text-red-950 dark:bg-red-500/10 dark:text-red-100"><p className="text-xs font-medium uppercase">Needs attention: latest remarks</p><p>{r.remarks || r.needToDo || r.daily || "No remarks written in the sheet."}</p></div>}
       {r.problems.length > 0 && <ul className="list-disc space-y-1 rounded-lg bg-amber-50 p-3 pl-6 text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">{r.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
       <div className="space-y-1.5">
         {line("Sales agent", r.agent)}{line("Date sold", r.dateSold ? formatDate(r.dateSold) : null)}{line("Agreed price", r.agreedPrice !== null ? peso(r.agreedPrice) : null)}
@@ -56,7 +60,7 @@ export function SoldInfoBoard({ rows }: { rows: SoldInfoView[] }) {
   const withOptions = filters.map((f) => (f.id === "month" ? { ...f, options: options((r) => r.month ?? "No month") } : f.id === "agent" ? { ...f, options: options((r) => r.agent || "No agent").sort() } : f));
   return (
     <Board rows={rows} search={(r) => `${r.plate} ${r.car} ${r.buyer} ${r.agent} ${r.owner} ${r.chassis} ${r.engine} ${r.liaison} ${r.remarks} ${r.daily} ${r.next}`} filters={withOptions} columns={columns}
-      card={(r) => <div className="space-y-2">{unit(r)}<div className="flex flex-wrap items-center gap-2 text-sm"><Pill tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>{r.buyer && <span>{r.buyer}</span>}{r.dateSold && <span className="text-muted-foreground">{formatDate(r.dateSold)}</span>}</div></div>}
+      card={(r) => <div className="space-y-2">{unit(r)}<div className="flex flex-wrap items-center gap-2 text-sm"><Pill tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>{r.buyer && <span>{r.buyer}</span>}{r.dateSold && <span className="text-muted-foreground">{formatDate(r.dateSold)}</span>}</div>{r.state === "attention" && latest(r) && <p className="text-sm font-medium text-red-700 dark:text-red-300">{latest(r)}</p>}</div>}
       empty="No rows match." detail={detail} />
   );
 }
