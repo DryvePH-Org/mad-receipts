@@ -4,14 +4,7 @@
 --
 -- The list of module names a grant may hold (migration 31) is brought up to date too: the modules added since (Home, Repairs, New cars to price,
 -- Add a car, Sale and transfer, Sold information) could not be given or hidden on the Users page. Old names that may still be stored stay allowed.
-
-update public.profiles
-set module_grants = (select array_agg(distinct m) from unnest(array_remove(module_grants, 'dashboard') || array['dash_buy', 'dash_sell', 'dash_payments']) as m)
-where 'dashboard' = any (module_grants);
-
-update public.profiles
-set module_denies = (select array_agg(distinct m) from unnest(array_remove(module_denies, 'dashboard') || array['dash_buy', 'dash_sell', 'dash_payments']) as m)
-where 'dashboard' = any (module_denies);
+-- The list is changed FIRST: the old one does not know the three tab names, so it would refuse the grants below. Safe to run twice.
 
 alter table public.profiles drop constraint if exists profiles_module_values_check;
 alter table public.profiles add constraint profiles_module_values_check check (
@@ -20,3 +13,11 @@ alter table public.profiles add constraint profiles_module_values_check check (
   and module_denies <@ array['home', 'dash_buy', 'dash_sell', 'dash_payments', 'activity', 'new', 'deals', 'reminders', 'cars', 'pricing', 'documents', 'register', 'add',
     'repairs', 'soldinfo', 'upload', 'transfer', 'settings', 'users', 'sync', 'dashboard', 'approvals', 'cash']
 );
+
+update public.profiles
+set module_grants = (select array_agg(distinct m) from unnest(array_remove(module_grants, 'dashboard') || array['dash_buy', 'dash_sell', 'dash_payments']) as m)
+where 'dashboard' = any (module_grants);
+
+update public.profiles
+set module_denies = (select array_agg(distinct m) from unnest(array_remove(module_denies, 'dashboard') || array['dash_buy', 'dash_sell', 'dash_payments']) as m)
+where 'dashboard' = any (module_denies);

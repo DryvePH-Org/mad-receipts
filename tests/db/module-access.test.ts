@@ -22,9 +22,15 @@ describe("module access columns", () => {
 
 describe("the Dashboard's tabs, given one by one (migration 87)", () => {
   it("an old grant or hide of the whole Dashboard becomes the three tabs; the modules added since can be given; junk is still refused", async () => {
+    // the live database as it was: migration 31's list of names, which does not know the three tabs (the first run of 87 failed on it)
+    await db.exec(`alter table public.profiles drop constraint if exists profiles_module_values_check;
+      alter table public.profiles add constraint profiles_module_values_check check (
+        module_grants <@ array['dashboard','cars','register','new','deals','approvals','reminders','documents','upload','cash','activity','settings','users','sync']
+        and module_denies <@ array['dashboard','cars','register','new','deals','approvals','reminders','documents','upload','cash','activity','settings','users','sync']);`);
     await db.query("update public.profiles set module_grants = array['dashboard','deals'], module_denies = array['dashboard'] where id = $1", [id]);
-    // run the migration again on this row (it is safe to run twice)
+    // run migration 87 on it (and it is safe to run twice)
     const sql = (await import("node:fs")).readFileSync("supabase/migrations/20261130000087_dashboard_tabs_access.sql", "utf8");
+    await db.exec(sql);
     await db.exec(sql);
     const { rows } = await db.query<{ module_grants: string[]; module_denies: string[] }>("select module_grants, module_denies from public.profiles where id = $1", [id]);
     expect([...rows[0].module_grants].sort()).toEqual(["dash_buy", "dash_payments", "dash_sell", "deals"]);
