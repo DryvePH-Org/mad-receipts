@@ -18,19 +18,19 @@ async function twice<T>(load: () => Promise<T>): Promise<T> {
   try { return await load(); } catch { await wait(1500); return load(); }
 }
 
-export type TabRead = { rows: string[][]; error?: undefined } | { rows?: undefined; error: string };
+export type TabRead = { rows: string[][]; /** each row's fill, when asked for (colors) and the bridge can tell */ colors?: string[]; error?: undefined } | { rows?: undefined; colors?: undefined; error: string };
 
 /**
  * The cells of several tabs. A private sheet is read in one call to the bridge (sheets.getMany opens the spreadsheet once, the slow part); an older bridge without
  * that action, or a sheet shared by link, is read tab by tab, all at the same time. One tab failing never stops the others.
  */
-export async function readTabsAtOnce(sheetId: string, tabs: string[]): Promise<Map<string, TabRead>> {
+export async function readTabsAtOnce(sheetId: string, tabs: string[], opts: { colors?: boolean } = {}): Promise<Map<string, TabRead>> {
   const out = new Map<string, TabRead>();
   if (tabs.length === 0) return out;
   if (isPrivateSheet(sheetId)) {
     try {
-      const got = await twice(() => appsScriptCall<{ tab: string; rows?: string[][]; error?: string }[]>("sheets.getMany", { spreadsheetId: sheetId, tabs }));
-      for (const g of got) out.set(g.tab, g.rows ? { rows: g.rows } : { error: g.error ?? "could not be read" });
+      const got = await twice(() => appsScriptCall<{ tab: string; rows?: string[][]; colors?: string[]; error?: string }[]>("sheets.getMany", { spreadsheetId: sheetId, tabs, ...(opts.colors ? { colors: true } : {}) }));
+      for (const g of got) out.set(g.tab, g.rows ? { rows: g.rows, colors: g.colors } : { error: g.error ?? "could not be read" });
       if (tabs.every((t) => out.has(t))) return out;
     } catch (e) {
       if (!/unknown action/i.test(e instanceof Error ? e.message : "")) { for (const t of tabs) out.set(t, { error: e instanceof Error ? e.message : "could not be read" }); return out; }

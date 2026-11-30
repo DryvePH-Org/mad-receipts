@@ -18,12 +18,13 @@ const sub = "text-xs font-normal text-muted-foreground";
 const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const upper = (list: string[]) => list.map((n) => n.toUpperCase());
 
-interface Filter<T> { id: string; label: string; all: string; options: string[]; pick: (row: T) => string[] }
-interface Column<T> { head: string; cell: (row: T) => ReactNode; right?: boolean }
+export interface Filter<T> { id: string; label: string; all: string; options: string[]; pick: (row: T) => string[] }
+export interface Column<T> { head: string; cell: (row: T) => ReactNode; right?: boolean }
 
-interface Detail<T> { title: (row: T) => string; body: (row: T) => ReactNode }
+export interface Detail<T> { title: (row: T) => string; body: (row: T) => ReactNode }
 
-function Board<T>({ rows, search, filters, columns, card, empty, note, extra, detail }: {
+/** A list with a search box and filters: a table on a laptop, cards on a phone; a row opens its details. (Also used by Sold information.) */
+export function Board<T>({ rows, search, filters, columns, card, empty, note, extra, detail }: {
   rows: T[]; search: (row: T) => string; filters: Filter<T>[]; columns: Column<T>[]; card: (row: T) => ReactNode; empty: string; note?: (shown: T[]) => ReactNode; extra?: ReactNode; detail?: Detail<T>;
 }) {
   const [q, setQ] = useState("");

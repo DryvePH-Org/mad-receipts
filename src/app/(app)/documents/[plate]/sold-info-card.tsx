@@ -1,0 +1,39 @@
+import Link from "next/link";
+import { ExternalLink } from "lucide-react";
+import { Pill, type Tone } from "@/components/shared/status-badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatDate } from "@/lib/dates";
+import { rowLink, SOLD_INFO_SHEET_ID } from "@/lib/dashboard/sheets";
+import { soldInfoOf, type SoldInfoView } from "@/lib/soldinfo/copy-server";
+import { SOLD_INFO_TAB_GID } from "@/lib/soldinfo/parse";
+
+const STATE: Record<SoldInfoView["state"], { label: string; tone: Tone }> = {
+  open: { label: "In process", tone: "zinc" }, transferred: { label: "Transferred CR back", tone: "amber" }, released: { label: "Released to client", tone: "emerald" },
+};
+const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
+
+/** The car's row of the SOLD INFORMATION sheet (SOLD - FOR TRANSFER), as MAD last copied it. The sheet grokbot keeps the sheet; nothing is typed here. */
+export async function SoldInfoCard({ plate }: { plate: string }) {
+  const rows = await soldInfoOf(plate).catch(() => []);
+  if (!rows.length) return null;
+  return (
+    <Card id="sold-info">
+      <CardHeader><CardTitle className="flex flex-wrap items-center gap-3">From the SOLD INFORMATION sheet {rows.map((r) => <Pill key={r.rowNo} tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>)}</CardTitle></CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        {rows.map((r) => (
+          <div key={r.rowNo} className="space-y-1.5">
+            <p className="text-muted-foreground">Row {r.rowNo}{r.month ? ` (${r.month})` : ""}{r.agent ? `, sold by ${r.agent}` : ""}.</p>
+            <p><b>{r.buyer || "No buyer written"}</b>{r.dateSold ? ` · ${formatDate(r.dateSold)}` : ""}{r.agreedPrice !== null ? ` · ${peso(r.agreedPrice)}` : ""}</p>
+            {(r.owner || r.crOffice) && <p className="text-muted-foreground">CR owner {r.owner || "—"}{r.crOffice ? `, ${r.crOffice}` : ""}{r.latestOr ? `; OR valid until ${r.latestOr}` : ""}</p>}
+            {[r.next, r.daily, r.remarks, r.needToDo].filter(Boolean).slice(0, 2).map((t) => <p key={t} className="rounded-md bg-muted px-2 py-1">{t}</p>)}
+            {r.problems.length > 0 && <p className="text-amber-700 dark:text-amber-300">To check in the sheet: {r.problems.join("; ")}</p>}
+          </div>
+        ))}
+        <div className="flex flex-wrap gap-3">
+          <Link href="/sold-info" className="text-primary underline underline-offset-2">Sold information</Link>
+          {rowLink(SOLD_INFO_SHEET_ID, SOLD_INFO_TAB_GID, rows[0].rowNo) && <a href={rowLink(SOLD_INFO_SHEET_ID, SOLD_INFO_TAB_GID, rows[0].rowNo)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline underline-offset-2"><ExternalLink className="size-3.5" /> Open the row in the sheet</a>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

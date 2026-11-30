@@ -42,6 +42,7 @@ function fakeTab(initial: string[][]) {
       return last;
     },
     getRange: (row: number, col: number, nRows: number, nCols: number) => ({
+      getBackgrounds: () => Array.from({ length: nRows }, (_, i) => Array.from({ length: nCols }, () => (row + i === 3 ? "#ffff00" : "#ffffff"))),
       setValues: (values: unknown[][]) => {
         expect(values).toHaveLength(nRows);
         values.forEach((r) => expect(r).toHaveLength(nCols));
@@ -170,6 +171,10 @@ describe("sheets", () => {
       data: [{ tab: "Inventory", rows: [["Title"], ["PLATE NUMBER", "REMARKS"], ["NKF4771", "RESERVED - DAVID"]] }, { tab: "Nope", error: 'Tab "Nope" was not found' }, { tab: "Receipts", rows: [] }],
     });
     expect(s.call({ action: "sheets.getMany", spreadsheetId: SHEET_ID, tabs: [] })).toMatchObject({ ok: false, code: 400 });
+    // with colors: the fill of each row (column E), for a tab coloured by status
+    expect(s.call({ action: "sheets.getMany", spreadsheetId: SHEET_ID, tabs: ["Inventory"], colors: true })).toEqual({
+      ok: true, data: [{ tab: "Inventory", rows: [["Title"], ["PLATE NUMBER", "REMARKS"], ["NKF4771", "RESERVED - DAVID"]], colors: ["#ffffff", "#ffffff", "#ffff00"] }],
+    });
     expect(s.call({ action: "sheets.getMany", spreadsheetId: OTHER_SHEET_ID, tabs: ["Inventory"] })).toMatchObject({ ok: false });
   });
 

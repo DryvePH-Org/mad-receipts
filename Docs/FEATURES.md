@@ -182,6 +182,11 @@ Two dashboards, **Buy** and **Sell / Online marketing**, read live from the team
   A person uses the price list's value, keeps MAD's, or notes it. A finding already settled is not raised again; the button closes its own items once both sides agree.
   The same value written another way is not a difference ("108T KMS" and "108,000 KM", "GAS-HYBRID", a loan's state in brackets). The comparison runs on every press;
   the copy table is rewritten only when the sheet changed. `npm run test:live -- pricelist-copy` (with `PRICELIST_CELLS`, a JSON of the tab's cells) is a read-only dry run.
+- **Sold information** (`/sold-info`, module `soldinfo`: Admins, Documentation, Sales): the SOLD INFORMATION sheet's SOLD - FOR TRANSFER tab, copied by
+  "Copy from the sheet now" into `sheet_sold_info_rows` (migration 83; `src/lib/soldinfo/`). Read by column letter (A–AI, the sheet grokbot's own map), with the
+  row colour as the transfer's state (yellow: transferred CR back; green: released; read through `sheets.getMany` with `colors`, Code.gs of 30 Nov "b").
+  Each row opens the car's Sale and transfer tab, where the "From the SOLD INFORMATION sheet" card shows it. MAD never writes this sheet: the sheet
+  grokbot does. Staff uploading in MAD and MAD sending the grokbot a job is Part 2: the contract is `Docs/SOLD_SHEET_GROKBOT.md`.
 - Staff type these sheets by hand, so reading is forgiving: "₱458,000", "Php20,000", "400K", "290+20k", "October 14", "11/03/2026" all work, and a car price typed
   without its K ("460") or with a typo ("1,030M") is read as thousands.
 - Only the Approver and Admin see it. `npm run test:live` reads the real sheets and prints counts.

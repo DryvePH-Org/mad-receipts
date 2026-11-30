@@ -5,11 +5,11 @@ import { tabHint } from "@/app/(app)/documents/[plate]/tabs";
 
 describe("navigation", () => {
   it("each role sees its own pages", () => {
-    expect(navFor("super_admin").map((i) => i.href)).toEqual(["/home", "/dashboard", "/activity", "/new", "/deals", "/reminders", "/cars", "/new-cars", "/documents", "/documents/add", "/repairs", "/settings", "/admin/users", "/admin/sync"]);
-    expect(navFor("admin").map((i) => i.href)).toEqual(["/home", "/activity", "/cars", "/new-cars", "/documents", "/documents/add", "/repairs"]); // every module, none of the administration tools; receipts, transactions and reminders are hidden for now
+    expect(navFor("super_admin").map((i) => i.href)).toEqual(["/home", "/dashboard", "/activity", "/new", "/deals", "/reminders", "/cars", "/new-cars", "/documents", "/documents/add", "/repairs", "/sold-info", "/settings", "/admin/users", "/admin/sync"]);
+    expect(navFor("admin").map((i) => i.href)).toEqual(["/home", "/activity", "/cars", "/new-cars", "/documents", "/documents/add", "/repairs", "/sold-info"]); // every module, none of the administration tools; receipts, transactions and reminders are hidden for now
     expect(navFor("buying").map((i) => i.href)).toEqual(["/home", "/cars", "/documents", "/documents/add", "/repairs"]); // Add a car is in the menu for Buying
     expect(navFor("marketing").map((i) => i.href)).toEqual(["/home", "/cars", "/documents", "/repairs"]); // the same pages, looking only
-    expect(navFor("sales").map((i) => i.href)).toEqual(["/home", "/cars", "/documents", "/repairs"]);
+    expect(navFor("sales").map((i) => i.href)).toEqual(["/home", "/cars", "/documents", "/repairs", "/sold-info"]); // Sold information: the sold sheet, read in MAD
   });
 
   it("new receipt, transactions and reminders are for the Super Admin only, the dashboard too (it is given to a person on the Users page)", () => {
@@ -22,7 +22,7 @@ describe("navigation", () => {
   });
 
   it("groups the sidebar into Overview, Receipts, Cars and Administration (only the Super Admin has Receipts)", () => {
-    expect(navGroups("super_admin").map((g) => [g.label, g.items.length])).toEqual([["Overview", 3], ["Receipts", 3], ["Cars", 5], ["Administration", 3]]);
+    expect(navGroups("super_admin").map((g) => [g.label, g.items.length])).toEqual([["Overview", 3], ["Receipts", 3], ["Cars", 6], ["Administration", 3]]);
     expect(navGroups("admin").map((g) => g.label)).toEqual(["Overview", "Cars"]);
     expect(navGroups("sales").map((g) => g.label)).toEqual(["Overview", "Cars"]); // Home is first for everyone
     expect(navGroups("marketing").map((g) => g.label)).toEqual(["Overview", "Cars"]);
@@ -33,7 +33,7 @@ describe("navigation", () => {
     expect(tabBarItems("sales").tabs.map((i) => i.label)).toEqual(["Home", "Car Inventory", "Car documents", "Repairs"]);
     const admin = tabBarItems("super_admin");
     expect(admin.tabs.map((i) => i.label)).toEqual(["Home", "Dashboard", "Activity log", "New receipt"]);
-    expect(admin.more.map((i) => i.label)).toEqual(["Transactions", "Reminders", "Car Inventory", "New cars to price", "Car documents", "Add a car", "Repairs", "Settings", "Users", "Sync jobs"]);
+    expect(admin.more.map((i) => i.label)).toEqual(["Transactions", "Reminders", "Car Inventory", "New cars to price", "Car documents", "Add a car", "Repairs", "Sold information", "Settings", "Users", "Sync jobs"]);
   });
 
   it("marks the current page", () => {
@@ -74,7 +74,7 @@ describe("navigation", () => {
 
   it("the menu follows the modules a person has", () => {
     const mods = effectiveModules("sales", ["dashboard"], ["reminders"]);
-    expect(navFor("sales", mods).map((i) => i.href)).toEqual(["/home", "/dashboard", "/cars", "/documents", "/repairs"]);
+    expect(navFor("sales", mods).map((i) => i.href)).toEqual(["/home", "/dashboard", "/cars", "/documents", "/repairs", "/sold-info"]);
   });
 });
 
@@ -95,6 +95,7 @@ describe("what each role may do", () => {
     expect(["buying", "documentation", "sales", "marketing"].map((r) => has(r as never, "documents"))).toEqual([true, true, false, false]);
     expect(["buying", "documentation", "sales", "marketing"].map((r) => has(r as never, "upload"))).toEqual([false, true, true, true]);
     expect(["buying", "documentation", "sales", "marketing", "admin"].map((r) => has(r as never, "transfer"))).toEqual([false, true, false, false, true]);
+    expect(["buying", "documentation", "sales", "marketing", "admin"].map((r) => has(r as never, "soldinfo"))).toEqual([false, true, true, false, true]);
   });
   it("every tab says in a line what it is and what this person does there", () => {
     const buying = { editsIn: true, editsOut: false, seesSales: true }, sales = { editsIn: false, editsOut: true, seesSales: true }, marketing = { editsIn: false, editsOut: true, seesSales: false };

@@ -94,3 +94,14 @@ describe("the copy of the price list (migration 81)", () => {
     expect(rows[0].source).toBe("pricelist_copy");
   });
 });
+
+describe("the copy of SOLD INFORMATION (migration 83)", () => {
+  it("replaces the tab's rows in one step, with the state from the colour", async () => {
+    const replace = (rows: unknown[]) => db.query("select public.replace_sheet_rows('sheet_sold_info_rows', 'SOLD - FOR TRANSFER', $1::jsonb)", [JSON.stringify(rows)]);
+    await replace([{ row_no: 3, plate_no: "NKF4771", state: "released", agreed_price: 460000, raw: {}, problems: [] }, { row_no: 5, plate_no: "NGA8085", state: "transferred", agreed_price: null, raw: {}, problems: ["agreed price not understood"] }]);
+    await replace([{ row_no: 7, plate_no: "NDZ7659", state: "open", agreed_price: null, raw: {}, problems: [] }]);
+    expect((await db.query<{ row_no: number }>("select row_no from public.sheet_sold_info_rows")).rows).toEqual([{ row_no: 7 }]);
+    await expect(replace([{ row_no: 8, plate_no: "X", state: "sold", agreed_price: null, raw: {}, problems: [] }])).rejects.toThrow();
+    await db.query("insert into public.sheet_copy_tabs (sheet, tab, kind) values ('soldinfo', 'SOLD - FOR TRANSFER', 'for_transfer')");
+  });
+});

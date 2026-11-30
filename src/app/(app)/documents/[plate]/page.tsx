@@ -32,6 +32,7 @@ import { loadRegisterRow } from "@/lib/docsbible/grid-server";
 import { registerDiff } from "@/lib/docsbible/sync";
 import { AboutCard } from "./about-card";
 import { SheetPaymentsCard } from "./sheet-payments-card";
+import { SoldInfoCard } from "./sold-info-card";
 import { ApprovalCard } from "./approval-card";
 import { CarLive } from "./car-live";
 import { CarTop, FolderBox } from "./car-top";
@@ -201,6 +202,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
       <div className="space-y-6">
         <HandoffCard isAdmin={data.isAdmin} canEdit={canTransfer} rules={stage.rules} data={handData} />
         {isSuper(user.role) && <Suspense fallback={null}><SheetPaymentsCard plate={key} /></Suspense>}
+        {user.modules.includes("soldinfo") && <Suspense fallback={null}><SoldInfoCard plate={key} /></Suspense>}
         {data.botMode && linked ? (
           <StagePanel stage="transfer" title="Papers back from the transfer" intro="When Sir Jep gives the originals back: upload the new OR, the new CR, the PNP clearance and the macro-etching. The transfer scanner puts each in its place; Documentation reviews and approves, and the car is ready to release to the buyer." plate={key} items={transferStageItems} loose={transferLoose}
             pending={transferCheck.pending} failed={transferCheck.failed} scanning={scanningTransfer} botName="The transfer scanner" approval={approvals.transfer} rule={stageApprovalRule(transferCheck)} canEdit={canTransfer} canApprove={canTransfer} isAdmin={data.isAdmin} uploadTitle="Upload the papers back from the transfer" uploadDescription="The new OR, the new CR, the PNP clearance and the macro-etching: photos or PDFs, in any order. The transfer scanner puts each in its place." uploader={<TransferUploader plate={key} />} />
@@ -304,6 +306,7 @@ async function RegisterOnly({ plate, role, modules, canAct, canUpload, wanted }:
       <div className="space-y-6">
         <HandoffCard isAdmin={isAdmin(role)} canEdit={modules.includes("transfer")} rules={rules} data={handData} />
         {isSuper(role) && <Suspense fallback={null}><SheetPaymentsCard plate={key} /></Suspense>}
+        {modules.includes("soldinfo") && <Suspense fallback={null}><SoldInfoCard plate={key} /></Suspense>}
       </div>) }] : []),
     { key: "details", label: "Details", node: (
       <div className="space-y-6">
