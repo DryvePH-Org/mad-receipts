@@ -1,0 +1,319 @@
+import "server-only";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { after } from "next/server";
+import { revalidatePath } from "next/cache";
+import { manilaToday } from "@/lib/dates";
+import { appUrl } from "@/lib/notify";
+import { carAdded, driveProblem } from "@/lib/notify/events";
+import { normalizePlate } from "@/lib/rules/plate";
+import { checkNewUnit, type UnitDetailsInput } from "@/lib/docsbible/add-unit";
+import { addUnit, unitStatus, type AddUnitResult, type UnitStatus } from "@/lib/docsbible/add-unit-server";
+import { CLASSIFICATIONS, classification as classify, LEGACY_CLASS, plateKey, text } from "@/lib/docsbible/normalize";
+import { setRegisterClassification } from "@/lib/docsbible/sync";
+import { readerMode, startBotScan } from "./bot-scan";
+import { afterReading } from "./workflow";
+import { CASES, type CaseType } from "./types";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { docsDb } from "@/lib/docsbible/review-server";
+import {
+  defaultDocsDeps, docsErrorText, ensureCarFolder, PLATE_INPUT, setCase as setFolderCase, staleFolderError, uploadPhoto, type DocsDeps,
+} from "./service";
+import { unitForFolder } from "@/lib/docsbible/unit-lookup";
+
+// DocsBot files IN documents the same way a person does on Add Documents: addUnit (only when the plate is new),
+// then ensureCarFolder + uploadPhoto for each photo, then the same scan finish as finishAddAction.
+//
+// Actors in this app are profile ids (uploaded_by, audit actor_id, docs_units.created_by, the history trigger).
+// A name cannot be stored there. DocsBot is a switched-off profile, DOCSBOT_ACTOR_ID, created by migration
+// 20261130000081_docsbot_actor.sql. Its full_name is "DocsBot", so the car page, the audit and the new-car notice
+// show that name. The account is disabled and banned and has no password, so it cannot sign in.
+
+/** The profile id document uploads from DocsBot are filed under. Must match the migration. */
+export const DOCSBOT_ACTOR_ID = "00000000-0000-4000-8000-00000000d0c5";
+export const DOCSBOT_ACTOR_NAME = "DocsBot";
+
+/** One photo per request on the page, and the page queue holds 60. One request here carries the batch, so the cap is lower: the container has 1 GB. */
+export const MAX_PHOTOS = 20;
+/** The same per-photo limit as POST /api/docs/add. The page compresses before it sends; this route sees the bytes as sent. */
+export const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
+
+const FIELD_MAX: Record<string, number> = {
+  plate: 20, make: 120, model_variant: 160, year_model: 10, color: 120, body_type: 60, trans: 10, fuel: 40, mileage: 40,
+  category: 60, classification: 40, case_type: 40, arrival_date: 20,
+};
+
+/** What DocsBot must send for a plate that is not in MAD yet. The Add Documents form instead requires color and not the transmission. */
+export const BOT_REQUIRED: readonly { key: keyof UnitDetailsInput; label: string }[] = [
+  { key: "make", label: "Brand" },
+  { key: "model_variant", label: "Make" },
+  { key: "year_model", label: "Model (year)" },
+  { key: "trans", label: "Transmission" },
+];
+
+export interface BotPhoto { bytes: Uint8Array; mime: string }
+export interface FiledPhoto { name: string; drive_file_id: string }
+export interface BotAddBody {
+  ok: boolean;
+  error?: string;
+  fields?: Record<string, string>;
+  plate?: string;
+  created?: boolean;
+  unit_url?: string;
+  folder_url?: string | null;
+  files?: FiledPhoto[];
+  scan_job_id?: string | null;
+}
+
+/**
+ * Bearer token against DOCSBOT_API_TOKEN. Both sides are hashed first so the compare does not stop early on a shorter guess.
+ * An empty token (the variable is missing) means the route is off, not that every guess is wrong.
+ */
+export function docsBotAuth(authorization: string | null, secret: string | undefined): "disabled" | "ok" | "unauthorized" {
+  const token = secret?.trim() ?? "";
+  if (!token) return "disabled";
+  const given = /^Bearer\s+(\S+)/i.exec(authorization ?? "")?.[1] ?? "";
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(token).digest();
+  return timingSafeEqual(a, b) ? "ok" : "unauthorized";
+}
+
+/** The next `docN` label. Names already in the folder (`20261130120000_doc3.jpg`) count; anything else does not. The first photo is doc1. */
+export function nextDocNo(filenames: readonly string[]): number {
+  let max = 0;
+  for (const name of filenames) {
+    const m = /_doc(\d+)(?:\.[^.]+)?$/i.exec(name);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return (Number.isSafeInteger(max) ? max : 0) + 1;
+}
+
+/** Why this photo cannot be filed, or null when it can. Same types and size as the Add Documents request. The bytes must also be that type of image. */
+export function photoError(mime: string, size: number, bytes: Uint8Array): { error: string; status: number } | null {
+  if (size <= 0 || bytes.length === 0) return { error: "That photo is empty.", status: 400 };
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) return { error: "Send a JPEG, PNG or WebP photo.", status: 415 };
+  if (size > MAX_PHOTO_BYTES || bytes.length > MAX_PHOTO_BYTES) return { error: "That photo is too large.", status: 413 };
+  const ok = mime === "image/jpeg"
+    ? bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+    : mime === "image/png"
+      ? bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+      : bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+  return ok ? null : { error: "That file is not a JPEG, PNG or WebP photo.", status: 415 };
+}
+
+export interface NewUnitPlan { details: UnitDetailsInput; classification: string | null; caseType: CaseType | null }
+
+/** The car fields for a plate that is not in MAD yet, in the same spellings the register stores. */
+export function planNewUnit(input: UnitDetailsInput & { classification?: string; case_type?: string }, today: string): { ok: true; plan: NewUnitPlan } | { ok: false; errors: Record<string, string> } {
+  const checked = checkNewUnit(input, today, BOT_REQUIRED);
+  const errors: Record<string, string> = checked.ok ? {} : { ...checked.errors };
+  let classification: string | null = null;
+  if (text(input.classification) !== null) {
+    const c = classify(input.classification);
+    if (c.issue || !c.value || c.value === LEGACY_CLASS) errors.classification = `Choose one: ${CLASSIFICATIONS.join(", ")}.`;
+    else classification = c.value;
+  }
+  let caseType: CaseType | null = null;
+  if (text(input.case_type) !== null) {
+    const v = String(input.case_type).trim().toLowerCase();
+    if (!(CASES as readonly string[]).includes(v)) errors.case_type = `Choose one: ${CASES.join(", ")}.`;
+    else caseType = v as CaseType;
+  }
+  if (!checked.ok || Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, plan: { details: input, classification, caseType } };
+}
+
+export interface BotAddDeps {
+  today: () => string;
+  unitStatus: (plate: string) => Promise<UnitStatus>;
+  addUnit: (plate: string, details: UnitDetailsInput, actor: string, secondArrival: boolean, required: typeof BOT_REQUIRED) => Promise<AddUnitResult>;
+  prepareFolder: (plate: string) => Promise<{ folderUrl: string | null; filenames: string[] }>;
+  uploadOne: (plate: string, photo: BotPhoto, label: string) => Promise<{ name: string; driveFileId: string; folderUrl: string | null }>;
+  setClassification: (plate: string, classification: string) => Promise<void>;
+  setCase: (plate: string, caseType: CaseType) => Promise<void>;
+  /** The page's set-case button also writes the register classification. Skip that when DocsBot sent its own classification. */
+  setCaseClassification: (plate: string, caseType: CaseType) => Promise<void>;
+  finishBatch: (plate: string) => Promise<string | null>;
+  notifyNewCar: (plate: string, name: string) => void;
+  revalidate: (plate: string) => void;
+  reportDrive: (message: string) => void;
+}
+
+const photoDeps = (): DocsDeps => ({ ...defaultDocsDeps(), after: undefined });
+
+async function uploadStaffPhoto(plate: string, photo: BotPhoto, label: string): Promise<{ name: string; driveFileId: string; folderUrl: string | null }> {
+  const deps = photoDeps();
+  let folder = await ensureCarFolder(plate, deps, unitForFolder);
+  const send = (f: typeof folder) => uploadPhoto({
+    area: "in", plate: f.plate, actor: DOCSBOT_ACTOR_ID, bytes: photo.bytes, mime: photo.mime, label,
+    deferRead: readerMode() === "grokbot",
+  }, deps);
+  let result;
+  try { result = await send(folder); } catch (err) {
+    if (!staleFolderError(err)) throw err;
+    await deps.admin.from("unit_folders").update({ match_status: "none", folder_id: null, folder_name: null, folder_url: null, candidates: [] }).eq("plate_no", folder.plate);
+    folder = await ensureCarFolder(plate, deps, unitForFolder);
+    result = await send(folder);
+  }
+  return { name: result.filename, driveFileId: result.driveFileId, folderUrl: folder.folderUrl };
+}
+
+function defaultBotAddDeps(): BotAddDeps {
+  return {
+    today: () => manilaToday(),
+    unitStatus,
+    addUnit,
+    prepareFolder: async (plate) => {
+      const deps = photoDeps();
+      const folder = await ensureCarFolder(plate, deps, unitForFolder);
+      const { data } = await deps.admin.from("folder_files").select("filename").eq("plate_no", folder.plate);
+      return { folderUrl: folder.folderUrl, filenames: (data ?? []).map((r) => r.filename) };
+    },
+    uploadOne: uploadStaffPhoto,
+    setClassification: async (plate, classification) => {
+      const db = docsDb();
+      const key = plateKey(plate);
+      const { data } = await db.from("docs_units_current").select("id, classification").eq("plate_no", key).maybeSingle();
+      if (!data || data.classification === classification) return;
+      const { error } = await db.from("docs_units").update({ classification, updated_by: DOCSBOT_ACTOR_ID, last_change_source: "add" }).eq("id", data.id);
+      if (error) throw new Error(`Could not save the classification: ${error.message}`);
+    },
+    setCase: (plate, caseType) => setFolderCase(plate, caseType, DOCSBOT_ACTOR_ID),
+    setCaseClassification: (plate, caseType) => setRegisterClassification(plate, caseType, DOCSBOT_ACTOR_ID),
+    finishBatch: async (plate) => {
+      const key = normalizePlate(plate);
+      await createAdminClient().from("unit_workflow").update({ scan_notified_at: null }).eq("plate_no", key);
+      if (readerMode() !== "grokbot") { await afterReading(key).catch(() => undefined); return null; }
+      return (await startBotScan(key)).jobId;
+    },
+    notifyNewCar: (plate, name) => { after(() => carAdded(plate, name, DOCSBOT_ACTOR_ID)); },
+    revalidate: (plate) => {
+      const key = normalizePlate(plate);
+      revalidatePath("/documents", "layout");
+      revalidatePath(`/documents/${key}`);
+      revalidatePath("/documents");
+    },
+    reportDrive: (message) => { after(() => driveProblem(message)); },
+  };
+}
+
+const unitUrl = (plate: string) => appUrl(`/documents/${plate}`);
+
+function taken(form: FormData, name: string): { value: string; error: string | null } {
+  const value = String(form.get(name) ?? "").trim();
+  const max = FIELD_MAX[name] ?? 120;
+  return { value, error: value.length > max ? `${name} is too long.` : null };
+}
+
+function isUpload(v: FormDataEntryValue): v is File {
+  return typeof v === "object" && v !== null && typeof (v as File).arrayBuffer === "function";
+}
+
+/**
+ * Files the photos on the plate. A plate already in MAD only receives photos: its saved details are left as they are.
+ * A new plate is added first (never as a second arrival). The scan is the same one the page starts when the batch ends.
+ */
+export async function addDocumentsForBot(input: { plate: string; fields: UnitDetailsInput & { classification?: string; case_type?: string }; photos: BotPhoto[]; carName: string }, deps: BotAddDeps): Promise<{ status: number; body: BotAddBody }> {
+  const key = plateKey(input.plate);
+  const fail = (status: number, body: BotAddBody) => ({ status, body });
+  let created = false;
+  let pendingCase: { caseType: CaseType; classification: string | null } | null = null;
+  try {
+    const status = await deps.unitStatus(input.plate);
+    if (!status.exists) {
+      const plan = planNewUnit(input.fields, deps.today());
+      if (!plan.ok) return fail(400, { ok: false, error: "Some details are missing or wrong.", fields: plan.errors, plate: key });
+      const added = await deps.addUnit(input.plate, plan.plan.details, DOCSBOT_ACTOR_ID, false, BOT_REQUIRED);
+      if (!added.ok) {
+        if (!added.exists) return fail(422, { ok: false, error: added.message, fields: added.errors, plate: key, created: false });
+      } else {
+        created = true;
+        deps.notifyNewCar(added.plate, input.carName);
+        if (plan.plan.classification) await deps.setClassification(added.plate, plan.plan.classification);
+        if (plan.plan.caseType) pendingCase = { caseType: plan.plan.caseType, classification: plan.plan.classification };
+      }
+    }
+  } catch (err) {
+    const text = docsErrorText(err);
+    deps.reportDrive(text);
+    if (created) deps.revalidate(key);
+    return fail(422, { ok: false, error: text, plate: key, created, ...(created ? { unit_url: unitUrl(key) } : {}) });
+  }
+
+  let folderUrl: string | null = null;
+  const saved: FiledPhoto[] = [];
+  try {
+    const prepared = await deps.prepareFolder(input.plate);
+    folderUrl = prepared.folderUrl;
+    // The case lives on the folder row, which exists only after the folder is found or made. A plate that was already in MAD is not reclassified.
+    if (pendingCase) {
+      await deps.setCase(key, pendingCase.caseType);
+      if (!pendingCase.classification) await deps.setCaseClassification(key, pendingCase.caseType);
+    }
+    let n = nextDocNo(prepared.filenames);
+    for (const photo of input.photos) {
+      const up = await deps.uploadOne(input.plate, photo, `doc${n}`);
+      n += 1;
+      folderUrl = up.folderUrl ?? folderUrl;
+      saved.push({ name: up.name, drive_file_id: up.driveFileId });
+    }
+  } catch (err) {
+    const text = docsErrorText(err);
+    deps.reportDrive(text);
+    const scan = saved.length ? await deps.finishBatch(key).catch(() => null) : null;
+    deps.revalidate(key);
+    console.info(`[docs] bot add plate=${key} created=${created} files=${saved.length} status=failed`);
+    return fail(422, { ok: false, error: text, plate: key, created, unit_url: unitUrl(key), folder_url: folderUrl, files: saved, scan_job_id: scan });
+  }
+
+  const scan = await deps.finishBatch(key).catch((err) => {
+    console.warn(`[docs] bot scan failed: ${err instanceof Error ? err.message : "unknown"}`);
+    return null;
+  });
+  deps.revalidate(key);
+  console.info(`[docs] bot add plate=${key} created=${created} files=${saved.length} scan=${scan ?? "none"}`);
+  return {
+    status: 200,
+    body: { ok: true, plate: key, created, unit_url: unitUrl(key), folder_url: folderUrl, files: saved, scan_job_id: scan },
+  };
+}
+
+/** POST /api/bot/docs/add. The session proxy does not check this path; the bearer token does. */
+export async function handleBotAdd(request: Request, deps: BotAddDeps = defaultBotAddDeps()): Promise<Response> {
+  const auth = docsBotAuth(request.headers.get("authorization"), process.env.DOCSBOT_API_TOKEN);
+  if (auth === "disabled") return Response.json({ ok: false, error: "DocsBot upload is not set up on this server." }, { status: 503 });
+  if (auth === "unauthorized") return Response.json({ ok: false, error: "The DocsBot token was missing or wrong." }, { status: 401 });
+
+  const form = await request.formData().catch(() => null);
+  if (!form) return Response.json({ ok: false, error: "Send the car and the photos as multipart form data." }, { status: 400 });
+
+  const tooLong: Record<string, string> = {};
+  const read = (name: string) => {
+    const got = taken(form, name);
+    if (got.error) tooLong[name] = got.error;
+    return got.value;
+  };
+  const plate = read("plate");
+  const fields: UnitDetailsInput & { classification?: string; case_type?: string } = {
+    make: read("make"), model_variant: read("model_variant"), year_model: read("year_model"), color: read("color"),
+    body_type: read("body_type") || undefined, trans: read("trans") || undefined, fuel: read("fuel") || undefined, mileage: read("mileage") || undefined,
+    category: read("category") || undefined, arrival_date: read("arrival_date") || undefined, classification: read("classification") || undefined, case_type: read("case_type") || undefined,
+  };
+  if (Object.keys(tooLong).length) return Response.json({ ok: false, error: "Some details are too long.", fields: tooLong }, { status: 400 });
+  const key = plateKey(plate);
+  if (!PLATE_INPUT.test(key)) return Response.json({ ok: false, error: "Type the whole plate number, like NKF 4771." }, { status: 400 });
+
+  const uploads = [...form.getAll("file"), ...form.getAll("files")].filter(isUpload);
+  if (uploads.length === 0) return Response.json({ ok: false, error: "Choose at least one photo.", plate: key }, { status: 400 });
+  if (uploads.length > MAX_PHOTOS) return Response.json({ ok: false, error: `Send at most ${MAX_PHOTOS} photos in one request. Send the rest in another request for the same plate.`, plate: key }, { status: 400 });
+  const photos: BotPhoto[] = [];
+  for (const file of uploads) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const problem = photoError(file.type, file.size || bytes.length, bytes);
+    if (problem) return Response.json({ ok: false, error: problem.error, plate: key }, { status: problem.status });
+    photos.push({ bytes, mime: file.type });
+  }
+
+  const carName = [fields.year_model, fields.make, fields.model_variant].filter(Boolean).join(" ");
+  const result = await addDocumentsForBot({ plate, fields, photos, carName }, deps);
+  return Response.json(result.body, { status: result.status });
+}

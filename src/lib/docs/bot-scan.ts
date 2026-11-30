@@ -48,23 +48,23 @@ export async function isScanning(plate: string, admin: DocsDeps["admin"] = defau
 }
 
 /** Sends the car's waiting photos to the bot as one job and returns at once. */
-export async function startBotScan(plate: string, deps: ScanDeps = defaultScanDeps(), now = Date.now(), stage: DocStage = "in"): Promise<{ started: boolean; sent: number; message: string | null }> {
+export async function startBotScan(plate: string, deps: ScanDeps = defaultScanDeps(), now = Date.now(), stage: DocStage = "in"): Promise<{ started: boolean; sent: number; message: string | null; jobId: string | null }> {
   const key = normalizePlate(plate);
-  if (!deps.baseUrl || !deps.secret) return { started: false, sent: 0, message: "The grokbot is not set up on this server." };
-  if (await isScanning(key, deps.docs.admin, now, stage)) return { started: false, sent: 0, message: "A scan of this car is already running." };
+  if (!deps.baseUrl || !deps.secret) return { started: false, sent: 0, message: "The grokbot is not set up on this server.", jobId: null };
+  if (await isScanning(key, deps.docs.admin, now, stage)) return { started: false, sent: 0, message: "A scan of this car is already running.", jobId: null };
   const since = new Date(now - 3_600_000).toISOString();
   const { count: recent } = await deps.docs.admin.from("grokbot_jobs").select("id", { count: "exact", head: true }).eq("action", SCAN_ACTION[stage]).eq("plate_no", key).gte("created_at", since);
-  if ((recent ?? 0) >= MAX_JOBS_PER_HOUR) return { started: false, sent: 0, message: "Too many scans for this car in the last hour." };
+  if ((recent ?? 0) >= MAX_JOBS_PER_HOUR) return { started: false, sent: 0, message: "Too many scans for this car in the last hour.", jobId: null };
   const { data: todo } = await deps.docs.admin.from("folder_files").select("id, filename").eq("plate_no", key).eq("stage", stage).eq("read_status", "pending").order("created_at").order("filename").limit(SCAN_BATCH);
-  if (!todo?.length) return { started: false, sent: 0, message: null };
+  if (!todo?.length) return { started: false, sent: 0, message: null, jobId: null };
   const files = todo.map((f) => ({ file_id: f.id, name: f.filename, url: `${deps.baseUrl}/api/docs/scan-file/${signFileToken(f.id, deps.secret, now, 90)}` }));
   try {
-    await startJob(SCAN_ACTION[stage], { plate: key, files }, deps.grok, { plate: key });
-    return { started: true, sent: files.length, message: null };
+    const { jobId } = await startJob(SCAN_ACTION[stage], { plate: key, files }, deps.grok, { plate: key });
+    return { started: true, sent: files.length, message: null, jobId };
   } catch (err) {
     const message = err instanceof GrokbotError || err instanceof Error ? err.message : "The bot could not start.";
     await deps.docs.admin.from("folder_files").update({ read_status: "failed", read_error: message.slice(0, 300), read_at: new Date(now).toISOString() }).in("id", files.map((f) => f.file_id));
-    return { started: false, sent: files.length, message };
+    return { started: false, sent: files.length, message, jobId: null };
   }
 }
 

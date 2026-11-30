@@ -438,9 +438,14 @@ export async function moveToSold(plate: string, actor: string, confirmIncomplete
   return { ok: true };
 }
 
+/** The car's saved folder is gone (left over from an earlier Drive): the link should be dropped and the folder found or made again. */
+export function staleFolderError(err: unknown): boolean {
+  return /not inside|not found|not allowed|permission|access/i.test(err instanceof Error ? err.message : String(err));
+}
+
 // ---------------- Sales upload ----------------
 
-export interface UploadResult { fileId: string; filename: string; types: DocType[]; flags: string[]; readStatus: string }
+export interface UploadResult { fileId: string; filename: string; driveFileId: string; types: DocType[]; flags: string[]; readStatus: string }
 
 /** One photo from Sales: into the car's Drive folder, then read, and the checklist updates. */
 export async function uploadPhoto(input: { plate: string; actor: string; bytes: Uint8Array; mime: string; label?: string; /** leave the photo waiting: the grokbot scans the car's photos together later */ deferRead?: boolean; /** IN: the papers the car came with; OUT: after the sale. Kept in the car's activity history. */ area?: "in" | "out" }, deps: DocsDeps = defaultDocsDeps()): Promise<UploadResult> {
@@ -466,7 +471,7 @@ export async function uploadPhoto(input: { plate: string; actor: string; bytes: 
   const after = car?.files.find((f) => f.id === row.id);
   await Promise.resolve(log(deps.admin, input.actor, "docs.upload", key, { file: filename, area: input.area ?? null, types: (after?.doc_types ?? []).filter((t) => t !== "other") })).catch(() => undefined);
   await deps.after?.(key).catch(() => undefined);
-  return { fileId: row.id, filename, types: (after?.doc_types ?? []) as DocType[], flags: after?.flags ?? [], readStatus: after?.read_status ?? "pending" };
+  return { fileId: row.id, filename, driveFileId: uploaded.id, types: (after?.doc_types ?? []) as DocType[], flags: after?.flags ?? [], readStatus: after?.read_status ?? "pending" };
 }
 
 export { detectionsOf, toInput };

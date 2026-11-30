@@ -2,7 +2,7 @@ import "server-only";
 import { formatPlate } from "@/lib/cars/standards";
 import { manilaToday } from "@/lib/dates";
 import { plateKey } from "./normalize";
-import { checkNewUnit, type UnitDetailsInput } from "./add-unit";
+import { checkNewUnit, REQUIRED_DETAILS, type UnitDetailsInput } from "./add-unit";
 import { docsDb } from "./review-server";
 
 export type UnitStatus = { exists: false } | { exists: true; id: string; name: string; arrival: string | null };
@@ -32,10 +32,10 @@ export type AddUnitResult = { ok: true; id: string; plate: string } | { ok: fals
  * A new car enters the register. The plate is checked first: a plate that is already a car is not added twice unless the person says it
  * arrived again (a second arrival, which keeps the earlier row). The row starts "not classified": the case is chosen on the car's page.
  */
-export async function addUnit(plateTyped: string, details: UnitDetailsInput, actor: string, secondArrival: boolean): Promise<AddUnitResult> {
+export async function addUnit(plateTyped: string, details: UnitDetailsInput, actor: string, secondArrival: boolean, required: readonly { key: keyof UnitDetailsInput; label: string }[] = REQUIRED_DETAILS): Promise<AddUnitResult> {
   const key = plateKey(plateTyped);
   if (key.length < 5) return { ok: false, message: "Type the whole plate number, like NKF 4771." };
-  const checked = checkNewUnit(details, manilaToday());
+  const checked = checkNewUnit(details, manilaToday(), required);
   if (!checked.ok) return { ok: false, message: "Some details are missing or wrong.", errors: checked.errors };
   const status = await unitStatus(key);
   if (status.exists && !secondArrival) return { ok: false, message: `${key} is already in MAD (${status.name}).`, exists: { id: status.id, name: status.name } };

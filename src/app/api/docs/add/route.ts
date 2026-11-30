@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { driveProblem } from "@/lib/notify/events";
-import { defaultDocsDeps, docsErrorText, ensureCarFolder, uploadPhoto } from "@/lib/docs/service";
+import { defaultDocsDeps, docsErrorText, ensureCarFolder, staleFolderError, uploadPhoto } from "@/lib/docs/service";
 import { readerMode } from "@/lib/docs/bot-scan";
 import { unitForFolder } from "@/lib/docsbible/unit-lookup";
 
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     let result;
     try { result = await send(folder); } catch (err) {
       // the car's saved folder is gone (left over from an earlier Drive): drop the link, find or make the folder again, and try once more
-      if (!/not inside|not found|not allowed|permission|access/i.test(err instanceof Error ? err.message : String(err))) throw err;
+      if (!staleFolderError(err)) throw err;
       await deps.admin.from("unit_folders").update({ match_status: "none", folder_id: null, folder_name: null, folder_url: null, candidates: [] }).eq("plate_no", folder.plate);
       folder = await ensureCarFolder(plate, deps, unitForFolder);
       result = await send(folder);
