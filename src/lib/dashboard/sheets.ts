@@ -17,6 +17,8 @@ export const BUYING_SHEET_ID = "13JneAqaYx_qxYR44o_cqNl-awAUZSqvymCR-82-YSqU";
 // until DASHBOARD_SELL_SHEET_ID is set to the real MAD CONSOLIDATED (CONSOLIDATED_SHEET_ID, once the Apps Script bridge may open it), the Sell tab keeps reading the old public copy
 export const SELL_SHEET_ID = process.env.DASHBOARD_SELL_SHEET_ID || "10k3ENWKgIi634cl91jPnqrdsNBZLEWrN4uAryyuPgwo";
 export const PASSBOOK_SHEET_ID = process.env.PAYMENTS_SHEET_ID || "1KTx0HiIQFHiN0fUCk_jQL2scCtsYTSw00wpgFYuH3ho";
+/** The MAD PRICE LIST (its INVENTORY 2026 tab is copied by the button on Car Inventory): private, read through the bridge. */
+export const PRICELIST_SHEET_ID = process.env.PRICELIST_SHEET_ID || "1aZUc5zuiYJXkflIXCEKHOoKaKcwz9bN9D5lPEUZTfJc";
 /**
  * A sheet that is not shared with "anyone with the link" is read through the Apps Script bridge (it runs as your Google account and only opens the spreadsheets
  * listed in its ALLOWED_SHEET_IDS). Which sheets: DASHBOARD_PRIVATE_SHEETS (comma separated ids), plus the two above once the bridge is configured.
@@ -24,7 +26,7 @@ export const PASSBOOK_SHEET_ID = process.env.PAYMENTS_SHEET_ID || "1KTx0HiIQFHiN
 export function isPrivateSheet(id: string): boolean {
   if (!appsScriptConfigured()) return false;
   const named = (process.env.DASHBOARD_PRIVATE_SHEETS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-  return [CONSOLIDATED_SHEET_ID, PASSBOOK_SHEET_ID, BUYING_SHEET_ID, ...named].includes(id);
+  return [CONSOLIDATED_SHEET_ID, PASSBOOK_SHEET_ID, BUYING_SHEET_ID, PRICELIST_SHEET_ID, ...named].includes(id);
 }
 export const sheetUrl = (id: string) => `https://docs.google.com/spreadsheets/d/${id}/edit`;
 export const DASHBOARD_TAG = "dashboard-sheets";

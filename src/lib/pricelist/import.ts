@@ -1,11 +1,13 @@
 import { parseMoney, parseSheetDate } from "@/lib/cars/model";
+import { checkFuel, checkMileage, checkTrans } from "@/lib/cars/standards";
 
 // Taking the INVENTORY 2026 tab of the MAD Price List over: one snapshot row in, one clean car out, plus what a person must look at.
 // Pure code; the reading of the workbook is scripts/pricelist-snapshot.py and the one-time saving (pricelist-apply.ts, now removed: the data lives in the car record) was run once.
 
 export type SnapshotRow = Record<string, string | number | null | undefined> & { _row: number; _group?: string | null; _order?: number };
 
-export type SyncField = "arrival_date" | "model" | "color" | "mileage" | "fuel" | "encumbrance" | "year" | "brand" | "trans" | "spare_key" | "status" | "docs_code" | "unmatched" | "odd_value" | "or_expiry";
+export type SyncField = "arrival_date" | "model" | "color" | "mileage" | "fuel" | "encumbrance" | "year" | "brand" | "trans" | "spare_key" | "status" | "docs_code" | "unmatched" | "odd_value" | "or_expiry"
+  | "list_price" | "target_price" | "reprice" | "retarget" | "location" | "tools" | "stock_note" | "not_on_list";
 /** One place where Car Inventory and Car documents do not say the same thing (or something a person must know): a row of the data check. */
 export interface SyncItem { plate: string | null; field: SyncField; listValue: string | null; docsValue: string | null; sourceRow: number; message: string; /** for a car not in MAD: its price list row, so a person can add it or link it to the right plate later */ payload?: unknown }
 export type PriceIssue = SyncItem;
@@ -51,7 +53,7 @@ export function normalizeCar(r: SnapshotRow): { stock: StockInput | null; skippe
   if (orRaw && !orExpiry) issues.push({ field: "odd_value", plate, listValue: orRaw, docsValue: null, sourceRow: r._row, message: `OR EXP was typed as "${orRaw}", which is not a clear date. It is kept as typed.` });
 
   const docs = text(r["DOCS"]);
-  if (docs) issues.push({ field: "docs_code", plate, listValue: docs, docsValue: null, sourceRow: r._row, message: `The DOCS column of Car Inventory says "${docs}". It is kept as typed (shown as "Papers with"); the staff should say what it means.` });
+  if (docs) issues.push({ field: "docs_code", plate, listValue: docs, docsValue: null, sourceRow: r._row, message: `The DOCS column of the price list says "${docs}". It is kept as typed (shown as "Papers with"); the staff should say what it means.` });
 
   const stock: StockInput = {
     plate, plateDisplay: text(r["PLATE NUMBER"]) ?? plate, group: (r._group as string | null | undefined) ?? null, order: Number(r._order ?? 0), sourceRow: r._row,
@@ -74,14 +76,27 @@ export function spareKeyState(v: string | null | undefined): "yes" | "no" | "unk
   if (/^(W\/?SPARE|WITH|W\/?KEY|W\/?SPAREKEY|WSPARE)/.test(t)) return "yes";
   return "unknown";
 }
-const sameFuel = (a: string, b: string) => { const f = (x: string) => (/^(DSL|DIESEL)/.test(norm(x)) ? "DIESEL" : /^(GAS|GASOLINE|PETROL)/.test(norm(x)) ? "GAS" : norm(x)); return f(a) === f(b); };
+const sameFuel = (a: string, b: string) => { const f = (x: string) => { const c = checkFuel(x); return c.ok && c.value ? c.value : /^(DSL|DIESEL)/.test(norm(x)) ? "DIESEL" : /^(GAS|GASOLINE|PETROL)/.test(norm(x)) ? "GAS" : norm(x); }; return f(a) === f(b); };
+/** The same value written another way is not a difference: "108T KMS" is "108,000 KM", "AT" is "AT". */
+const standard = (check: (v: unknown) => { ok: boolean; value?: string | null }) => (v: string) => { const c = check(v); return c.ok && c.value ? c.value : norm(v); };
+const sameMileage = (a: string, b: string) => {
+  const km = (v: string) => { const c = checkMileage(v); return c.ok && c.value ? Number(c.value.replace(/\D/g, "")) : null; };
+  const x = km(a), y = km(b);
+  if (x === null || y === null) return standard(checkMileage)(a) === standard(checkMileage)(b);
+  // "39T KMS" is the mileage rounded to the thousand: 39,203 km is the same car
+  return /\d\s*T\b/i.test(a) || /\d\s*T\b/i.test(b) ? Math.abs(x - y) < 1000 : x === y;
+};
+const sameTrans = (a: string, b: string) => standard(checkTrans)(a) === standard(checkTrans)(b);
+/** "PSBANK (PAID OFF 11/24/2026, RELEASE PENDING)" is still PSBANK: what is in brackets is how it stands, not another bank. */
+const sameEncumbrance = (a: string, b: string) => norm(a.replace(/\(.*$/, "")) === norm(b.replace(/\(.*$/, ""));
 
 export const FIELD_LABELS: Record<SyncField, string> = {
   arrival_date: "Arrival date", model: "Model", color: "Color", mileage: "Mileage", fuel: "Fuel", encumbrance: "Encumbrance", year: "Year", brand: "Brand", trans: "Transmission",
   spare_key: "Spare key", status: "Status", docs_code: "Papers-with code (DOCS)", unmatched: "Not in MAD", odd_value: "Odd value", or_expiry: "OR expiry",
+  list_price: "Price", target_price: "Target price", reprice: "Reprice", retarget: "Re-target", location: "Location", tools: "Tools", stock_note: "Remarks", not_on_list: "Not on the price list",
 };
 
-const said = (label: string, listV: string, docsV: string) => `${label}: Car Inventory says "${listV}", Car documents says "${docsV}".`;
+const said = (label: string, listV: string, docsV: string) => `${label}: the price list sheet says "${listV}", MAD says "${docsV}".`;
 
 /** Every place Car Inventory and Car documents say something different about the same car (both sides filled in; a blank is not a difference). */
 export function compareWithDocs(s: StockInput, u: UnitIdentity): SyncItem[] {
@@ -93,15 +108,13 @@ export function compareWithDocs(s: StockInput, u: UnitIdentity): SyncItem[] {
   if (both(i.brand, u.make) && norm(i.brand) !== norm(u.make)) add("brand", i.brand, u.make);
   if (both(i.make, u.model_variant) && norm(i.make) !== norm(u.model_variant)) add("model", i.make, u.model_variant);
   if (both(i.color, u.color) && norm(i.color) !== norm(u.color)) add("color", i.color, u.color);
-  if (both(i.mileage, u.mileage) && norm(i.mileage) !== norm(u.mileage)) add("mileage", i.mileage, u.mileage);
-  if (both(i.trans, u.trans) && norm(i.trans) !== norm(u.trans)) add("trans", i.trans, u.trans);
+  if (both(i.mileage, u.mileage) && !sameMileage(i.mileage, String(u.mileage))) add("mileage", i.mileage, u.mileage);
+  if (both(i.trans, u.trans) && !sameTrans(i.trans, String(u.trans))) add("trans", i.trans, u.trans);
   if (both(i.fuel, u.fuel) && !sameFuel(i.fuel, String(u.fuel))) add("fuel", i.fuel, u.fuel);
-  if (both(i.encumbrance, u.encumbrance) && norm(i.encumbrance) !== norm(u.encumbrance)) add("encumbrance", i.encumbrance, u.encumbrance);
+  if (both(i.encumbrance, u.encumbrance) && !sameEncumbrance(i.encumbrance, String(u.encumbrance))) add("encumbrance", i.encumbrance, u.encumbrance);
   if (both(i.arrived, u.arrival_date) && i.arrived !== u.arrival_date) add("arrival_date", i.arrived, u.arrival_date, `${said("Arrival date", i.arrived, String(u.arrival_date))} Days in stock follow Car Inventory's date until this is settled.`);
   const a = spareKeyState(i.spareKey), b = spareKeyState(u.spare_key);
   if (a !== "unknown" && b !== "unknown" && a !== b) add("spare_key", i.spareKey, u.spare_key);
-  // the papers-with code: both filled in and different (the record holds the one fact; a person chooses)
-  if (both(s.papersWith, u.papers_with) && norm(s.papersWith) !== norm(u.papers_with)) add("docs_code", s.papersWith, u.papers_with, said("Papers with", String(s.papersWith), String(u.papers_with)));
   // the papers-with code: both filled in and different (the record holds the one fact; a person chooses)
   if (both(s.papersWith, u.papers_with) && norm(s.papersWith) !== norm(u.papers_with)) add("docs_code", s.papersWith, u.papers_with, said("Papers with", String(s.papersWith), String(u.papers_with)));
   // (the status is one fact now: nothing to compare)

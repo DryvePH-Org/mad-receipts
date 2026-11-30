@@ -80,3 +80,17 @@ describe("replacing a tab's rows in one step (migration 80)", () => {
     expect((await db.query<{ row_no: number }>("select row_no from public.sheet_holds")).rows).toEqual([{ row_no: 4 }]);
   });
 });
+
+describe("the copy of the price list (migration 81)", () => {
+  it("replaces the INVENTORY 2026 rows in one step, and the Data check takes the new fields and says which run made an item", async () => {
+    const replace = (rows: unknown[]) => db.query("select public.replace_sheet_rows('sheet_inventory_rows', 'INVENTORY 2026', $1::jsonb)", [JSON.stringify(rows)]);
+    await replace([{ row_no: 4, plate_no: "NBU4875", list_price: 228000, raw: { "PLATE NUMBER": "NBU4875" }, problems: [] }, { row_no: 9, plate_no: "", list_price: null, raw: {}, problems: ["no plate"] }]);
+    await replace([{ row_no: 5, plate_no: "NCQ9913", list_price: 999000, raw: {}, problems: [] }]);
+    expect((await db.query<{ row_no: number }>("select row_no from public.sheet_inventory_rows")).rows).toEqual([{ row_no: 5 }]);
+    await db.query("insert into public.sheet_copy_tabs (sheet, tab, kind) values ('pricelist', 'INVENTORY 2026', 'inventory')");
+    await db.query("insert into public.car_sync_items (plate_no, field, list_value, docs_value, message, source) values ('NBU4875', 'list_price', '228000', '230000', 'Price differs', 'pricelist_copy'), ('NAA1111', 'not_on_list', null, 'Onhand', 'Not on the list', 'pricelist_copy')");
+    await expect(db.query("insert into public.car_sync_items (plate_no, field, message, source) values ('X', 'list_price', 'x', 'robot')")).rejects.toThrow();
+    const { rows } = await db.query<{ source: string }>("select source from public.car_sync_items where plate_no = 'NBU4875'");
+    expect(rows[0].source).toBe("pricelist_copy");
+  });
+});

@@ -34,16 +34,16 @@ function ItemRow({ item }: { item: SyncRow }) {
       <div className="flex flex-wrap items-center gap-2"><Pill tone={item.status === "open" ? "amber" : "emerald"}>{item.status === "open" ? FIELD_LABELS[item.field] : "Settled"}</Pill>{item.status === "settled" && <span className="text-sm text-muted-foreground">{FIELD_LABELS[item.field]}: {item.decision}</span>}</div>
       {showValues ? (
         <div className="grid gap-2 text-sm sm:grid-cols-2">
-          <div className="rounded-lg bg-muted p-2.5"><p className="text-xs text-muted-foreground">{multiSource ? "The other sheet says" : "Car Inventory says"}</p><p className="font-medium break-words">{item.listValue || "—"}</p></div>
-          <div className="rounded-lg bg-muted p-2.5"><p className="text-xs text-muted-foreground">{multiSource ? "The car record says" : "Car documents says"}</p><p className="font-medium break-words">{item.docsValue || "—"}</p></div>
+          <div className="rounded-lg bg-muted p-2.5"><p className="text-xs text-muted-foreground">{multiSource ? "The other sheet says" : "The price list sheet says"}</p><p className="font-medium break-words">{item.listValue || "—"}</p></div>
+          <div className="rounded-lg bg-muted p-2.5"><p className="text-xs text-muted-foreground">{multiSource ? "The car record says" : "MAD says"}</p><p className="font-medium break-words">{item.docsValue || "—"}</p></div>
         </div>
       ) : <p className="text-sm">{item.message}</p>}
       {showValues && multiSource && <p className="text-xs text-muted-foreground">{item.message}</p>}
       {HELP[item.field] && item.status === "open" && <p className="text-xs text-muted-foreground">{HELP[item.field]}</p>}
       {item.status === "open" && (
         <div className="flex flex-wrap gap-2">
-          {choices.includes("list") && <Button size="sm" disabled={pending} onClick={() => run("list")}>{pending && <Loader2 className="animate-spin" />} {multiSource ? "Use the other sheet&apos;s" : "Use Car Inventory&apos;s"}</Button>}
-          {choices.includes("docs") && <Button size="sm" variant="outline" disabled={pending} onClick={() => run("docs")}>{multiSource ? "Use the car record&apos;s" : "Use Car documents&apos;"}</Button>}
+          {choices.includes("list") && <Button size="sm" disabled={pending} onClick={() => run("list")}>{pending && <Loader2 className="animate-spin" />} {multiSource ? "Use the other sheet&apos;s" : "Use the price list&apos;s"}</Button>}
+          {choices.includes("docs") && <Button size="sm" variant="outline" disabled={pending} onClick={() => run("docs")}>{multiSource ? "Use the car record&apos;s" : "Keep MAD&apos;s"}</Button>}
           {item.field === "unmatched" && <Button size="sm" disabled={pending} onClick={() => run("add")}>{pending && <Loader2 className="animate-spin" />} Add this car to MAD</Button>}
           {item.field === "unmatched" && (
             <span className="flex items-center gap-1.5">
