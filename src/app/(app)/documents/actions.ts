@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { autoSoldSheetQuietly } from "@/lib/soldinfo/auto";
 import { z } from "zod";
 import { requireModule, requireAdmin, requireAnyModule, requireRole } from "@/lib/auth";
 import { isAdmin, seesSales } from "@/lib/roles";
@@ -442,6 +443,7 @@ export async function releaseTransferAction(plate: string, to: string, on: strin
   return guard<Done>(async () => {
     await releaseTransfer(p.data, who.data, d.data, user.id);
     revalidatePath("/documents", "layout");
+    after(() => autoSoldSheetQuietly(p.data, "release", { id: user.id, name: user.fullName }, { on: d.data, to: who.data })); // the SOLD INFORMATION sheet: released, the row turns green
     return { ok: true as const, message: "Marked as released." };
   }, (message) => ({ ok: false as const, message }));
 }
@@ -523,6 +525,7 @@ export async function approveOutAction(plate: string, confirmIncomplete: boolean
     }
     const r = await approveStage(p.data, "out", { id: user.id, name: user.fullName ?? "Someone" });
     if (!r.ok) return { ok: false as const, message: r.error };
+    after(() => autoSoldSheetQuietly(p.data, "new_sale", { id: user.id, name: user.fullName })); // the SOLD INFORMATION sheet: the grokbot adds the car's row
     let message = "The OUT documents are approved.";
     if (moveToSoldToo) {
       const m = await moveToSold(p.data, user.id, true);

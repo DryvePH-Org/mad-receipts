@@ -7,16 +7,19 @@ import { rowLink, SOLD_INFO_SHEET_ID } from "@/lib/dashboard/sheets";
 import { soldInfoOf, type SoldInfoView } from "@/lib/soldinfo/copy-server";
 import { SOLD_INFO_TAB_GID } from "@/lib/soldinfo/parse";
 import { SoldSheetRequests } from "../../sold-info/requests-list";
-import { SoldSheetSendForm } from "../../sold-info/send-form";
+import { loadSoldSheetRequests } from "@/lib/soldinfo/requests";
 
 const STATE: Record<SoldInfoView["state"], { label: string; tone: Tone }> = {
   open: { label: "In process", tone: "zinc" }, transferred: { label: "Transferred CR back", tone: "amber" }, released: { label: "Released to client", tone: "emerald" }, attention: { label: "Needs attention", tone: "red" },
 };
 const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
 
-/** The car's row of the SOLD INFORMATION sheet (SOLD - FOR TRANSFER), as MAD last copied it. The sheet grokbot keeps the sheet; nothing is typed here. */
+/**
+ * The car's row of the SOLD INFORMATION sheet (SOLD - FOR TRANSFER), as MAD last copied it, and what MAD sent the sheet grokbot for it. Nothing is typed here:
+ * approving the OUT documents, the transfer papers being read and marking the originals released send the grokbot what it needs by themselves.
+ */
 export async function SoldInfoCard({ plate }: { plate: string }) {
-  const rows = await soldInfoOf(plate).catch(() => []);
+  const [rows, sent] = await Promise.all([soldInfoOf(plate).catch(() => []), loadSoldSheetRequests(plate, 5).catch(() => [])]);
   return (
     <>
     {rows.length > 0 && (
@@ -41,13 +44,15 @@ export async function SoldInfoCard({ plate }: { plate: string }) {
       </CardContent>
     </Card>
     )}
-    <Card id="sold-sheet-send">
-      <CardHeader><CardTitle>Send papers to the SOLD INFORMATION sheet</CardTitle></CardHeader>
-      <CardContent className="space-y-6">
-        <details className="text-sm"><summary className="cursor-pointer font-medium">Send to the sheet grokbot (the CR, the OR, the buyer&apos;s ID, a release note…)</summary><div className="mt-4"><SoldSheetSendForm plate={plate} /></div></details>
-        <SoldSheetRequests plate={plate} limit={5} />
-      </CardContent>
-    </Card>
+    {sent.length > 0 && (
+      <Card id="sold-sheet-sent">
+        <CardHeader><CardTitle>Sent to the SOLD INFORMATION sheet</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">Sent by MAD itself when the OUT documents were approved, the transfer papers were read, or the originals were released. The sheet grokbot writes the sheet.</p>
+          <SoldSheetRequests plate={plate} limit={5} />
+        </CardContent>
+      </Card>
+    )}
     </>
   );
 }

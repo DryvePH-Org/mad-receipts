@@ -1,9 +1,17 @@
 # The sheet grokbot and MAD: how a sold car gets into SOLD INFORMATION
 
 Today staff send photos to the sheet grokbot in Telegram and it writes the **SOLD - FOR TRANSFER** tab of the SOLD INFORMATION sheet
-(`1wL7-ZeCPwu_BXRg16nhlODwNKIhDTa7Q5xq1GY5Tyo4`). From now on staff upload the same photos **in MAD** (the car's Sale and transfer tab, or
-Sold information). MAD keeps them (a private store, not the car's Drive folder) and sends the grokbot **one job**; the grokbot writes the sheet exactly as it does now
-(the row rules, the CHANGELOG tab, the colours) and answers MAD with what it did. MAD then copies the tab again and shows the staff the answer.
+(`1wL7-ZeCPwu_BXRg16nhlODwNKIhDTa7Q5xq1GY5Tyo4`). From now on **MAD sends them by itself**, from what staff already do in MAD, with nothing to type:
+
+| In MAD | The job (`kind`) | What it carries |
+|---|---|---|
+| Sales approve a car's **OUT documents** | `new_sale` | the car's own OR and CR (its IN documents), the buyer's ID and the deed (OUT), and the sale from MAD's records (the 2026 Sales Passbook): date sold, agreed price, sales agent, buyer address; the transmission from the car record |
+| The transfer scanner has read the **papers back from the transfer** (Sale and transfer tab) | `transferred_orcr` (the new OR and CR) or `transferred_cr` (the new CR alone) | the new OR and/or CR |
+| Documentation marks the **originals released** | `release` | `released_on` and `released_to`; no photo |
+
+The same photos for the same event, or the same release day, are never sent twice. The grokbot writes the sheet exactly as it does now
+(the row rules, the CHANGELOG tab, the colours) and answers MAD with what it did. MAD then copies the tab again and shows the answer on the car's
+Sale and transfer tab.
 
 MAD never writes the sheet. The grokbot never writes MAD's database.
 
@@ -49,13 +57,13 @@ makes MAD try again later; a `4xx` fails the job.
   "transmission": "AT",
   "agreed_price": 460000,
   "buyer_address": null,
-  "note": "corporate buyer, see Secretary's Certificate",
+  "note": null,
   "requested_by": "Ella Santos",
 
   "files": [
-    { "file_id": "6d1f…", "name": "20261130064221_cr.jpg", "doc": "cr", "url": "https://<project>.supabase.co/storage/v1/object/sign/sold-sheet/NKF4771/…?token=…" },
-    { "file_id": "8a2e…", "name": "20261130064222_or.jpg", "doc": "or", "url": "https://<project>.supabase.co/storage/v1/object/sign/sold-sheet/NKF4771/…?token=…" },
-    { "file_id": "91c4…", "name": "20261130064223_id.jpg", "doc": "buyer_id", "url": "https://<project>.supabase.co/storage/v1/object/sign/sold-sheet/NKF4771/…?token=…" }
+    { "file_id": "6d1f…", "name": "20261130064221_cr.jpg", "doc": "cr", "url": "https://mad.dryveph.io/api/docs/scan-file/…" },
+    { "file_id": "8a2e…", "name": "20261130064222_or.jpg", "doc": "or", "url": "https://mad.dryveph.io/api/docs/scan-file/…" },
+    { "file_id": "91c4…", "name": "20261130064223_id.jpg", "doc": "buyer_id", "url": "https://mad.dryveph.io/api/docs/scan-file/…" }
   ]
 }
 ```
@@ -64,11 +72,12 @@ makes MAD try again later; a `4xx` fails the job.
 |---|---|
 | `kind` | What happened, the same events staff send in Telegram today: `new_sale` (a sold car: fill A–K, P–S, V, W, X, Z), `transferred_cr` (the transferred CR is back: check its owner against X, highlight yellow or flag), `transferred_orcr` (write "MM/DD/YYYY DOCS ON HAND BY HAN" in AH), `release` (write "MM/DD/YYYY RELEASE TO CLIENT" in AI and highlight green). |
 | `plate` | The car, letters and digits only. For `new_sale` it is the plate MAD knows; read the CR's own plate too and flag a difference. |
-| `row`, `between`, `replace` | Optional: "write in row N", "insert between rows X and Y" (`[x, y]`), "you may overwrite". Null means: follow your rules (the next empty row of the month, never overwrite, never delete). |
-| `sales_agent`, `date_sold`, `transmission`, `agreed_price`, `buyer_address` | What staff tell you today in the chat. `date_sold` is `YYYY-MM-DD` (write it as MM/DD/YYYY). `agreed_price` is a number of pesos or null (then use the amount written on the CR/OR, or flag it). `buyer_address` null means: use the buyer's ID. |
-| `note` | Anything else the staff typed. |
-| `files[].doc` | What staff said the photo is: `cr`, `or`, `buyer_id`, `deed`, `secretary_certificate`, `release_note`, `other`. Read every photo anyway; a mislabelled one is fine. |
-| `files[].url` | A signed link to the photo as a JPEG of at most 2400 px (HEIC is converted in the browser). No login or header is needed; each link works for **90 minutes**, so download them early. A job that waited longer than that has stale links: answer `ok: false` with "links expired" and the person sends it again. |
+| `row`, `between`, `replace` | Always null / false from MAD for now: follow your rules (the next empty row of the month, never overwrite, never delete). |
+| `sales_agent`, `date_sold`, `transmission`, `agreed_price`, `buyer_address` | What staff told you in the chat, now from MAD's records (null when MAD does not know it). `date_sold` is `YYYY-MM-DD` (write it as MM/DD/YYYY). `agreed_price` is a number of pesos or null (then use the amount written on the CR/OR, or flag it). `buyer_address` null means: use the buyer's ID. |
+| `note` | Null for now. |
+| `released_on`, `released_to` | `release` only: the day the originals went out (`YYYY-MM-DD`) and to whom (the buyer, or the financing company). |
+| `files[].doc` | What MAD's scanner found the photo to be: `cr`, `or`, `buyer_id`, `deed`, `secretary_certificate`. Read every photo anyway. |
+| `files[].url` | A signed link to the photo as a JPEG (Google's preview of the file in the car's Drive folder, at most 1600 px). No login or header is needed; each link works for **90 minutes**, so download them early. A job that waited longer than that has stale links: answer `ok: false` with "links expired". |
 
 ## 2. grokbot → MAD: the answer
 

@@ -186,8 +186,10 @@ Two dashboards, **Buy** and **Sell / Online marketing**, read live from the team
   "Copy from the sheet now" into `sheet_sold_info_rows` (migration 83; `src/lib/soldinfo/`). Read by column letter (A–AI, the sheet grokbot's own map), with the
   row colour as the transfer's state (yellow: transferred CR back; green: released; read through `sheets.getMany` with `colors`, Code.gs of 30 Nov "b").
   Each row opens the car's Sale and transfer tab, where the "From the SOLD INFORMATION sheet" card shows it. MAD never writes this sheet: the sheet
-  grokbot does. Staff send a car's papers to the grokbot from its Sale and transfer tab ("Send papers to the SOLD INFORMATION sheet"); the job and the
-  answer follow `Docs/SOLD_SHEET_GROKBOT.md`. Red rows are Needs attention (in the Status). The old Sales and transfers list (`/documents/transfers`) was
+  grokbot does, and MAD sends it what it needs by itself, with nothing to type (`src/lib/soldinfo/auto.ts`): approving a car's OUT documents sends a new
+  sale (the car's OR/CR, the buyer's ID and deed, and the date, price and agent from the passbook sale), the transfer scanner reading the new OR/CR sends
+  them, and marking the originals released sends the release. The job and the answer follow `Docs/SOLD_SHEET_GROKBOT.md`; the car's Sale and transfer tab
+  shows what was sent and the answer. Red rows are Needs attention (in the Status). The old Sales and transfers list (`/documents/transfers`) was
   removed on 30 Nov 2026: Sold information is the list, and the old address opens it.
 - Staff type these sheets by hand, so reading is forgiving: "₱458,000", "Php20,000", "400K", "290+20k", "October 14", "11/03/2026" all work, and a car price typed
   without its K ("460") or with a typo ("1,030M") is read as thousands.
