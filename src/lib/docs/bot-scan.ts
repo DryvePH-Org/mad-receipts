@@ -27,7 +27,7 @@ export const SCAN_STALE_MS = 15 * 60_000;
 /** The most bot jobs started for one car in an hour, so a loop can never run away. */
 const MAX_JOBS_PER_HOUR = 12;
 
-export interface ScanDeps { docs: DocsDeps; grok: Deps; baseUrl: string; secret: string }
+export interface ScanDeps { docs: DocsDeps; grok: Deps; baseUrl: string; secret: string; /** after an IN scan is applied: DocsBot's "scan finished" notice (it sends only when the whole car is finished) */ notice?: (plate: string) => Promise<unknown> }
 export function defaultScanDeps(): ScanDeps {
   const cfg = grokbotConfig();
   return { docs: defaultDocsDeps(), grok: defaultGrokbotDeps(), baseUrl: cfg?.callbackBase ?? "", secret: cfg?.callbackSecret ?? "" };
@@ -134,6 +134,8 @@ export async function applyScanAnswer(jobId: string, deps: ScanDeps = defaultSca
   await recompute(plate, deps.docs);
   if (read > 0) await deps.docs.after?.(plate).catch(() => undefined);
   if (job.status === "done") await startBotScan(plate, deps, Date.now(), stage).catch(() => undefined); // more photos waiting: the next batch
+  // DocsBot's notice, whatever came of this batch (all read, all failed, or the job given up): it waits while another batch of the car is running
+  if (stage === "in") await (deps.notice ?? (async (p: string) => (await import("./docsbot-notice")).maybeNotifyDocsBot(p)))(plate).catch(() => undefined);
   return { read, failed };
 }
 

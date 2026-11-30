@@ -22,7 +22,9 @@ export async function POST(request: Request) {
     const backup = await part("daily copy", () => saveDailyCopy());
     // personal Telegram messages: the held ones, the morning digests, the problem alerts
     const notices = await part("notifications", () => runScheduled());
-    return Response.json({ ...(summary ?? { error: "receipt jobs failed" }), docs, bots, backup, notices });
+    // DocsBot's "scan finished" notices still due (a failed post, or one missed by a restart)
+    const docsbot = await part("docsbot notices", async () => (await import("@/lib/docs/docsbot-notice")).retryDocsBotNotices());
+    return Response.json({ ...(summary ?? { error: "receipt jobs failed" }), docs, bots, backup, notices, docsbot });
   } catch (err) {
     console.error(`[sync] run failed: ${err instanceof Error ? err.message : "unknown error"}`);
     return Response.json({ error: "Sync run failed" }, { status: 500 });

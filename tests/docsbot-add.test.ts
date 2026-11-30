@@ -275,3 +275,12 @@ describe("big batches and HEIC", () => {
     expect(broken.calls.add).toEqual([]); // nothing was written
   });
 });
+
+describe("the scan finished notice is due only when a photo was filed", () => {
+  it("does not finish the batch (no scan, no notice due) when the first photo could not be filed", async () => {
+    const h = harness({ uploadOne: async () => { throw new Error("Could not reach the Google Apps Script bridge."); } });
+    const res = await post(NEW, [jpeg()], h.deps);
+    expect(res.status).toBe(422);
+    expect(h.calls.finish).toBe(0);
+  });
+});

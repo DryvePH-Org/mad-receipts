@@ -299,6 +299,58 @@ What was checked in the database against the request's notes:
 
 If `classification` and `case_type` are both sent, both are stored and the case does not overwrite the classification. If they disagree, they stay in disagreement. Omit one of them if they should match.
 
+## Scan finished notice
+
+When the scan of a car DocsBot uploaded is **finished** (no IN photo waiting and no `docs_scan` job queued or sent for that plate), MAD posts one
+JSON notice to DocsBot, so it can tell the Buying New Arrivals group to review. It is per **car**, not per job: the scanner reads 6 photos a job, so an
+upload of 8 photos is 2 jobs and the upload's `scan_job_id` is only the first; the notice comes once, after the last.
+
+Settings (server only, `/opt/mad-receipts/.env`; both empty = no notice, no error):
+
+```bash
+DOCSBOT_NOTIFY_URL=      # DocsBot's webhook
+DOCSBOT_NOTIFY_SECRET=   # sent as Authorization: Bearer <secret>
+```
+
+`POST <DOCSBOT_NOTIFY_URL>`, `Content-Type: application/json`, `Authorization: Bearer <DOCSBOT_NOTIFY_SECRET>`, 10-second timeout, body under 8 KB:
+
+```json
+{
+  "event": "docs_scan_finished", "version": 1,
+  "plate": "ZZT0002", "car_name": "20 Toyota Vios 1.3 E MT (ZZT0002)", "unit_url": "https://mad.dryveph.io/documents/ZZT0002", "stage": "in",
+  "photos_total": 8, "photos_read": 7, "photos_failed": 1, "files_to_check": 2, "lookalikes": 0,
+  "papers_missing": ["Deed of Sale", "Seller ID"], "papers_found": ["OR", "CR"],
+  "scan_job_ids": ["docs_scan-f27840542b", "docs_scan-0a1b2c3d4e"], "finished_at": "2026-11-30T08:00:00.000Z"
+}
+```
+
+Counts and paper names only: no photo links, no names of people, no ID or document numbers. `car_name` is the Drive folder's name.
+`photos_failed == photos_total` means the scan failed (DocsBot says to open the unit and press Scan again).
+
+When it fires: DocsBot's upload marks the car's notice due (`unit_workflow.docsbot_notice_due_at`, migration 86; the row is created for a new car).
+After each IN scan batch is applied (all read, all failed, or the job given up after 15 minutes without an answer), MAD checks the car; while another
+batch is queued or running it waits. The check claims the notice before posting (`docsbot_notice_attempts`), so two callers never both send.
+A 2xx answer clears the due mark (`docsbot_notice_sent_at` is set). Anything else keeps it due with a short error (the HTTP status, never the address
+or the secret); the 5-minute sync (`/api/sync/run`, part "docsbot notices") tries again, 20 cars a run, and gives up after **6** tries (the Super
+Admin gets one "something is broken" alert). The existing scan messages (the webapp's group message and the personal ones) are unchanged.
+Staff uploads on Add Documents never make a notice due. Code: `src/lib/docs/docsbot-notice.ts`.
+
+## Scan status (read only)
+
+`GET /api/bot/docs/status?plate=ZZT0002` or `?scan_job_id=docs_scan-f27840542b` (the job's car), with the same `Authorization: Bearer <DOCSBOT_API_TOKEN>`
+as the upload: 503 when the token is not set, 401 when wrong, 400 for a bad plate or job id, 404 when the car has no folder or the job is unknown,
+429 after 30 requests a minute. `Cache-Control: no-store`. Code: `src/lib/docs/bot-status.ts`.
+
+```json
+{ "ok": true, "plate": "ZZT0002", "unit_url": "https://mad.dryveph.io/documents/ZZT0002",
+  "finished": true, "photos_total": 8, "photos_pending": 0, "photos_read": 8, "photos_failed": 0,
+  "files_to_check": 1, "lookalikes": 0, "papers_missing": ["Deed of Sale"],
+  "jobs": [{ "id": "docs_scan-f27840542b", "status": "done", "created_at": "…", "completed_at": "…" }],
+  "scan_notified_at": "…", "docsbot_notice_sent_at": "…", "approved": false }
+```
+
+`finished` = no IN photo waiting and no `docs_scan` job queued or sent for the car.
+
 ## Error codes
 
 The body is always JSON `{ "ok": false, "error": "…" }`. Validation of car fields adds `fields` (`{ "trans": "Type the transmission." }`). A failure after the car or some photos were saved also includes `plate`, `created`, `unit_url`, `folder_url`, `files` (what did get filed), and `scan_job_id` when those photos were sent to the scanner.
