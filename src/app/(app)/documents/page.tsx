@@ -33,7 +33,6 @@ async function Content() {
       <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{pageNote("documents", role)}</p>
       {(canAct || seesSales(role)) && <div className="flex flex-wrap gap-2">
         {canAct && <Button variant="outline" nativeButton={false} render={<Link href="/documents/handoff" />}>Documents on handoff</Button>}
-        {seesSales(role) && <Button variant="outline" nativeButton={false} render={<Link href="/documents/transfers" />}>Transfers</Button>}
       </div>}
       <DocumentsBoard rows={rows} role={role} canAct={canAct} openDecisions={open.count ?? 0} />
       <div className="flex flex-wrap items-center gap-3 text-sm">

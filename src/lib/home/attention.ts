@@ -50,7 +50,7 @@ export async function loadAttention(role: Role, modules: readonly ModuleId[], no
       const oldest = out.reduce((n, h) => Math.max(n, Math.floor((now.getTime() - Date.parse(h.handedOffAt!)) / DAY)), 0);
       return { key: "handoff", label: "Papers with Sir Jep", value: out.length, hint: out.length ? `The longest for ${oldest} ${oldest === 1 ? "day" : "days"}.` : "Nothing is out.", href: "/documents/handoff", tone: oldest >= 3 ? "amber" : "zinc" } as Tile;
     }));
-    add(db.from("car_sales").select("id", head).eq("is_reference", false).eq("stage", "in_process").is("handed_off_at", null).gte("sold_on", new Date(now.getTime() - 60 * DAY).toISOString().slice(0, 10)).then((r) => ({ key: "to-handoff", label: "Sold cars not handed off yet (last 60 days)", value: r.count ?? 0, hint: "Open the car, then Sale and transfer.", href: "/documents/transfers", tone: (r.count ?? 0) > 0 ? "amber" : "zinc" } as Tile)));
+    add(db.from("car_sales").select("id", head).eq("is_reference", false).eq("stage", "in_process").is("handed_off_at", null).gte("sold_on", new Date(now.getTime() - 60 * DAY).toISOString().slice(0, 10)).then((r) => ({ key: "to-handoff", label: "Sold cars not handed off yet (last 60 days)", value: r.count ?? 0, hint: "Open the car, then Sale and transfer.", href: "/sold-info", tone: (r.count ?? 0) > 0 ? "amber" : "zinc" } as Tile)));
   }
   // marketing: the cars that became ready to post this week
   if (role === "marketing" || role === "admin" || role === "super_admin") {

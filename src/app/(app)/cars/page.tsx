@@ -56,8 +56,8 @@ async function Content() {
     <>
       <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{pageNote("cars", user.role)}</p>
       <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3 text-sm">
-        <p className="min-w-0 flex-1">ORCR transfers to buyers are kept in MAD now, linked to the car: Car documents, then Transfers.</p>
-        {canCheck && <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/documents/transfers" />}>Open Transfers</Button>}
+        <p className="min-w-0 flex-1">Sold cars and their OR/CR transfers are in Sold information (the SOLD INFORMATION sheet); each car&apos;s Sale and transfer tab has its own.</p>
+        {user.modules.includes("soldinfo") && <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/sold-info" />}>Open Sold information</Button>}
         {orcr && <Button size="sm" variant="ghost" nativeButton={false} render={<a href={orcr} target="_blank" rel="noreferrer" />}><ExternalLink /> Old sheet</Button>}
       </div>
       {waiting > 0 && (

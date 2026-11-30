@@ -502,7 +502,7 @@ export async function addSaleAction(plate: string, raw: z.input<typeof saleSchem
     if (error) return { ok: false as const, message: `Could not add the sale: ${error}` };
     await createAdminClient().from("audit_logs").insert({ actor_id: user.id, action: "docs.sale_add", entity: "unit_folder", entity_id: null, after: { plate: key, buyer: v.data.buyer.toUpperCase() } });
     if (v.data.payment) await setPaymentStatus(key, v.data.payment, user.id);
-    revalidatePath("/documents", "layout"); revalidatePath("/documents/transfers");
+    revalidatePath("/documents", "layout");
     return { ok: true as const, message: "The sale is added." };
   }, (message) => ({ ok: false as const, message }));
 }
