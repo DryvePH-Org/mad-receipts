@@ -12,9 +12,25 @@ describe("navigation", () => {
     expect(navFor("sales").map((i) => i.href)).toEqual(["/home", "/cars", "/documents", "/repairs", "/sold-info"]); // Sold information: the sold sheet, read in MAD
   });
 
-  it("new receipt, transactions and reminders are for the Super Admin only, the dashboard too (it is given to a person on the Users page)", () => {
-    for (const id of ["new", "deals", "reminders"]) expect(NAV_ITEMS.find((i) => i.id === id)?.roles).toEqual(["super_admin"]);
-    expect(NAV_ITEMS.find((i) => i.id === "dashboard")?.roles).toEqual(["super_admin"]);
+  it("new receipt, transactions and reminders are for the Super Admin only, each Dashboard tab too (each is given to a person on the Users page)", () => {
+    for (const id of ["new", "deals", "reminders", "dash_buy", "dash_sell", "dash_payments"]) expect(NAV_ITEMS.find((i) => i.id === id)?.roles).toEqual(["super_admin"]);
+    expect(ALL_MODULE_IDS).not.toContain("dashboard"); // the menu entry is not a module of its own: its tabs are
+  });
+
+  it("the Dashboard's tabs are given one by one, and the menu shows the Dashboard to whoever has any of them", () => {
+    const onlyPayments = effectiveModules("sales", ["dash_payments"]);
+    expect(onlyPayments).toContain("dash_payments");
+    expect(onlyPayments).not.toEqual(expect.arrayContaining(["dash_buy"]));
+    expect(navFor("sales", onlyPayments).map((i) => i.href)).toContain("/dashboard");
+    expect(navFor("sales").map((i) => i.href)).not.toContain("/dashboard");
+    // a Super Admin can hide one tab and keep the others
+    expect(effectiveModules("super_admin", [], ["dash_payments"])).toEqual(expect.arrayContaining(["dash_buy", "dash_sell"]));
+    expect(effectiveModules("super_admin", [], ["dash_payments"])).not.toContain("dash_payments");
+    // an old grant of the whole Dashboard (before 30 Nov 2026) is the three tabs, and an old hide hides the three
+    expect(effectiveModules("admin", ["dashboard"])).toEqual(expect.arrayContaining(["dash_buy", "dash_sell", "dash_payments"]));
+    expect(effectiveModules("super_admin", [], ["dashboard"]).filter((m) => m.startsWith("dash_"))).toEqual([]);
+    // the Dashboard stays lit on each of its tabs
+    expect(isActivePath("/dashboard", "/dashboard/payments")).toBe(true);
   });
 
   it("settings, users and sync jobs are for the Super Admin only", () => {
@@ -58,7 +74,7 @@ describe("navigation", () => {
   it("a person's modules are the role's, plus granted ones, minus hidden ones", () => {
     expect(effectiveModules("sales")).toEqual(roleModules("sales"));
     // extra access
-    expect(effectiveModules("sales", ["dashboard", "documents"])).toEqual(expect.arrayContaining(["dashboard", "documents", "cars"]));
+    expect(effectiveModules("sales", ["dash_sell", "documents"])).toEqual(expect.arrayContaining(["dash_sell", "documents", "cars"]));
     // any module can be given, including the powerful ones (the Users page asks to type GRANT for those)
     expect(effectiveModules("sales", ["settings", "users", "sync", "activity"])).toEqual(expect.arrayContaining(["settings", "users", "sync", "activity", "cars"]));
     expect(effectiveModules("marketing", ["deals"])).toContain("deals");

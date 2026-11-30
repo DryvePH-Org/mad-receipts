@@ -11,8 +11,8 @@ export interface CopyStep { ok: boolean; since: number; copied: number; rows: nu
  * `since` (null on the first call, then the one returned) is when the copy began; `skip` are the tabs that already failed in it.
  */
 export async function copySheetAction(sheet: CopiedSheet, sinceIn: number | null, skip: string[]): Promise<CopyStep> {
-  await requireModule("dashboard");
   if (sheet !== "buy" && sheet !== "sell") return { ok: false, since: Date.now(), copied: 0, rows: 0, unchanged: 0, problems: 0, remaining: 0, failed: [], message: "Unknown sheet." };
+  await requireModule(sheet === "buy" ? "dash_buy" : "dash_sell");
   const since = sinceIn ?? Date.now(); // the server's clock starts the copy
   try {
     const r = await copySheet(sheet, { since, skip, maxTabs: 6 });

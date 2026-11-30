@@ -7,7 +7,8 @@ import { DashboardNav } from "./dashboard-nav";
 /** The tabs; Payments (banks and ways of payment) is part of the Dashboard. */
 async function Nav() {
   const me = await getCurrentUser();
-  return <DashboardNav buyUrl={sheetUrl(BUY_SHEET_ID)} sellUrl={sheetUrl(SELL_SHEET_ID)} payments={!!me?.modules.includes("dashboard")} />;
+  const has = (m: "dash_buy" | "dash_sell" | "dash_payments") => !!me?.modules.includes(m);
+  return <DashboardNav buyUrl={sheetUrl(BUY_SHEET_ID)} sellUrl={sheetUrl(SELL_SHEET_ID)} tabs={{ buy: has("dash_buy"), sell: has("dash_sell"), payments: has("dash_payments") }} />;
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {

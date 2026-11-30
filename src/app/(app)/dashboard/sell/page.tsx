@@ -15,7 +15,7 @@ export default function SellDashboardPage() {
 }
 
 async function Content() {
-  await requireModule("dashboard");
+  await requireModule("dash_sell");
   const settings = await getSettings();
   let d;
   try { d = await getSellDashboard(settings.dashboard); } catch (e) {

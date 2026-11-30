@@ -20,6 +20,20 @@ describe("module access columns", () => {
   });
 });
 
+describe("the Dashboard's tabs, given one by one (migration 87)", () => {
+  it("an old grant or hide of the whole Dashboard becomes the three tabs; the modules added since can be given; junk is still refused", async () => {
+    await db.query("update public.profiles set module_grants = array['dashboard','deals'], module_denies = array['dashboard'] where id = $1", [id]);
+    // run the migration again on this row (it is safe to run twice)
+    const sql = (await import("node:fs")).readFileSync("supabase/migrations/20261130000087_dashboard_tabs_access.sql", "utf8");
+    await db.exec(sql);
+    const { rows } = await db.query<{ module_grants: string[]; module_denies: string[] }>("select module_grants, module_denies from public.profiles where id = $1", [id]);
+    expect([...rows[0].module_grants].sort()).toEqual(["dash_buy", "dash_payments", "dash_sell", "deals"]);
+    expect([...rows[0].module_denies].sort()).toEqual(["dash_buy", "dash_payments", "dash_sell"]);
+    await db.query("update public.profiles set module_grants = array['dash_payments','soldinfo','pricing','repairs','transfer','home','add'], module_denies = '{}' where id = $1", [id]);
+    await expect(db.query("update public.profiles set module_grants = array['dash_everything'] where id = $1", [id])).rejects.toThrow();
+  });
+});
+
 describe("reset_deal_numbers (Settings → Delete all transactions)", () => {
   it("refuses while any deal exists, and restarts the numbers at D1001 once there are none", async () => {
     const payload = {

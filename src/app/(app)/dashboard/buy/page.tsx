@@ -14,7 +14,7 @@ export default function BuyDashboardPage() {
 }
 
 async function Content() {
-  await requireModule("dashboard");
+  await requireModule("dash_buy");
   const settings = await getSettings();
   let b;
   try { b = await getBuyDashboard(settings.dashboard); } catch (e) {

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
-import { requireModule } from "@/lib/auth";
+import { requireAnyModule } from "@/lib/auth";
 import { DASHBOARD_TAG } from "@/lib/dashboard/sheets";
 
 // A guard so that pressing Refresh over and over cannot hammer Google (this server process only).
@@ -10,7 +10,7 @@ let lastRefresh = 0;
 
 /** "Refresh now": forget what was read from the sheets a moment ago, so the next look is straight from Google. */
 export async function refreshDashboardAction(): Promise<{ at: string }> {
-  await requireModule("dashboard");
+  await requireAnyModule("dash_buy", "dash_sell");
   const now = Date.now();
   if (now - lastRefresh >= COOLDOWN_MS) {
     lastRefresh = now;

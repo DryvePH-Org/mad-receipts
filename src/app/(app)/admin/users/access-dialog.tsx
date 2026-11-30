@@ -12,7 +12,7 @@ import { ADMIN_FLOOR, effectiveModules, NAV_ITEMS as ALL_ITEMS, ROLE_LABELS, rol
 import { setModuleAccess } from "./actions";
 
 type Choice = "role" | "allow" | "hide";
-const NAV_ITEMS = ALL_ITEMS.filter((i) => !i.via); // a menu entry that follows another module is not a module of its own
+const NAV_ITEMS = ALL_ITEMS.filter((i) => !i.via && !i.anyOf); // a menu entry that follows other modules (Add a car, the Dashboard) is not a module of its own
 const label = (id: ModuleId) => NAV_ITEMS.find((i) => i.id === id)?.label ?? id;
 
 /** What one person may open: the role's modules, with any module added or hidden. Saving shows what will change and asks to confirm. */
