@@ -79,7 +79,8 @@ export async function listTabInfoChecked(sheetId: string): Promise<{ tabs: { nam
   return { tabs: r.value, at: r.at, stale: r.stale };
 }
 
-async function loadTabInfo(sheetId: string): Promise<{ name: string; gid: string }[]> {
+/** The tabs straight from Google, never from a kept copy (the copy into the database uses this). */
+export async function loadTabInfo(sheetId: string): Promise<{ name: string; gid: string }[]> {
   if (isPrivateSheet(sheetId)) return privateTabs(sheetId);
   const html = await fetchText(`https://docs.google.com/spreadsheets/d/${sheetId}/htmlview`);
   const tabs = [...html.matchAll(/items\.push\(\{name:\s*"((?:[^"\\]|\\.)*)"[^}]*?gid:\s*"(\d+)"/g)].map((m) => {
@@ -99,13 +100,16 @@ export async function readTab(sheetId: string, tab: string): Promise<{ rows: str
   "use cache";
   cacheLife({ stale: 15, revalidate: 60, expire: 86_400 }); // an older copy is shown while a fresh one is read, so nobody waits for Google after a quiet spell
   cacheTag(DASHBOARD_TAG);
-  const r = await withFallback(`tab:${sheetId}:${tab}`, async () => {
-    if (isPrivateSheet(sheetId)) return privateRows(sheetId, tab);
-    const text = await fetchText(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`);
-    if (/^\s*<(!doctype|html)/i.test(text)) throw new SheetError(`Could not read the tab "${tab}". Check that the sheet is shared as "Anyone with the link can view".`);
-    return parseCsv(text);
-  });
+  const r = await withFallback(`tab:${sheetId}:${tab}`, () => loadRows(sheetId, tab));
   return { rows: r.value, at: r.at, stale: r.stale };
+}
+
+/** Every cell of one tab straight from Google, never from a kept copy (the copy into the database uses this). */
+export async function loadRows(sheetId: string, tab: string): Promise<string[][]> {
+  if (isPrivateSheet(sheetId)) return privateRows(sheetId, tab);
+  const text = await fetchText(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`);
+  if (/^\s*<(!doctype|html)/i.test(text)) throw new SheetError(`Could not read the tab "${tab}". Check that the sheet is shared as "Anyone with the link can view".`);
+  return parseCsv(text);
 }
 
 /**

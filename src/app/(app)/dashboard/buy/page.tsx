@@ -6,6 +6,7 @@ import { getSettings } from "@/lib/data";
 import { getBuyDashboard } from "@/lib/dashboard";
 import { BUY_SHEET_ID, SheetError, sheetUrl } from "@/lib/dashboard/sheets";
 import { HoldBoard, PurchasesBoard } from "../boards";
+import { CopyBar } from "../copy-bar";
 import { DataBanner, Empty, Grid, names, peso, Section, SheetProblem, Stat } from "../parts";
 
 export default function BuyDashboardPage() {
@@ -17,11 +18,12 @@ async function Content() {
   const settings = await getSettings();
   let b;
   try { b = await getBuyDashboard(settings.dashboard); } catch (e) {
-    return <SheetProblem message={e instanceof SheetError ? e.message : "Something went wrong reading the buying sheet. Try Refresh now."} url={sheetUrl(BUY_SHEET_ID)} />;
+    return <div className="space-y-4"><CopyBar sheet="buy" /><SheetProblem message={e instanceof SheetError ? e.message : "Something went wrong reading the buying sheet. Try Refresh now."} url={sheetUrl(BUY_SHEET_ID)} /></div>;
   }
   const held = b.holds.reduce((n, h) => n + (h.holdAmount ?? 0), 0), owed = b.payables.reduce((n, p) => n + p.total, 0);
   return (
     <div className="space-y-6">
+      <CopyBar sheet="buy" />
       <DataBanner notes={b.notes} url={sheetUrl(BUY_SHEET_ID)} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
         <Stat href="#purchases" label="Bought this month" value={`${b.month?.count ?? 0}/${b.goal}`} sub={b.month ? `${Math.round(((b.month.count ?? 0) / b.goal) * 100)}% of the goal · ${peso(b.month.total)}` : "No tab for this month yet"} />

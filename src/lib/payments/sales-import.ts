@@ -18,7 +18,7 @@ export interface SalesImport { plans: SalePlan[]; created: number; updated: numb
 export async function importSheetSales(tab: string, dryRun = false): Promise<SalesImport> {
   const client = db();
   const rows = await selectAll<Record<string, unknown>>((from, to) => client.from("sheet_sale_payments").select("tab, row_no, stage, buyer, plate_no, sale_type, agreed_price, bank, pay_date, amount, ar_no").eq("tab", tab).order("row_no").range(from, to) as unknown as PromiseLike<{ data: never[] | null; error: { message: string } | null }>);
-  const pays: SalePayment[] = rows.map((r) => ({ tab: String(r.tab), row: Number(r.row_no), stage: r.stage as SalePayment["stage"], buyer: String(r.buyer ?? ""), plate: String(r.plate_no ?? ""), saleType: String(r.sale_type ?? ""), agreedPrice: r.agreed_price === null ? null : Number(r.agreed_price), bank: String(r.bank ?? ""), date: (r.pay_date as string | null) ?? null, amount: Number(r.amount), arNo: String(r.ar_no ?? "") }));
+  const pays: SalePayment[] = rows.map((r) => ({ tab: String(r.tab), row: Number(r.row_no), stage: r.stage as SalePayment["stage"], buyer: String(r.buyer ?? ""), plate: String(r.plate_no ?? ""), saleType: String(r.sale_type ?? ""), agreedPrice: r.agreed_price === null ? null : Number(r.agreed_price), bank: String(r.bank ?? ""), date: (r.pay_date as string | null) ?? null, amount: Number(r.amount), arNo: String(r.ar_no ?? ""), raw: {}, problems: [] }));
   const plates = [...new Set(pays.map((p) => p.plate).filter(Boolean))];
   const existing: ExistingSale[] = [];
   for (const part of chunk(plates, 100)) {

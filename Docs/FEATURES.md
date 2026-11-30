@@ -165,6 +165,16 @@ Two dashboards, **Buy** and **Sell / Online marketing**, read live from the team
   each month; any month can have its own (for example December at 40), and the history table shows each month against its own target.
 - **Search, filters and details** on the pending, released, hold and purchases lists; on a phone each row becomes a card. Click a row for every field, the full row history
   and a link to that row in the sheet. The number cards jump to their list.
+- **Copy into MAD (Buy, Sell and Payments):** each tab has a "Copy from the sheet now" button that moves the sheet into MAD's own tables, one clean row per sheet row:
+  `sheet_purchases`, `sheet_holds` (Buy), `sheet_sold_rows`, `sheet_sale_entries` (Sell), `sheet_bank_lines`, `sheet_sale_payments` (Payments), with `sheet_copy_tabs` / `sheet_sync_tabs`
+  saying when each tab was copied (migrations 78 and 80; `src/lib/dashboard/copy.ts`, `src/lib/payments/sync.ts`). The sheets stay the master; nothing is written to them.
+  **No row is dropped for being typed another way:** every row keeps its cells as typed (`raw`, under the column headers) and `problems` says what could not be read for sure
+  ("no plate", "price is a range", "reservation amount read as 20000 from "20k + 5k GCash"", "date not understood: "3/5/0226""); the button says how many rows have something to check.
+  Columns are found by their header, because the tabs changed during the year (Entries got a SOURCE 3 column in June; the payments sales tabs have three layouts: March–July,
+  August–September, October on; the bank tabs three: January–February, March, April on).
+  **Fast and safe:** the tabs of a step are read in one call to the bridge (`sheets.getMany`, Code.gs of 30 Nov 2026; an older bridge is read tab by tab), a tab whose cells have not
+  changed since the last copy is not written again (`cells_hash`; change `PARSER_VERSION` in `fast-copy.ts` when a parser changes), and each tab's rows are replaced in one step by
+  `replace_sheet_rows` (all or nothing), so a failure leaves the last good copy. `npm run test:live -- sheet-copy` reads the real sheets and prints what would be copied (read only).
 - Staff type these sheets by hand, so reading is forgiving: "₱458,000", "Php20,000", "400K", "290+20k", "October 14", "11/03/2026" all work, and a car price typed
   without its K ("460") or with a typo ("1,030M") is read as thousands.
 - Only the Approver and Admin see it. `npm run test:live` reads the real sheets and prints counts.

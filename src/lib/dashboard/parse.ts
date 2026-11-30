@@ -3,7 +3,7 @@
 
 /** "₱458,000" → 458000, "400K" → 400000, "230k all in" → 230000, "Php20,000" → 20000, "1.2M" → 1200000. Unreadable → null. */
 export function parseMoney(text: string | null | undefined): number | null {
-  const t = (text ?? "").replace(/[₱,\s]/g, "").replace(/^php/i, "").toLowerCase();
+  const t = (text ?? "").replace(/[₱,\s]/g, "").replace(/^(-?)php/i, "$1").toLowerCase(); // "-Php18,000" is a negative amount
   // "290+20k" is 290k + 20k: the k at the end belongs to every part
   const sum = /^(\d+(?:\.\d+)?)\+(\d+(?:\.\d+)?)(k|m)/.exec(t);
   if (sum) return Math.round((Number(sum[1]) + Number(sum[2])) * (sum[3] === "k" ? 1_000 : 1_000_000) * 100) / 100;
@@ -15,10 +15,13 @@ export function parseMoney(text: string | null | undefined): number | null {
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const monthIndex = (word: string): number => MONTHS.findIndex((m) => m === word || (word.length >= 3 && m.startsWith(word.slice(0, 3)) && m.startsWith(word)));
-const iso = (y: number, m: number, d: number) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null);
+const iso = (y: number, m: number, d: number) => {
+  const out = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  return m >= 1 && m <= 12 && d >= 1 && new Date(`${out}T00:00:00Z`).getUTCDate() === d ? out : null; // "November 31" is not a day
+};
 
 /**
- * A date as staff write it, as YYYY-MM-DD: "11/03/2026" (month first), "October 14" (the year is `year`), "Nov 2", "2026-11-03".
+ * A date as staff write it, as YYYY-MM-DD: "11/03/2026" (month first), "11/7", "October 14" (the year is `year`), "Nov 2", "2026-11-03".
  * Anything else, including blank, is null.
  */
 export function parseSheetDate(text: string | null | undefined, year: number): string | null {
@@ -26,8 +29,8 @@ export function parseSheetDate(text: string | null | undefined, year: number): s
   if (!t) return null;
   let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
   if (m) return iso(Number(m[1]), Number(m[2]), Number(m[3]));
-  m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(t);
-  if (m) return iso(Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[1]), Number(m[2]));
+  m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?!\d)/.exec(t); // "11/03/2026", and "11/7" with no year (the year is `year`)
+  if (m) return iso(!m[3] ? year : Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[1]), Number(m[2]));
   m = /^([A-Za-z]+)\.?\s+(\d{1,2})(?:,?\s*(\d{4}))?/.exec(t);
   if (m) {
     const mi = monthIndex(m[1].toLowerCase());
@@ -46,6 +49,60 @@ export function parsePrice(text: string | null | undefined): number | null {
   if (n < 1_000) return n * 1_000;
   if (n > 20_000_000) return n / 1_000 <= 20_000_000 ? n / 1_000 : null;
   return n;
+}
+
+/**
+ * A buying price as the team types it, split into the price paid for the car and what was added on top (the agent's fee, a transfer):
+ * "510K + 45K" → 510000 + 45000, "625+30k" → 625000 + 30000, "2M + 25K AGENT", "400k all in", "980K (600k+380 from Security bank)" → 980000.
+ * Whatever cannot be read for sure is still read as well as it can, and said in `problem`, so the row is kept and can be checked.
+ */
+export function readPrice(text: string | null | undefined): { price: number | null; extra: number | null; problem: string | null } {
+  const raw = clean(text);
+  if (!raw) return { price: null, extra: null, problem: null };
+  const scale = (n: number | null) => (n === null || n <= 0 ? n : n < 1_000 ? n * 1_000 : n); // "625" and "+30" are thousands
+  const main = raw.replace(/\(.*?\)/g, " "); // what is in brackets only explains the price
+  const parts = main.split("+").map((x) => x.trim());
+  const price = scale(parsePrice(parts[0]));
+  const adds = parts.slice(1).map((x) => scale(parseMoney(x))).filter((n): n is number => n !== null);
+  const extra = adds.length ? adds.reduce((a, b) => a + b, 0) : null;
+  // the words that are usual next to a price ("all in", "AGENT", the bank it came from); anything else left is a note worth a look
+  const words = main.toLowerCase().replace(/\d+(?:[.,]\d+)*\s*[km]?\b/g, " ").replace(/php|₱|all\s*inj?|agent|from|\b(s|security|metro|bdo|bpi|psbank|eastwest|union|china)?\s*bank\b|sbank|[-+.,\s]/g, "");
+  const problem = price === null ? `price not understood: "${raw}"`
+    : /^[\d.,]+\s*[km]?\s*-\s*[\d.,]+/i.test(parts[0]) ? `price is a range: "${raw}"`
+    : /\bunits?\b/i.test(raw) ? `one price for several units: "${raw}"`
+    : (parts[0].match(/\d+(?:[.,]\d+)*/g) ?? []).length > 1 ? `price has two amounts: "${raw}"`
+    : adds.length < parts.length - 1 ? `part of the price not understood: "${raw}"`
+    : words ? `price has a note: "${raw}"` : null;
+  return { price, extra, problem };
+}
+
+/** The cells of a row with the header above each one ("PLATE NUMBER": "NBJ 3064"), blank cells left out, so the row is kept exactly as the sheet had it. */
+export function rawRow(header: string[], row: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  row.forEach((cell, i) => {
+    const v = (cell ?? "").trim();
+    if (!v) return;
+    let key = clean(header[i]) || `column ${i + 1}`;
+    if (key in out) key = `${key} (column ${i + 1})`;
+    out[key] = v;
+  });
+  return out;
+}
+
+/** A plain amount: "₱20,000.00", "Php20,000", "-Php18,000", "20000", "400K", "1.2M". Anything else in the cell ("20k + 5k GCash") is worth a look even when a number can be read. */
+export const isPlainMoney = (text: string) => /^-?\s*(₱|php)?\s*-?\s*\d[\d,]*(\.\d+)?\s*[km]?$/i.test(clean(text));
+
+/**
+ * Notes what could not be read for sure in a row: a cell with something in it that did not come out as a number or a date, and (`money`) an amount that was read
+ * out of a cell with more in it than a plain amount.
+ */
+export function cellProblems(checks: { label: string; text: string; value: unknown; money?: boolean }[]): string[] {
+  return checks.flatMap((c) => {
+    const t = clean(c.text);
+    if (!t) return [];
+    if (c.value === null || c.value === undefined) return [`${c.label} not understood: "${t}"`];
+    return c.money && !isPlainMoney(t) ? [`${c.label} read as ${c.value} from "${t}"`] : [];
+  });
 }
 
 /** Plate without spaces or dashes, in capitals. */

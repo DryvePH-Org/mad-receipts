@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, goalFor, type AppSettings } from "@/lib/deal/settings";
 import { sameName } from "@/lib/docs/names";
-import { clean, parseMoney, parsePrice, parseSheetDate, people, plateKey, yearOfTab } from "./parse";
+import { cellProblems, clean, findColumn, parseMoney, parsePrice, parseSheetDate, people, plateKey, rawRow, yearOfTab } from "./parse";
 
 // The SELL side: the monthly Sold ledger and Entries (leads) tabs of the sales sheet.
 
@@ -49,6 +49,10 @@ export interface Sale {
   link: string | null;
   /** every row of this car and buyer in the sheet, oldest first */
   history: HistoryEntry[];
+  /** every filled cell of the row, under its header, as the sheet had it */
+  raw: Record<string, string>;
+  /** what could not be read for sure (a date or amount): the row is kept, these say what to check */
+  problems: string[];
 }
 
 const COL = { salesman: 1, marketing: 2, year: 3, make: 4, model: 5, tr: 6, plate: 7, listing: 8, agreed: 10, reservation: 12, resDate: 13, partial: 14, full: 16, firm: 18, firmAmt: 19, tradeUnit: 20, tradeAmt: 21, balance: 22, release: 23, source1: 24, source2: 25, status: 26, buyer: 27, extra: 29 };
@@ -71,6 +75,11 @@ export function parseSold(rows: string[][], tab: string, order = 0, linkOf?: (ro
     if (plate.length < 5 || !/\d/.test(plate)) continue;
     const extra = c(COL.extra);
     const firm = c(COL.firm), tradeUnit = c(COL.tradeUnit), tradeAmt = parseMoney(c(COL.tradeAmt));
+    const money = (label: string, i: number, read = parseMoney) => ({ label, text: c(i), value: read(c(i)), money: true });
+    const day = (label: string, i: number) => ({ label, text: c(i), value: parseSheetDate(c(i), year) });
+    const problems = cellProblems([money("selling price", COL.listing, parsePrice), money("target price", 9, parsePrice), money("agreed price", COL.agreed, parsePrice), money("reservation", COL.reservation),
+      day("reservation date", COL.resDate), money("partial payment", COL.partial), day("partial payment date", 15), money("full payment", COL.full), day("full payment date", 17),
+      money("financing amount", COL.firmAmt), money("trade-in amount", COL.tradeAmt), money("balance", COL.balance), day("release date", COL.release)]);
     out.push({
       tab, order, row: start + offset, salesman: people(c(COL.salesman)), marketing: people(c(COL.marketing)), unit: [c(COL.year), c(COL.make), c(COL.model)].filter(Boolean).join(" "), transmission: c(COL.tr), plate,
       listingPrice: parsePrice(c(COL.listing)), targetPrice: parsePrice(c(9)), range: c(11), agreedPrice: parsePrice(c(COL.agreed)), reservation: parseMoney(c(COL.reservation)), reservationDate: c(COL.resDate), reservationIso: parseSheetDate(c(COL.resDate), year),
@@ -78,23 +87,41 @@ export function parseSold(rows: string[][], tab: string, order = 0, linkOf?: (ro
       balance: parseMoney(c(COL.balance)), releaseDate: parseSheetDate(c(COL.release), year),
       source: [c(COL.source1), c(COL.source2)].filter(Boolean).join(" · "), status: c(COL.status).toUpperCase(), buyer: c(COL.buyer), contact: c(28),
       deadline: parseSheetDate(extra, year), note: parseSheetDate(extra, year) ? "" : extra, kind: kindOf(firm, tradeUnit, tradeAmt),
-      link: linkOf?.(start + offset + 1) ?? null, history: [],
+      link: linkOf?.(start + offset + 1) ?? null, history: [], raw: rawRow(rows[hi >= 0 ? hi : 0], row), problems,
     });
   }
   return out;
 }
 
-export interface Entry { date: string | null; status: string; client: string; unit: string; plate: string; source: string; salesman: string[] }
+export interface Entry {
+  /** the row in the sheet (1 = the first row) */
+  row: number;
+  date: string | null; status: string; client: string; unit: string; plate: string; source: string; salesman: string[];
+  /** every filled cell of the row, under its header, as the sheet had it */
+  raw: Record<string, string>;
+  /** what could not be read for sure: the row is kept, these say what to check */
+  problems: string[];
+}
 
-/** One tab of Entries (the leads). */
+/**
+ * One tab of Entries (the leads). The columns are found by their header: from June a SOURCE 3 column was added, which moved SALESMAN one to the right.
+ * The tab also has small tables of totals under the leads: they are left out. A lead with a client (and a phone, unit or plate) but no readable date is kept.
+ */
 export function parseEntries(rows: string[][], tab: string): Entry[] {
   const year = yearOfTab(tab, new Date().getFullYear());
+  const hi = Math.max(0, rows.slice(0, 5).findIndex((r) => r.some((x) => /date entered/i.test(x))));
+  const h = (rows[hi] ?? []).map(clean);
+  const at = (fallback: number, ...names: (string | RegExp)[]) => { const i = findColumn(h, ...names); return i >= 0 ? i : fallback; };
+  const col = { date: at(1, "date entered"), status: at(2, "status"), client: at(3, "client name"), phone: at(4, /phone/i), unit: at(5, "unit"), plate: at(6, "plate no", /plate/i), salesman: at(11, "salesman") };
+  const sources = ["source 1", "source 2", "source 3"].map((n) => findColumn(h, n)).filter((i) => i >= 0);
   const out: Entry[] = [];
-  for (const row of rows.slice(1)) {
+  for (const [i, row] of rows.slice(hi + 1).entries()) {
     const c = (i: number) => clean(row[i]);
-    const date = parseSheetDate(c(1), year);
-    if (!date) continue;
-    out.push({ date, status: c(2).toUpperCase(), client: c(3), unit: c(5), plate: plateKey(c(6)), source: [c(7), c(8)].filter(Boolean).join(" · "), salesman: people(c(11)) });
+    const date = parseSheetDate(c(col.date), year);
+    // a lead with no date is kept when it is clearly a lead: a client and a phone, a unit or a plate (the totals tables under the leads have none of these)
+    if (!date && !(/[a-z]/i.test(c(col.client)) && (c(col.phone).replace(/\D/g, "").length >= 7 || /[a-z]/i.test(c(col.unit)) || plateKey(c(col.plate)).length >= 5))) continue;
+    const problems = date ? [] : [c(col.date) ? `date entered not understood: "${c(col.date)}"` : "no date entered"];
+    out.push({ row: hi + i + 2, date, problems, status: c(col.status).toUpperCase(), client: c(col.client), unit: c(col.unit), plate: plateKey(c(col.plate)), source: (sources.length ? sources : [7, 8]).map(c).filter(Boolean).join(" · "), salesman: people(c(col.salesman)), raw: rawRow(h, row) });
   }
   return out;
 }

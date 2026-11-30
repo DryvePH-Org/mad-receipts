@@ -29,3 +29,54 @@ describe("sale payments from the sheet (migration 79)", () => {
     expect((await db.query("select 1 from public.car_sale_payments")).rows.length).toBe(0);
   });
 });
+
+describe("the copy of the Buy and Sell sheets (migration 80)", () => {
+  it("keeps one row for each row of a tab, with names as lists", async () => {
+    await db.query("insert into public.sheet_purchases (tab, row_no, plate_no, price, team) values ('NOVEMBER 2026', 2, 'AAA1111', 400000, '{KAREN,JUSTINE}')");
+    await expect(db.query("insert into public.sheet_purchases (tab, row_no, plate_no) values ('NOVEMBER 2026', 2, 'BBB2222')")).rejects.toThrow();
+    await db.query("insert into public.sheet_holds (row_no, plate_no, hold_amount, settled) values (3, 'DAR4015', 100000, false)");
+    await db.query("insert into public.sheet_sold_rows (tab, row_no, plate_no, status, release_date) values ('Nov2026_Sold', 3, 'BBB2222', 'FULLY PAID', '2026-11-05'), ('Jan-Sept2026_Sold', 3, 'BBB2222', 'RESERVATION', null)");
+    // a row that could not be read for sure is kept, with its cells as typed and what to check
+    await db.query(`insert into public.sheet_sale_entries (tab, row_no, client, raw, problems) values ('Nov2026_Entries', 2, 'JONG', '{"DATE ENTERED": "Nov 31st"}', '{"date entered not understood: \\"Nov 31st\\""}')`);
+    await db.query("insert into public.sheet_purchases (tab, row_no, unit, problems) values ('DEC 2025', 17, '2025/2026 Honda Civic', '{no plate}')");
+    const { rows: look } = await db.query<{ n: number }>("select (select count(*) from public.sheet_purchases where cardinality(problems) > 0) + (select count(*) from public.sheet_sale_entries where cardinality(problems) > 0) as n");
+    expect(Number(look[0].n)).toBe(2);
+    const { rows } = await db.query<{ n: number }>("select count(*)::int as n from public.sheet_sold_rows where plate_no = 'BBB2222'");
+    expect(rows[0].n).toBe(2);
+  });
+  it("tracks each tab's copy, per sheet", async () => {
+    await db.query("insert into public.sheet_copy_tabs (sheet, tab, kind, rows_copied, synced_at) values ('buy', 'HOLD', 'hold', 5, now()), ('sell', 'HOLD', 'sold', 0, null)");
+    await expect(db.query("insert into public.sheet_copy_tabs (sheet, tab, kind) values ('inventory', 'X', 'hold')")).rejects.toThrow();
+    await expect(db.query("insert into public.sheet_copy_tabs (sheet, tab, kind) values ('buy', 'Y', 'bank')")).rejects.toThrow();
+  });
+});
+
+describe("replacing a tab's rows in one step (migration 80)", () => {
+  const replace = (table: string, tab: string, rows: unknown[]) => db.query<{ n: number }>("select public.replace_sheet_rows($1, $2, $3::jsonb) as n", [table, tab, JSON.stringify(rows)]);
+  it("swaps the rows of that tab only, with lists, raw cells and defaults", async () => {
+    await replace("sheet_sold_rows", "Oct2026_Sold", [{ tab: "Oct2026_Sold", row_no: 2, plate_no: "NIP8302" }]);
+    const { rows } = await replace("sheet_sold_rows", "Nov2026_Sold", [
+      { tab: "Nov2026_Sold", row_no: 2, plate_no: "NIJ6385", salesman: ["SWEET"], agreed_price: 460000, raw: { "PLATE #": "NIJ6385" }, problems: [] },
+      { tab: "Nov2026_Sold", row_no: 3, plate_no: "NGR7230", salesman: [], agreed_price: null, raw: {}, problems: ['release date not understood: "soon"'] },
+    ]);
+    expect(Number(rows[0].n)).toBe(2);
+    await replace("sheet_sold_rows", "Nov2026_Sold", [{ tab: "Nov2026_Sold", row_no: 4, plate_no: "AAA1111" }]);
+    const { rows: left } = await db.query<{ tab: string; plate_no: string; salesman: string[]; status: string }>("select tab, plate_no, salesman, status from public.sheet_sold_rows where tab in ('Oct2026_Sold', 'Nov2026_Sold') order by tab, row_no");
+    expect(left).toEqual([{ tab: "Nov2026_Sold", plate_no: "AAA1111", salesman: [], status: "" }, { tab: "Oct2026_Sold", plate_no: "NIP8302", salesman: [], status: "" }]);
+  });
+  it("changes nothing when a row is wrong, and refuses any other table", async () => {
+    await expect(replace("sheet_sold_rows", "Nov2026_Sold", [{ tab: "Nov2026_Sold", row_no: 5, plate_no: "X" }, { tab: "Nov2026_Sold", row_no: 5, plate_no: "Y" }])).rejects.toThrow();
+    const { rows } = await db.query<{ plate_no: string }>("select plate_no from public.sheet_sold_rows where tab = 'Nov2026_Sold'");
+    expect(rows.map((r) => r.plate_no)).toEqual(["AAA1111"]);
+    await expect(replace("profiles", "x", [])).rejects.toThrow(/not a sheet copy table/);
+  });
+  it("a bank line may have no date, and an empty list empties the tab", async () => {
+    await replace("sheet_bank_lines", "BDO (JULY2026)", [{ tab: "BDO (JULY2026)", row_no: 3, account: "BDO 3321", line_date: null, credit: 20000, problems: ["no date"] }]);
+    expect((await db.query("select 1 from public.sheet_bank_lines where tab = 'BDO (JULY2026)'")).rows.length).toBe(1);
+    await replace("sheet_bank_lines", "BDO (JULY2026)", []);
+    expect((await db.query("select 1 from public.sheet_bank_lines where tab = 'BDO (JULY2026)'")).rows.length).toBe(0);
+    await replace("sheet_holds", "HOLD", [{ row_no: 3, plate_no: "DAR4015" }]);
+    await replace("sheet_holds", "HOLD", [{ row_no: 4, plate_no: "NES5587" }]);
+    expect((await db.query<{ row_no: number }>("select row_no from public.sheet_holds")).rows).toEqual([{ row_no: 4 }]);
+  });
+});

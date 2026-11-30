@@ -215,3 +215,82 @@ describe("a car's real state is its newest row", () => {
     expect(waitingFor(d.pending.find((p) => p.plate === "FFF6666")!).owes).toBe(25000);
   });
 });
+
+describe("copying the sheets into MAD's tables", () => {
+  it("picks the tabs to copy from each sheet", async () => {
+    const { copyTabs } = await import("@/lib/dashboard/copy-plan");
+    expect(copyTabs("buy", ["NOVEMBER 2026", "HOLD", "BUYING SUMMARY - W TRADE IN", "Sheet1 2026", "OCT 2025"])).toEqual([{ tab: "NOVEMBER 2026", kind: "purchases" }, { tab: "HOLD", kind: "hold" }, { tab: "OCT 2025", kind: "purchases" }]);
+    expect(copyTabs("sell", ["Nov2026_Sold", "Jan-Sept2026_Sold", "Nov2026_Entries", "Nov2026_Consolidated"])).toEqual([{ tab: "Nov2026_Sold", kind: "sold" }, { tab: "Jan-Sept2026_Sold", kind: "sold" }, { tab: "Nov2026_Entries", kind: "entries" }]);
+  });
+  it("copies every tab not copied since the button was pressed, leaving out the ones that failed", async () => {
+    const { dueCopyTabs } = await import("@/lib/dashboard/copy-plan");
+    const since = Date.parse("2026-11-30T10:00:00Z");
+    const tabs = ["A", "B", "C", "D"].map((tab) => ({ tab, kind: "sold" as const }));
+    const state = new Map<string, string | null>([["A", "2026-11-30T10:00:01Z"], ["B", "2026-11-29T10:00:00Z"]]);
+    expect(dueCopyTabs(tabs, state, since, ["D"]).map((t) => t.tab)).toEqual(["B", "C"]);
+  });
+  it("turns each parsed row into a clean row with the sheet's own row number", async () => {
+    const { entryRow, holdRow, purchaseRow, soldRow } = await import("@/lib/dashboard/copy-plan");
+    expect(purchaseRow(parsePurchases(monthTab, "NOVEMBER 2026")[0])).toMatchObject({ tab: "NOVEMBER 2026", row_no: 2, plate_no: "AAA1111", price: 400000, agent_fee: 30000, team: ["KAREN"], purchase_date: "2026-11-03" });
+    expect(holdRow(parseHolds(holdTab)[1])).toMatchObject({ row_no: 3, plate_no: "DAR4015", purchaser: ["KHAYLINE", "CAMILA"], payoff: 256098.34, settled: false });
+    expect(soldRow(parseSold(soldTab, "Nov2026_Sold")[1])).toMatchObject({ tab: "Nov2026_Sold", row_no: 3, plate_no: "BBB2222", release_date: "2026-11-05", full_payment: 620000, status: "FULLY PAID", buyer: "BEN REYES" });
+    expect(entryRow("Nov2026_Entries", parseEntries(entryTab, "Nov2026_Entries")[0])).toMatchObject({ row_no: 2, entry_date: "2026-11-05", status: "FOLLOW UP", salesman: ["DAVID"] });
+  });
+});
+
+// ---------- what staff really type (patterns read from the live sheets, 30 Nov 2026) ----------
+describe("rows typed in other ways are kept, and say what to check", () => {
+  it("a buying price with the agent's fee after a +, and notes", async () => {
+    const { readPrice } = await import("@/lib/dashboard/parse");
+    expect(readPrice("510K + 45K")).toEqual({ price: 510000, extra: 45000, problem: null });
+    expect(readPrice("625+30k")).toEqual({ price: 625000, extra: 30000, problem: null });
+    expect(readPrice("570K + 15K+ 5k")).toEqual({ price: 570000, extra: 20000, problem: null });
+    expect(readPrice("2M + 25K AGENT")).toEqual({ price: 2000000, extra: 25000, problem: null });
+    expect(readPrice("980K (600k+380 from Security bank)")).toEqual({ price: 980000, extra: null, problem: null });
+    expect(readPrice("400k all in").problem).toBeNull();
+    expect(readPrice("385K- SBank").problem).toBeNull();
+    expect(readPrice("590k-605k all in")).toMatchObject({ price: 590000, problem: expect.stringMatching(/range/) });
+    expect(readPrice("360k 3 units").problem).toMatch(/several units/);
+    expect(readPrice("490k natapos- return 10k to karl")).toMatchObject({ price: 490000, problem: expect.stringMatching(/two amounts|note/) });
+    expect(readPrice("115K transfer").problem).toMatch(/note/);
+    expect(readPrice("970k all in- 950k+20k").problem).toMatch(/two amounts/);
+    expect(readPrice("TBA")).toMatchObject({ price: null, problem: expect.stringMatching(/not understood/) });
+  });
+
+  it("a purchase with no plate yet, or a number in the plate column, is kept with its problem and its cells", () => {
+    const tab = [
+      row(16, { 6: "Date", 7: "Unit", 8: "Mileage", 9: "Plate Number", 10: "Price", 11: "Source" }),
+      row(16, { 5: "16", 6: "12/15/2025", 7: "2025/2026 Honda Civic RS", 8: "Delivery Mileage", 10: "1,150,000 all in", 11: "Casa" }),
+      row(16, { 5: "14", 6: "02/12/2026", 7: "2015 Chevrolet Spin LTZ", 8: "50,444 km", 9: "130,109", 10: "205,000", 11: "Fast Cash" }),
+      row(16, { 0: "Agents", 1: "23" }), // the counts on the left are not purchases
+    ];
+    const p = parsePurchases(tab, "DEC 2025");
+    expect(p.map((x) => [x.unit, x.plate, x.price, x.problems])).toEqual([
+      ["2025/2026 Honda Civic RS", "", 1150000, ["no plate"]],
+      ["2015 Chevrolet Spin LTZ", "", 205000, ['plate not understood: "130109"'.replace("130109", "130,109")]],
+    ]);
+    expect(p[0].raw).toMatchObject({ Unit: "2025/2026 Honda Civic RS", Mileage: "Delivery Mileage", Price: "1,150,000 all in" });
+  });
+
+  it("the Entries columns are found by their header (SOURCE 3 moved SALESMAN from June)", () => {
+    const jan = [row(13, { 1: "DATE ENTERED", 2: "STATUS", 3: "CLIENT NAME", 5: "UNIT", 6: "PLATE NO", 7: "SOURCE 1", 8: "SOURCE 2", 10: "SALESMAN", 11: "SPLIT" }),
+      row(13, { 0: "34", 1: "January 16", 2: "DEAL CLOSED", 3: "JASON", 6: "NGA5674", 7: "FACEBOOK", 8: "MAD", 10: "ELLA", 11: "start ella self" })];
+    expect(parseEntries(jan, "Jan2026_Entries")[0]).toMatchObject({ salesman: ["ELLA"], source: "FACEBOOK · MAD", plate: "NGA5674" });
+    const nov = [row(14, { 1: "DATE ENTERED", 2: "STATUS", 3: "CLIENT NAME", 6: "PLATE NO", 7: "SOURCE 1", 8: "SOURCE 2", 9: "SOURCE 3", 11: "SALESMAN", 12: "SPLIT" }),
+      row(14, { 1: "November 2", 2: "WAITING FOR CLIENT", 3: "JONG", 7: "FACEBOOK", 8: "MAD", 9: "c/o Hannah", 11: "DAVID" }),
+      row(14, { 1: "Nov 31st", 3: "MARIA", 4: "9171234567" }), // a lead whose date cannot be read is kept
+      row(14, { 2: "SOURCE", 3: "ENTRIES" }), row(14, { 2: "RAFFY", 3: "MAD, MP", 4: "40" }), // the totals tables are not leads
+      row(14, { 2: "FB - MAD", 3: "8", 4: "3", 5: "37.50%" })]; // the totals under the leads are not
+    const e = parseEntries(nov, "Nov2026_Entries");
+    expect(e.map((x) => [x.client, x.salesman, x.date, x.problems])).toEqual([["JONG", ["DAVID"], "2026-11-02", []], ["MARIA", [], null, ['date entered not understood: "Nov 31st"']]]);
+    expect(e[0].source).toBe("FACEBOOK · MAD · c/o Hannah");
+  });
+
+  it("a negative amount and a date with no year are read; a cell that cannot be read is named", () => {
+    const tab = [soldHeader, sold({ 7: "NGR7230", 10: "₱640,000", 12: "Php20,000", 13: "October 24", 15: "11/7", 16: "-Php24,000", 22: "-Php18,000", 23: "sometime soon", 26: "FULLY PAID" })];
+    const [s] = parseSold(tab, "Nov2026_Sold");
+    expect(s).toMatchObject({ full: -24000, balance: -18000, releaseDate: null });
+    expect(s.problems).toEqual(['release date not understood: "sometime soon"']);
+    expect(s.raw).toMatchObject({ "PLATE #": "NGR7230", "RELEASE DATE": "sometime soon" });
+  });
+});

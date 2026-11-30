@@ -3,7 +3,7 @@ import { carStateFor, isRecentSale, planSales, saleKey, statusOf, type ExistingS
 import type { SalePayment } from "@/lib/payments/parse";
 
 const T = "SALES MONITORING NOVEMBER 2026";
-const pay = (o: Partial<SalePayment>): SalePayment => ({ tab: T, row: 3, stage: "reservation", buyer: "Juan Dela Cruz", plate: "NKH7462", saleType: "Cash", agreedPrice: 610000, bank: "BDO", date: "2026-11-02", amount: 20000, arNo: "1078", ...o });
+const pay = (o: Partial<SalePayment>): SalePayment => ({ tab: T, row: 3, stage: "reservation", buyer: "Juan Dela Cruz", plate: "NKH7462", saleType: "Cash", agreedPrice: 610000, bank: "BDO", date: "2026-11-02", amount: 20000, arNo: "1078", raw: {}, problems: [], ...o });
 
 describe("sale records from the sales tab", () => {
   const pays = [pay({}), pay({ stage: "full", amount: 70000, arNo: "2545", date: "2026-11-09" }), pay({ stage: "split", amount: 520000, arNo: "", date: "2026-11-09" })];

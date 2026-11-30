@@ -1,10 +1,12 @@
 import { DEFAULT_SETTINGS, goalFor, type AppSettings } from "@/lib/deal/settings";
-import { type DataNotes, clean, findColumn, parseMoney, parsePrice, parseSheetDate, people, plateKey, tabMonthKey, yearOfTab } from "./parse";
+import { type DataNotes, cellProblems, clean, findColumn, parseMoney, parseSheetDate, people, plateKey, rawRow, readPrice, tabMonthKey, yearOfTab } from "./parse";
 
 // The BUY side: the monthly purchase tabs, the HOLD tab and the buying summary of the buying sheet.
 
 export interface Purchase {
   tab: string;
+  /** the row in the sheet (1 = the first row) */
+  row: number;
   /** YYYY-MM-DD of the purchase, null when the row has no date */
   date: string | null;
   unit: string;
@@ -27,6 +29,10 @@ export interface Purchase {
   reservation: string;
   /** opens the sheet on this row */
   link: string | null;
+  /** every filled cell of the row, under its header, as the sheet had it */
+  raw: Record<string, string>;
+  /** what could not be read for sure (no plate, a price with a note…): the row is kept, these say what to check */
+  problems: string[];
 }
 
 const isPlate = (v: string) => v.length >= 5 && /\d/.test(v) && /[A-Z]/.test(v);
@@ -53,21 +59,32 @@ export function parsePurchases(rows: string[][], tab: string, linkOf?: (row: num
   for (const [offset, row] of rows.slice(hi + 1).entries()) {
     const cell = (i: number) => (i >= 0 ? clean(row[i]) : "");
     const plate = plateKey(cell(col.plate));
-    if (!isPlate(plate)) continue;
     let date: string | null = null;
     for (let i = Math.max(0, first); i <= last && !date; i++) date = parseSheetDate(row[i], year);
     const yearCell = col.brand > 0 ? cell(col.brand - 1) : "";
     const unit = col.unit >= 0 && col.brand < 0 ? cell(col.unit) : [/^\d{4}$/.test(yearCell) ? yearCell : "", cell(col.brand), cell(col.type)].filter(Boolean).join(" ");
+    // a unit with no plate yet (brand new, or a CS number in the plate column) is still a purchase when the row has its date and unit
+    if (!isPlate(plate) && !(date && /[a-z]/i.test(unit))) continue;
+    const price = readPrice(cell(col.price)), fee = parseMoney(cell(col.fee)), hold = parseMoney(cell(col.hold));
+    const problems = [
+      ...(isPlate(plate) ? [] : [cell(col.plate) ? `plate not understood: "${cell(col.plate)}"` : "no plate"]),
+      ...(date ? [] : ["no purchase date"]),
+      ...(price.problem ? [price.problem] : []),
+      ...cellProblems([{ label: "buying agent fee", text: cell(col.fee), value: fee }, { label: "hold amount", text: cell(col.hold), value: hold }]),
+    ];
     out.push({
-      tab, date, unit, plate, price: parsePrice(cell(col.price)), priceText: cell(col.price), agentFee: parseMoney(cell(col.fee)), source: cell(col.source),
-      appraiser: cell(col.appraiser).toUpperCase(), team: people(cell(col.team)), bank: cell(col.bank), payoff: cell(col.payoff), hold: parseMoney(cell(col.hold)),
+      tab, row: hi + offset + 2, date, unit, plate: isPlate(plate) ? plate : "", price: price.price, priceText: cell(col.price), agentFee: fee ?? price.extra, source: cell(col.source),
+      appraiser: cell(col.appraiser).toUpperCase(), team: people(cell(col.team)), bank: cell(col.bank), payoff: cell(col.payoff), hold,
       color: cell(col.color), mileage: cell(col.mileage), fuel: cell(col.fuel), transmission: cell(col.trans), reservation: cell(col.reservation), link: linkOf?.(hi + offset + 2) ?? null,
+      raw: rawRow(rows[hi], row), problems,
     });
   }
   return out;
 }
 
 export interface Hold {
+  /** the row in the HOLD tab (1 = the first row) */
+  row: number;
   since: string | null;
   unit: string;
   plate: string;
@@ -84,6 +101,10 @@ export interface Hold {
   /** "X" in the first column means settled */
   settled: boolean;
   link: string | null;
+  /** every filled cell of the row, under its header, as the sheet had it */
+  raw: Record<string, string>;
+  /** what could not be read for sure: the row is kept, these say what to check */
+  problems: string[];
 }
 
 /** The HOLD tab: money held on a unit while papers, a bank payoff or a balance are settled. Rows marked X are settled. */
@@ -101,11 +122,21 @@ export function parseHolds(rows: string[][], linkOf?: (row: number) => string | 
   for (const [offset, row] of rows.slice(hi + 1).entries()) {
     const cell = (i: number) => (i >= 0 ? clean(row[i]) : "");
     const plate = plateKey(cell(col.plate));
-    if (!isPlate(plate) || /^borrow/i.test(cell(col.unit))) continue;
+    // a borrowed amount is not a unit on hold; a unit with no plate yet is kept when it has a name
+    if (/^borrow/i.test(cell(col.unit)) || (!isPlate(plate) && !/[a-z]/i.test(cell(col.unit)))) continue;
+    const v = {
+      since: parseSheetDate(cell(col.date), year), holdAmount: parseMoney(cell(col.hold)), out: parseSheetDate(cell(col.out), year), agreedPrice: parseMoney(cell(col.price)),
+      payoff: parseMoney(cell(col.payoff)), balanceToClient: parseMoney(cell(col.balance)),
+    };
+    const problems = [
+      ...(isPlate(plate) ? [] : [cell(col.plate) ? `plate not understood: "${cell(col.plate)}"` : "no plate"]),
+      ...cellProblems([{ label: "date", text: cell(col.date), value: v.since }, { label: "hold amount", text: cell(col.hold), value: v.holdAmount }, { label: "out date", text: cell(col.out), value: v.out },
+        { label: "agreed price", text: cell(col.price), value: v.agreedPrice }, { label: "payoff amount", text: cell(col.payoff), value: v.payoff }, { label: "balance to client", text: cell(col.balance), value: v.balanceToClient }]),
+    ];
     out.push({
-      since: parseSheetDate(cell(col.date), year), unit: cell(col.unit), plate, purchaser: people(cell(col.who)), holdAmount: parseMoney(cell(col.hold)), lacking: cell(col.lacking),
-      bank: cell(col.bank), out: parseSheetDate(cell(col.out), year), agreedPrice: parseMoney(cell(col.price)), payoff: parseMoney(cell(col.payoff)),
-      balanceToClient: parseMoney(cell(col.balance)), remarks: cell(col.remarks), settled: clean(row[0]).toUpperCase() === "X", link: linkOf?.(hi + offset + 2) ?? null,
+      row: hi + offset + 2, ...v, unit: cell(col.unit), plate: isPlate(plate) ? plate : "", purchaser: people(cell(col.who)), lacking: cell(col.lacking),
+      bank: cell(col.bank), remarks: cell(col.remarks), settled: clean(row[0]).toUpperCase() === "X", link: linkOf?.(hi + offset + 2) ?? null,
+      raw: rawRow(rows[hi], row), problems,
     });
   }
   return out;

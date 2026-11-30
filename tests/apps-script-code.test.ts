@@ -164,6 +164,15 @@ describe("sheets", () => {
     });
   });
 
+  it("reads several tabs in one call, saying which one is missing, and only for an allowed sheet", () => {
+    expect(s.call({ action: "sheets.getMany", spreadsheetId: SHEET_ID, tabs: ["Inventory", "Nope", "Receipts"] })).toEqual({
+      ok: true,
+      data: [{ tab: "Inventory", rows: [["Title"], ["PLATE NUMBER", "REMARKS"], ["NKF4771", "RESERVED - DAVID"]] }, { tab: "Nope", error: 'Tab "Nope" was not found' }, { tab: "Receipts", rows: [] }],
+    });
+    expect(s.call({ action: "sheets.getMany", spreadsheetId: SHEET_ID, tabs: [] })).toMatchObject({ ok: false, code: 400 });
+    expect(s.call({ action: "sheets.getMany", spreadsheetId: OTHER_SHEET_ID, tabs: ["Inventory"] })).toMatchObject({ ok: false });
+  });
+
   it("returns [] for an empty tab so headers get written", () => {
     expect(s.call({ action: "sheets.get", spreadsheetId: SHEET_ID, range: "'Receipts'" })).toEqual({ ok: true, data: [] });
   });

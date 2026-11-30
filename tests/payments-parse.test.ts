@@ -54,7 +54,10 @@ describe("the lines of a deposit tab", () => {
   });
 });
 
-const HEAD = ["NO", "TRANSACTION DETAILS SPLIT", "TYPE", "FINANCING (APPROVED?)", "APPROVAL DATE", "BUYER NAME", "CAR DETAILS DATE OF ENTRY", "YRM", "MAKE", "MODEL", "PLATE#", "AGREED PRICE"];
+// the October-on header, as the real tab has it
+const HEAD = ["NO", "TRANSACTION DETAILS SPLIT", "TYPE", "FINANCING (APPROVED?)", "APPROVAL DATE", "BUYER NAME", "CAR DETAILS DATE OF ENTRY", "YRM", "MAKE", "MODEL", "PLATE#", "AGREED PRICE",
+  "RESERVATION BANK", "RESERVATION DATE", "AMOUNT", "AR NO.", "ADDITIONAL PAYMENT BANK", "ADDITIONAL PAYMENT DATE", "AMOUNT", "AR NO.", "FULL PAYMENT BANK", "FULL PAYMENT DATE", "AMOUNT", "AR NO.",
+  "FINANCING PAYMENT BANK", "PAYMENT DATE", "FINANCING", "TRADE IN DATE", "YM", "MODEL", "PLATE#", "PRICE", "SPLIT BANK", "DATE", "SPLIT AMOUNT", "BALANCE", "REMARKS"];
 const row = (cells: Record<number, string>) => { const r = Array.from({ length: 37 }, () => ""); for (const [i, v] of Object.entries(cells)) r[Number(i)] = v; return r; };
 
 describe("the payments of the sales of a month", () => {
@@ -76,5 +79,50 @@ describe("the payments of the sales of a month", () => {
     expect(b.map((p) => [p.stage, p.bank, p.arNo])).toEqual([["reservation", "SECURITY BANK", ""], ["full", "SECURITY BANK", "2543"]]);
     expect(pays.every((p) => p.plate !== "")).toBe(true);
     expect([bankName("sb"), bankName("Security Bank"), bankName("SBTC"), bankName("bpi"), bankName("")]).toEqual(["SECURITY BANK", "SECURITY BANK", "SECURITY BANK", "BPI", ""]);
+  });
+});
+
+// ---------- the other layouts of the year (read from the live sheet, 30 Nov 2026) ----------
+describe("the columns are found by their header, whatever the month's layout", () => {
+  it("October on: the places the tab has always had", async () => {
+    const { salesColumns } = await import("@/lib/payments/parse");
+    const c = salesColumns([HEAD]);
+    expect([c.buyer, c.plate, c.agreed, c.type]).toEqual([5, 10, 11, 2]);
+    expect(c.stages).toEqual([
+      { stage: "reservation", bank: 12, date: 13, amount: 14, ar: 15 }, { stage: "additional", bank: 16, date: 17, amount: 18, ar: 19 }, { stage: "full", bank: 20, date: 21, amount: 22, ar: 23 },
+      { stage: "financing", bank: 24, date: 25, amount: 26, ar: null }, { stage: "split", bank: 32, date: 33, amount: 34, ar: null },
+    ]);
+  });
+  it("August and September: banks, but no buyer and no AR numbers", () => {
+    const head = ["v NO", "STATUS", "CAR DETAILS DATE", "YRM", "MAKE", "MODEL", "PLATE#", "AGREED PRICE", "RESERVATION BANK", "RESERVATION DATE", "AMOUNT", "ADDITIONAL PAYMENT BANK", "ADDITIONAL PAYMENT DATE", "AMOUNT",
+      "FULL PAYMENT BANK", "FULL PAYMENT DATE", "AMOUNT", "FINANCING PAYMENT BANK", "PAYMENT DATE", "FINANCING", "TRADE IN DATE", "YM", "MODEL", "PLATE#", "PRICE", "SPLIT BANK", "DATE", "SPLIT AMOUNT", "BALANCE", "REMARKS"];
+    const rows = [head, ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "₱0.00"],
+      ["1", "OK", "9/1/2026", "2019", "HYUNDAI", "TUCSON", "NCU6913", "₱480,000.00", "BDO", "8/31/2026", "₱280,000.00", "", "", "", "BDO", "9/1/2026", "₱200,000.00", "", "", "", "", "", "", "", "", "BDO", "9/1/2026", "₱480,000.00", "₱0.00"]];
+    const p = parseSalesTab(rows, "SALES MONITORING SEPTEMBER 2026");
+    expect(p.map((x) => [x.stage, x.plate, x.bank, x.date, x.amount])).toEqual([["reservation", "NCU6913", "BDO", "2026-08-31", 280000], ["full", "NCU6913", "BDO", "2026-09-01", 200000], ["split", "NCU6913", "BDO", "2026-09-01", 480000]]);
+    expect(p[0]).toMatchObject({ buyer: "", agreedPrice: 480000, problems: [] });
+  });
+  it("March to July: no banks, a financing amount, and a DATE that belongs to the split", () => {
+    const head = ["v NO", "DATE", "YRM", "MAKE", "MODEL", "PLATE#", "AGREED PRICE", "RESERVATION DATE", "AMOUNT", "ADDITIONAL PAYMENT DATE", "AMOUNT", "FULL PAYMENT DATE", "AMOUNT", "FINANCING", "PAYMENT DATE", "DATE", "SPLIT AMOUNT", "BALANCE"];
+    const rows = [head, ["1", "", "2018", "HYUNDAI", "ACCENT", "NCQ6110", "₱308,000.00", "5/1/2026", "₱20,000.00", "", "", "5/8/2026", "₱73,000.00", "₱215,000.00", "5/19/2026", "5/13", "₱308,000.00", "₱0.00", "SAFC"],
+      ["3", "", "2018", "LEXUS", "NX300", "NCQ9913", "₱1,050,000.00", "5/3/2026", "20k + 5k GCash"],
+      ["4", "", "2020", "TOYOTA", "VIOS", "NGO3439", "₱410,000.00", "", "TBA"]];
+    const p = parseSalesTab(rows, "SALES MONITORING MAY 2026");
+    expect(p.filter((x) => x.plate === "NCQ6110").map((x) => [x.stage, x.date, x.amount])).toEqual([["reservation", "2026-05-01", 20000], ["full", "2026-05-08", 73000], ["financing", "2026-05-19", 215000], ["split", "2026-05-13", 308000]]);
+    // an amount typed with more than a number is kept, and says what to check
+    expect(p.find((x) => x.plate === "NCQ9913")).toMatchObject({ stage: "reservation", amount: 20000, problems: ['reservation amount read as 20000 from "20k + 5k GCash"'] });
+    expect(p[0].raw).toMatchObject({ "PLATE#": "NCQ6110", "column 19": "SAFC" });
+    expect(p.find((x) => x.plate === "NGO3439")).toMatchObject({ amount: 0, problems: ['reservation amount not understood: "TBA"', "reservation has no date"] });
+  });
+  it("bank tabs: January's car columns, March's extra columns, and a line with money but no date", () => {
+    const jan = [["MAD SALES BDO ACCOUNT", "TC", "CHECK NO.", "YEAR MODEL", "MAKE", "MODEL DESCRIPTION", "PLATE NUMBER", "OUT DEBIT", "IN CREDIT", "BALANCE", "REMARKS"],
+      ["", "", "", "", "", "", "", "", "", "₱980,821.94", "", "", "ALIGNMENT WITH SALES"],
+      ["1/2/2026", "REM", "", "2015", "CHEVROLET", "SPIN", "ABO8368", "", "₱50,000.00", "₱1,030,821.94", "KARL SALES"]];
+    expect(parseBankTab(jan, "BDO DEPOSIT MONITORING - 3321 (JAN2026)")).toEqual([expect.objectContaining({ row: 3, date: "2026-01-02", particulars: "2015 CHEVROLET SPIN", plate: "ABO8368", credit: 50000, balance: 1030821.94, remarks: "KARL SALES", type: "UNLABELLED", mode: "Remittance", problems: [] })]);
+    const mar = [["BDO ACCOUNT", "TC", "CHECK NO.", "YEAR MODEL", "MAKE", "MODEL DESCRIPTION", "PLATE NUMBER", "OUT DEBIT", "IN CREDIT", "BALANCE", "REMARKS", "TRANSACTION TYPE", "", "AGREED"],
+      ["3/2/2026", "", "", "2016", "HONDA", "CITY", "DDL5102", "", "₱20,000.00", "₱836,817.48", "KARL SALES", "RESERVATION", "check the AR", "350,000.00"]];
+    expect(parseBankTab(mar, "BDO DEPOSIT MONITORING - 3321 (MAR2026)")[0]).toMatchObject({ plate: "DDL5102", credit: 20000, type: "RESERVATION", note: "check the AR" });
+    const jul = [BANK[0], ["", "", "", "IN LIEU OF DOCS", "", "", "₱20,000.00", "₱681,456.44", "KARL SALES", "IN LIEU OF DOCS"]];
+    expect(parseBankTab(jul, "BDO DEPOSIT MONITORING - 3321 (JULY2026)")).toEqual([expect.objectContaining({ date: null, credit: 20000, type: "IN LIEU OF DOCS", problems: ["no date"] })]);
   });
 });

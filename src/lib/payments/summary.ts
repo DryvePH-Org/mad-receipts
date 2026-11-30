@@ -2,7 +2,8 @@ import { MODES, STAGE_LABEL, type BankLine, type SalePayment, type Stage } from 
 
 // What the Payments tab shows, worked out from the bank lines and the sale payments kept in MAD. Pure.
 
-export type Line = Pick<BankLine, "account" | "date" | "debit" | "credit" | "balance" | "type" | "mode" | "plate" | "row" | "tab">;
+/** A bank line with its date (the lines whose date could not be read are kept in MAD's copy, but are not in the month by month numbers). */
+export type Line = Pick<BankLine, "account" | "debit" | "credit" | "balance" | "type" | "mode" | "plate" | "row" | "tab"> & { date: string };
 export type Pay = Pick<SalePayment, "stage" | "bank" | "amount" | "arNo" | "date" | "buyer" | "plate" | "tab" | "row">;
 
 const round = (n: number) => Math.round(n * 100) / 100;

@@ -225,7 +225,7 @@ export function PurchasesBoard({ rows, defaultTab, tabs }: { rows: (Purchase & {
       {tabs.map((t) => <option key={t} value={t}>{t}</option>)}<option value="all">All months</option>
     </NativeSelect></div>
   );
-  const unit = (p: Purchase) => <div>{p.unit || "Unit not written"}<p className={sub}><span className="font-mono">{p.plate}</span> · {p.date ? formatDate(p.date) : "no date"}</p></div>;
+  const unit = (p: Purchase) => <div>{p.unit || "Unit not written"}<p className={sub}><span className="font-mono">{p.plate || "no plate"}</span> · {p.date ? formatDate(p.date) : "no date"}</p></div>;
   const how = (p: Purchase) => <div>{p.source || "No source"}<p className={sub}>{p.bank || "No bank noted"}</p></div>;
   return (
     <Board rows={inTab} detail={purchaseDetail} search={(r) => `${r.unit} ${r.plate} ${r.team.join(" ")} ${r.appraiser} ${r.source} ${r.bank}`} filters={filters} extra={picker} empty="No purchases in this month's tab."

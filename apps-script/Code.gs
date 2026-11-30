@@ -33,7 +33,7 @@ function authorizeAll() {
 
 function doGet() {
   // Lets you open the web app URL in a browser to check it is deployed. Reveals nothing.
-  return json_({ ok: true, data: 'MAD Receipts bridge is running. Version 2026-11-28, with the car-documents actions (docs.createFolder, docs.upload, docs.move) and sheets.tabs.' });
+  return json_({ ok: true, data: 'MAD Receipts bridge is running. Version 2026-11-30, with the car-documents actions (docs.createFolder, docs.upload, docs.move), sheets.tabs and sheets.getMany.' });
 }
 
 function doPost(e) {
@@ -65,6 +65,8 @@ function handle_(req) {
       return sheetsGet_(req);
     case 'sheets.tabs':
       return sheetsTabs_(req);
+    case 'sheets.getMany':
+      return sheetsGetMany_(req);
     case 'sheets.update':
       return withLock_(function () {
         return sheetsWrite_(req, false);
@@ -134,6 +136,28 @@ function sheetsGet_(req) {
   });
   while (rows.length > 0 && rows[rows.length - 1].length === 0) rows.pop();
   return rows;
+}
+
+/**
+ * Several tabs of one spreadsheet in one call (the copy into MAD): the spreadsheet is opened once, which is the slow part. Read only. Each tab answers its rows,
+ * or the reason it could not be read, so one missing tab does not stop the others. At most 10 tabs per call.
+ */
+function sheetsGetMany_(req) {
+  allowed_('ALLOWED_SHEET_IDS', req.spreadsheetId);
+  var tabs = req.tabs;
+  if (!Array.isArray(tabs) || tabs.length === 0 || tabs.length > 10) throw httpError_(400, 'tabs must be a list of 1 to 10 tab names');
+  var book = SpreadsheetApp.openById(req.spreadsheetId);
+  return tabs.map(function (tab) {
+    var sheet = book.getSheetByName(String(tab));
+    if (!sheet) return { tab: tab, error: 'Tab "' + tab + '" was not found' };
+    var rows = sheet.getDataRange().getDisplayValues().map(function (row) {
+      var end = row.length;
+      while (end > 0 && row[end - 1] === '') end--;
+      return row.slice(0, end);
+    });
+    while (rows.length > 0 && rows[rows.length - 1].length === 0) rows.pop();
+    return { tab: tab, rows: rows };
+  });
 }
 
 /** The tabs of a spreadsheet (name and gid), in order: read only, and only for a spreadsheet listed in ALLOWED_SHEET_IDS. */

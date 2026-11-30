@@ -23,7 +23,7 @@ async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] |
 
 async function main() {
   const rows = await all<Record<string, unknown>>((a, b) => db.from("sheet_sale_payments").select("*").eq("tab", TAB).order("row_no").range(a, b));
-  const pays: SalePayment[] = rows.map((r) => ({ tab: String(r.tab), row: Number(r.row_no), stage: r.stage as SalePayment["stage"], buyer: String(r.buyer ?? ""), plate: String(r.plate_no ?? ""), saleType: String(r.sale_type ?? ""), agreedPrice: r.agreed_price === null ? null : Number(r.agreed_price), bank: String(r.bank ?? ""), date: (r.pay_date as string | null) ?? null, amount: Number(r.amount), arNo: String(r.ar_no ?? "") }));
+  const pays: SalePayment[] = rows.map((r) => ({ tab: String(r.tab), row: Number(r.row_no), stage: r.stage as SalePayment["stage"], buyer: String(r.buyer ?? ""), plate: String(r.plate_no ?? ""), saleType: String(r.sale_type ?? ""), agreedPrice: r.agreed_price === null ? null : Number(r.agreed_price), bank: String(r.bank ?? ""), date: (r.pay_date as string | null) ?? null, amount: Number(r.amount), arNo: String(r.ar_no ?? ""), raw: {}, problems: [] }));
   const plates = [...new Set(pays.map((p) => p.plate))];
   const sales = await all<Record<string, unknown>>((a, b) => db.from("car_sales").select("id, plate_no, buyer, source, source_key, stage, deal_id").in("plate_no", plates).range(a, b));
   const plans = planSales(pays, sales.map((s) => ({ id: s.id as string, plate: s.plate_no as string, buyer: (s.buyer as string | null) ?? null, sourceKey: (s.source_key as string | null) ?? null, stage: (s.stage as string | null) ?? null })));
