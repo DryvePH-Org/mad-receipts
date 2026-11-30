@@ -24,13 +24,13 @@ export interface Column<T> { head: string; cell: (row: T) => ReactNode; right?: 
 export interface Detail<T> { title: (row: T) => string; body: (row: T) => ReactNode }
 
 /** A list with a search box and filters: a table on a laptop, cards on a phone; a row opens its details. (Also used by Sold information.) */
-export function Board<T>({ rows, search, filters, columns, card, empty, note, extra, detail }: {
-  rows: T[]; search: (row: T) => string; filters: Filter<T>[]; columns: Column<T>[]; card: (row: T) => ReactNode; empty: string; note?: (shown: T[]) => ReactNode; extra?: ReactNode; detail?: Detail<T>;
+export function Board<T>({ rows, search, filters, columns, card, empty, note, extra, detail, initial }: {
+  rows: T[]; search: (row: T) => string; filters: Filter<T>[]; columns: Column<T>[]; card: (row: T) => ReactNode; empty: string; note?: (shown: T[]) => ReactNode; extra?: ReactNode; detail?: Detail<T>; /** the filters picked when the list opens (a person can change them) */ initial?: Record<string, string>;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<T | null>(null);
   const opener = (r: T) => (detail ? { role: "button" as const, tabIndex: 0, onClick: () => setOpen(r), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(r); } }, "aria-label": `Details: ${detail.title(r)}` } : {});
-  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<Record<string, string>>(initial ?? {});
   const shown = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return rows.filter((r) => {

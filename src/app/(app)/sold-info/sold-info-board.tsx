@@ -58,9 +58,11 @@ const detail: Detail<SoldInfoView> = {
 export function SoldInfoBoard({ rows }: { rows: SoldInfoView[] }) {
   const options = (pick: (r: SoldInfoView) => string) => [...new Set(rows.map(pick))];
   const withOptions = filters.map((f) => (f.id === "month" ? { ...f, options: options((r) => r.month ?? "No month") } : f.id === "agent" ? { ...f, options: options((r) => r.agent || "No agent").sort() } : f));
+  // it opens on the newest month (by date sold); "Every month" is one click away
+  const newest = rows.filter((r) => r.dateSold).sort((a, b) => b.dateSold!.localeCompare(a.dateSold!))[0]?.month ?? null;
   return (
     <Board rows={rows} search={(r) => `${r.plate} ${r.car} ${r.buyer} ${r.agent} ${r.owner} ${r.chassis} ${r.engine} ${r.liaison} ${r.remarks} ${r.daily} ${r.next}`} filters={withOptions} columns={columns}
       card={(r) => <div className="space-y-2">{unit(r)}<div className="flex flex-wrap items-center gap-2 text-sm"><Pill tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>{r.buyer && <span>{r.buyer}</span>}{r.dateSold && <span className="text-muted-foreground">{formatDate(r.dateSold)}</span>}</div>{r.state === "attention" && latest(r) && <p className="text-sm font-medium text-red-700 dark:text-red-300">{latest(r)}</p>}</div>}
-      empty="No rows match." detail={detail} />
+      empty="No rows match." detail={detail} initial={newest ? { month: newest } : undefined} />
   );
 }
