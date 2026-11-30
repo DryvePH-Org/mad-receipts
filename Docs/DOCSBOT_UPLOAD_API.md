@@ -153,7 +153,7 @@ The actor is a real switched-off profile:
 
 Do not enable this user, do not set a password on it, and do not delete it. After it has cars in its name, delete is refused because of that history. Enabling it and then setting a password would make a Sales login. Leave it disabled.
 
-The migration builds the `auth.users` insert from columns that exist, so the small `auth.users` in the database tests and the full Supabase table can both take the row. It was run by `tests/db/docsbot-actor.test.ts` (every migration, including this one, on PGlite). It has not been applied to the live project.
+The migration builds the `auth.users` insert from columns that exist, so the small `auth.users` in the database tests and the full Supabase table can both take the row. It was run by `tests/db/docsbot-actor.test.ts` (every migration, including this one, on PGlite). Migration `20261130000082_docsbot_actor.sql` is the one that creates the profile (081 is the price-list copy).
 
 ## Duplicate plate
 
@@ -163,7 +163,7 @@ The plate is normalized with `plateKey` / `normalizePlate`: uppercase, spaces an
 
 - `created` is false.
 - `addUnit` is not called.
-- `make`, `year_model`, `classification`, `case_type`, and the other car fields in the request are ignored, even if they are invalid (`fuel=steam` does not fail the request).
+- `make`, `year_model`, `classification`, `case_type`, and the other core car fields in the request are ignored, even if they are invalid (`fuel=steam` does not fail the request). About the car fields that are sent are saved (see below).
 - Photos are added to the existing folder (Available or Sold, whichever `ensureCarFolder` already uses — the page does the same).
 - The next `_docN` continues from filenames already recorded for the plate.
 
@@ -193,6 +193,7 @@ If two requests race and the second `addUnit` reports that the plate now exists,
 | `case_type` | no | `clean`, `encumbered`, `encumbered_bank`, `encumbered_financing`, `repo_bank`, `company`. Applied only when this request creates the car, after the folder exists. |
 | `arrival_date` | no | Default is today in Manila. `2026-11-30` or `11/30/2026`. |
 | `file` | at least one | Repeat the part for each photo. `files` is also accepted. JPEG, PNG, WebP or HEIC/HEIF (iPhone), whatever the part's label says. |
+| About the car | no | Optional. See [About the car](#about-the-car). A blank or missing part is left as it is. |
 
 **Photos are turned into the page's JPEG on the server** (`src/lib/docs/photo-convert.ts`): the type is read from the bytes (a bot often sends a photo as `application/octet-stream`); HEIC is decoded with `heic-decode` (libheif); every photo is turned upright, brought down to at most 2400 px on its longest side and saved as a JPEG at quality 82, which is what the page's browser step makes (about 1 MB each). All photos of a request are checked and converted before anything is saved, so a photo that cannot be opened stops the request with nothing written (415).
 
@@ -235,11 +236,58 @@ Success, **200**:
   "files": [
     { "name": "20261130054900_doc1.jpg", "drive_file_id": "…" }
   ],
-  "scan_job_id": "docs_scan-…"
+  "scan_job_id": "docs_scan-…",
+  "details_saved": ["spare_key", "battery_when"]
 }
 ```
 
-`unit_url` uses `APP_URL`, else `APP_BASE_URL`, else `https://mad.dryveph.io`, then `/documents/{PLATE}` with the normalized plate (no spaces). `created` is false when the plate was already in MAD. `scan_job_id` is null when no job was started (reader is not the grokbot, the grokbot is not configured, a scan is already running, or nothing was left pending). `name` is the Drive filename, not the bot's original filename.
+`unit_url` uses `APP_URL`, else `APP_BASE_URL`, else `https://mad.dryveph.io`, then `/documents/{PLATE}` with the normalized plate (no spaces). `created` is false when the plate was already in MAD. `scan_job_id` is null when no job was started (reader is not the grokbot, the grokbot is not configured, a scan is already running, or nothing was left pending). `name` is the Drive filename, not the bot's original filename. `details_saved` is the About the car fields this request wrote, in form order, or `[]` when none were sent.
+
+## About the car
+
+The car page's **About the car** card (`src/app/(app)/documents/[plate]/about-card.tsx`) is saved by **Save the details**, which calls `saveDetailsAction` → `saveDetails` (`src/lib/docs/workflow.ts`). That writes the car's own columns (`columnsFromDetails` in `src/lib/docs/details-record.ts`), maps the spare key to `W/SPAREKEY` or `W/O SPAREKEY` when the answer changed, sets `last_change_source` to `about` and `updated_by` to the person, and writes one `docs.upload`-style audit row `docs.save_details`. The history trigger records only the columns that actually changed.
+
+DocsBot calls that same `saveDetails`, with the DocsBot actor, after the car row exists and before the photos are filed. The page is unchanged: it still sends the whole form.
+
+`saveDetails` writes every box, and an empty answer clears it. A part the bot does not send is therefore filled from the row first (`loadAbout` → `mergeAbout`) and passed back in, so it is not cleared. A blank multipart part is treated as not sent.
+
+Yes/no selects store `yes` or `no`. `yes`/`y` and `no`/`n` are accepted in any case. Anything else, including "not answered", is **400** and names the field. Leaving the part out leaves the stored answer (the form's "Not answered" is the empty value; the bot does not send it in order to clear).
+
+Electric car? stores `ev`, `phev`, or null. The form's labels are No, EV and PH EV. Accepted: `No`, `EV`, `PH EV`, and the stored values `ev` and `phev` (any case, spaces collapsed). `No` is an explicit write: the four charger boxes are cleared, which is what the form does when Electric car? is set to No and saved. The charger boxes are refused with **400** unless the car is, or this request makes it, an EV or PH EV.
+
+Setting Electric to No, or a charger on a car that is not electric, is checked before any insert or upload.
+
+| API field | Form label | Accepted | Stored |
+|---|---|---|---|
+| `spare_key` | Spare key | `yes`, `y`, `no`, `n` | `W/SPAREKEY` or `W/O SPAREKEY` on `spare_key`, only when the answer changed (same as the form) |
+| `casa_maintained` | Maintained at the casa (dealer) | `yes`, `y`, `no`, `n` | `yes` or `no` |
+| `casa_when` | Casa maintenance: when | text, 60 characters (shown on the form when casa is yes) | text, or null if later cleared by a full form save |
+| `casa_where` | Casa maintenance: where | text, 100 characters | text |
+| `battery_when` | Battery: when it was changed | text, 60 characters, e.g. `June 2026` | text |
+| `bought_from` | Dealership the car was bought from | text, 120 characters | text |
+| `owner_no` | Which owner is this? | whole number 1–30 (`1` is the first owner) | smallint |
+| `ev_type` | Electric car? | `No`, `EV`, `PH EV` (also `ev`, `phev`) | `ev`, `phev`, or null for No |
+| `wall_charger` | Wall charger | `yes`, `y`, `no`, `n` | `yes` or `no`, only when the car is EV or PH EV |
+| `portable_charger` | Portable charger | `yes`, `y`, `no`, `n` | `yes` or `no`, only when the car is EV or PH EV |
+| `key_card` | Key card | `yes`, `y`, `no`, `n` | `yes` or `no`, only when the car is EV or PH EV |
+| `charging_card` | Charging card | `yes`, `y`, `no`, `n` | `yes` or `no`, only when the car is EV or PH EV |
+| `note` | Note | text, 300 characters | `condition_note` |
+
+A new plate and an existing plate both take these fields. Core car fields (`make`, `year_model`, `trans`, and the rest of Add a car) are still written only when the plate is new, and are still ignored when it already exists.
+
+```bash
+curl -sS -X POST https://mad.dryveph.io/api/bot/docs/add \
+  -H "Authorization: Bearer YOUR_DOCSBOT_API_TOKEN" \
+  -F "plate=NKF4771" \
+  -F "spare_key=yes" \
+  -F "battery_when=June 2026" \
+  -F "owner_no=1" \
+  -F "ev_type=PH EV" \
+  -F "wall_charger=yes" \
+  -F "file=@cr.jpg;type=image/jpeg"
+```
+
+`details_saved` on that response is `["spare_key","battery_when","owner_no","ev_type","wall_charger"]`. A bad `spare_key` returns 400 `{"ok":false,"error":"spare_key must be yes or no.","fields":{"spare_key":"spare_key must be yes or no."}}` and writes nothing.
 
 What was checked in the database against the request's notes:
 
@@ -337,3 +385,4 @@ The Add Documents page was not exercised in a browser. Its files were not change
 - **No second arrival.** The page can record "this car arrived again". This route will not. Say if DocsBot needs that, and it should be an explicit flag, not the default.
 - **Overlapping requests** for a new plate can both pick the same `docN`. The timestamps differ, so the Drive names still differ. The page has the same kind of race across two browsers.
 - **The route is on the public internet.** The bearer token is the only gate. Rotate it by changing `/opt/mad-receipts/.env` and recreating only the `mad-receipts` container. Old tokens stop working when the process restarts.
+- **About the car.** An omitted part is left as stored. Sending `ev_type=No` clears the four charger answers, because Save the details writes the whole form and a car that is not electric has no charger boxes. A charger sent for a car that is not, and is not made, an EV or PH EV is rejected before any write. Core car fields are still not updated on a plate that already exists.

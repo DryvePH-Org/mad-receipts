@@ -5,6 +5,7 @@ import {
   BOT_REQUIRED, DOCSBOT_ACTOR_ID, docsBotAuth, handleBotAdd, MAX_PHOTO_BYTES, MAX_REQUEST_BYTES, nextDocNo, photoError, planNewUnit, sniffImage,
   type BotAddDeps, type BotPhoto,
 } from "@/lib/docs/bot-add";
+import { EMPTY_DETAILS, type UnitDetails } from "@/lib/docs/details";
 import { sessionNotRequired } from "@/proxy";
 
 const jpeg = () => new File([Uint8Array.from([0xff, 0xd8, 0xff, 0xd9])], "a.jpg", { type: "image/jpeg" });
@@ -20,6 +21,8 @@ function harness(over: Partial<BotAddDeps> = {}) {
     case: [] as string[],
     caseClass: 0,
     classification: [] as string[],
+    about: [] as UnitDetails[],
+    ev: 0,
   };
   const deps: BotAddDeps = {
     today: () => "2026-11-30",
@@ -41,6 +44,9 @@ function harness(over: Partial<BotAddDeps> = {}) {
     revalidate: () => undefined,
     reportDrive: () => undefined,
     toJpeg: async (bytes) => bytes, // the conversion itself is tested on a real HEIC in docsbot-photo.test.ts
+    evTypeOf: async () => { calls.ev++; return ""; },
+    loadAbout: async () => EMPTY_DETAILS,
+    saveAbout: async (_plate, details) => { calls.about.push(details); },
     ...over,
   };
   return { deps, calls };
@@ -154,7 +160,7 @@ describe("POST /api/bot/docs/add", () => {
         { name: "20261130120000_doc1.jpg", drive_file_id: "drv-doc1" },
         { name: "20261130120000_doc2.jpg", drive_file_id: "drv-doc2" },
       ],
-      scan_job_id: "docs_scan-abc",
+      scan_job_id: "docs_scan-abc", details_saved: [],
     });
     expect(h.calls.add).toEqual([{ actor: DOCSBOT_ACTOR_ID, second: false, required: BOT_REQUIRED, details: expect.objectContaining({ make: "Toyota", trans: "at", color: "" }) }]);
     expect(h.calls.notify).toEqual(["NKF4771"]);
@@ -189,6 +195,34 @@ describe("POST /api/bot/docs/add", () => {
     expect(h.calls.notify).toEqual([]);
     expect(h.calls.classification).toEqual([]);
     expect(h.calls.case).toEqual([]);
+    expect(h.calls.about).toEqual([]);
+  });
+
+  it("updates About the car on a plate that is already in MAD and leaves the other answers and the car fields", async () => {
+    vi.stubEnv("DOCSBOT_API_TOKEN", "secret");
+    const kept: UnitDetails = { ...EMPTY_DETAILS, spareKey: "yes", evType: "ev", isEv: true, wallCharger: "yes", batteryWhen: "May 2026", ownerNo: "1" };
+    const h = harness({
+      unitStatus: async () => ({ exists: true, id: "u", name: "19 TOYOTA VIOS", arrival: "2026-01-01" }),
+      loadAbout: async () => kept,
+      evTypeOf: async () => "ev",
+    });
+    const res = await post({ plate: "NKF4771", make: "HONDA", fuel: "steam", battery_when: "June 2026", spare_key: "YES" }, [jpeg()], h.deps);
+    expect(res.status).toBe(200);
+    expect(res.json).toMatchObject({ created: false, details_saved: ["spare_key", "battery_when"] });
+    expect(h.calls.add).toEqual([]);
+    expect(h.calls.about).toHaveLength(1);
+    expect(h.calls.about[0]).toMatchObject({ spareKey: "yes", batteryWhen: "June 2026", ownerNo: "1", evType: "ev", wallCharger: "yes" });
+  });
+
+  it("refuses a bad About the car value before anything is saved", async () => {
+    vi.stubEnv("DOCSBOT_API_TOKEN", "secret");
+    const h = harness();
+    const res = await post({ ...NEW, spare_key: "maybe", wall_charger: "yes" }, [jpeg()], h.deps);
+    expect(res.status).toBe(400);
+    expect(res.json).toMatchObject({ fields: { spare_key: expect.stringMatching(/yes or no/) } });
+    expect(h.calls.add).toEqual([]);
+    expect(h.calls.about).toEqual([]);
+    expect(h.calls.ev).toBe(0);
   });
 
   it("refuses a short plate, a missing photo, a bad photo and a missing transmission before anything is saved", async () => {

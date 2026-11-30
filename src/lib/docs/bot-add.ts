@@ -11,7 +11,10 @@ import { addUnit, unitStatus, type AddUnitResult, type UnitStatus } from "@/lib/
 import { CLASSIFICATIONS, classification as classify, LEGACY_CLASS, plateKey, text } from "@/lib/docsbible/normalize";
 import { setRegisterClassification } from "@/lib/docsbible/sync";
 import { readerMode, startBotScan } from "./bot-scan";
-import { afterReading } from "./workflow";
+import { aboutChargerErrors, mergeAbout, parseAboutFields, type AboutField, type AboutPatch } from "./bot-about";
+import { type UnitDetails } from "./details";
+import { detailsFromRow, DETAIL_COLUMNS, type DetailColumns } from "./details-record";
+import { afterReading, saveDetails } from "./workflow";
 import { CASES, type CaseType } from "./types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { docsDb } from "@/lib/docsbible/review-server";
@@ -68,6 +71,8 @@ export interface BotAddBody {
   folder_url?: string | null;
   files?: FiledPhoto[];
   scan_job_id?: string | null;
+  /** About the car fields this request wrote. Empty when none were sent. */
+  details_saved?: AboutField[];
 }
 
 /**
@@ -150,6 +155,12 @@ export interface BotAddDeps {
   reportDrive: (message: string) => void;
   /** The photo as the JPEG the page would have sent (HEIC decoded, upright, at most 2400 px). */
   toJpeg: (bytes: Uint8Array, kind: ImageKind) => Promise<Uint8Array>;
+  /** The car's Electric car? answer, or "" when the plate is not in MAD yet. Read only. */
+  evTypeOf: (plate: string) => Promise<"ev" | "phev" | "">;
+  /** The About the car answers already saved, so a box the bot did not send is not cleared. */
+  loadAbout: (plate: string) => Promise<UnitDetails>;
+  /** saveDetails: the same write as Save the details, under the DocsBot actor. */
+  saveAbout: (plate: string, details: UnitDetails) => Promise<void>;
 }
 
 const photoDeps = (): DocsDeps => ({ ...defaultDocsDeps(), after: undefined });
@@ -208,6 +219,15 @@ function defaultBotAddDeps(): BotAddDeps {
     },
     reportDrive: (message) => { after(() => driveProblem(message)); },
     toJpeg: async (bytes, kind) => (await import("./photo-convert")).photoToJpeg(bytes, kind),
+    evTypeOf: async (plate) => {
+      const { data } = await docsDb().from("docs_units_current").select("ev_type").eq("plate_no", plateKey(plate)).maybeSingle();
+      return data?.ev_type === "ev" || data?.ev_type === "phev" ? data.ev_type : "";
+    },
+    loadAbout: async (plate) => {
+      const { data } = await docsDb().from("docs_units_current").select(DETAIL_COLUMNS).eq("plate_no", plateKey(plate)).maybeSingle();
+      return detailsFromRow(data as DetailColumns | null);
+    },
+    saveAbout: (plate, details) => saveDetails(plate, details, DOCSBOT_ACTOR_ID),
   };
 }
 
@@ -224,13 +244,15 @@ function isUpload(v: FormDataEntryValue): v is File {
 }
 
 /**
- * Files the photos on the plate. A plate already in MAD only receives photos: its saved details are left as they are.
- * A new plate is added first (never as a second arrival). The scan is the same one the page starts when the batch ends.
+ * Files the photos on the plate. A plate already in MAD is not created again and its core car fields are left as they are.
+ * About the car answers that were sent are saved either way, through saveDetails. A new plate is added first (never as a second arrival).
+ * The scan is the same one the page starts when the batch ends.
  */
-export async function addDocumentsForBot(input: { plate: string; fields: UnitDetailsInput & { classification?: string; case_type?: string }; photos: BotPhoto[]; carName: string }, deps: BotAddDeps): Promise<{ status: number; body: BotAddBody }> {
+export async function addDocumentsForBot(input: { plate: string; fields: UnitDetailsInput & { classification?: string; case_type?: string }; photos: BotPhoto[]; carName: string; about: AboutPatch; written: AboutField[] }, deps: BotAddDeps): Promise<{ status: number; body: BotAddBody }> {
   const key = plateKey(input.plate);
   const fail = (status: number, body: BotAddBody) => ({ status, body });
   let created = false;
+  let detailsSaved: AboutField[] = [];
   let pendingCase: { caseType: CaseType; classification: string | null } | null = null;
   try {
     const status = await deps.unitStatus(input.plate);
@@ -247,11 +269,17 @@ export async function addDocumentsForBot(input: { plate: string; fields: UnitDet
         if (plan.plan.caseType) pendingCase = { caseType: plan.plan.caseType, classification: plan.plan.classification };
       }
     }
+    // After the car row exists: the same save as the page's Save the details. Omitted boxes stay, because they are filled from the row first.
+    if (input.written.length) {
+      const merged = mergeAbout(await deps.loadAbout(input.plate), input.about);
+      await deps.saveAbout(input.plate, merged);
+      detailsSaved = input.written;
+    }
   } catch (err) {
     const text = docsErrorText(err);
     deps.reportDrive(text);
     if (created) deps.revalidate(key);
-    return fail(422, { ok: false, error: text, plate: key, created, ...(created ? { unit_url: unitUrl(key) } : {}) });
+    return fail(422, { ok: false, error: text, plate: key, created, details_saved: detailsSaved, ...(created ? { unit_url: unitUrl(key) } : {}) });
   }
 
   let folderUrl: string | null = null;
@@ -277,7 +305,7 @@ export async function addDocumentsForBot(input: { plate: string; fields: UnitDet
     const scan = saved.length ? await deps.finishBatch(key).catch(() => null) : null;
     deps.revalidate(key);
     console.info(`[docs] bot add plate=${key} created=${created} files=${saved.length} status=failed`);
-    return fail(422, { ok: false, error: text, plate: key, created, unit_url: unitUrl(key), folder_url: folderUrl, files: saved, scan_job_id: scan });
+    return fail(422, { ok: false, error: text, plate: key, created, unit_url: unitUrl(key), folder_url: folderUrl, files: saved, scan_job_id: scan, details_saved: detailsSaved });
   }
 
   const scan = await deps.finishBatch(key).catch((err) => {
@@ -288,7 +316,7 @@ export async function addDocumentsForBot(input: { plate: string; fields: UnitDet
   console.info(`[docs] bot add plate=${key} created=${created} files=${saved.length} scan=${scan ?? "none"}`);
   return {
     status: 200,
-    body: { ok: true, plate: key, created, unit_url: unitUrl(key), folder_url: folderUrl, files: saved, scan_job_id: scan },
+    body: { ok: true, plate: key, created, unit_url: unitUrl(key), folder_url: folderUrl, files: saved, scan_job_id: scan, details_saved: detailsSaved },
   };
 }
 
@@ -325,6 +353,26 @@ async function handleAccepted(request: Request, deps: BotAddDeps): Promise<Respo
   const key = plateKey(plate);
   if (!PLATE_INPUT.test(key)) return Response.json({ ok: false, error: "Type the whole plate number, like NKF 4771." }, { status: 400 });
 
+  const aboutRaw: Record<string, string> = {};
+  for (const name of ["spare_key", "casa_maintained", "casa_when", "casa_where", "battery_when", "bought_from", "owner_no", "ev_type", "wall_charger", "portable_charger", "key_card", "charging_card", "note"] as const) {
+    const value = String(form.get(name) ?? "").trim();
+    if (value) aboutRaw[name] = value;
+  }
+  const about = parseAboutFields(aboutRaw);
+  if (!about.ok) {
+    const first = Object.values(about.errors)[0] ?? "Some details are missing or wrong.";
+    return Response.json({ ok: false, error: first, fields: about.errors, plate: key }, { status: 400 });
+  }
+  const sentCharger = (["wall_charger", "portable_charger", "key_card", "charging_card"] as const).some((name) => about.written.includes(name));
+  if (sentCharger && about.patch.evType !== "ev" && about.patch.evType !== "phev") {
+    const current = about.patch.evType === "no" ? "" : await deps.evTypeOf(plate);
+    const chargerErrors = aboutChargerErrors(about.patch, current);
+    if (Object.keys(chargerErrors).length) {
+      const first = Object.values(chargerErrors)[0];
+      return Response.json({ ok: false, error: first, fields: chargerErrors, plate: key }, { status: 400 });
+    }
+  }
+
   const uploads = [...form.getAll("file"), ...form.getAll("files")].filter(isUpload);
   if (uploads.length === 0) return Response.json({ ok: false, error: "Choose at least one photo.", plate: key }, { status: 400 });
   if (uploads.length > MAX_PHOTOS) return Response.json({ ok: false, error: `Send at most ${MAX_PHOTOS} photos in one request. Send the rest in another request for the same plate.`, plate: key }, { status: 400 });
@@ -340,6 +388,6 @@ async function handleAccepted(request: Request, deps: BotAddDeps): Promise<Respo
   }
 
   const carName = [fields.year_model, fields.make, fields.model_variant].filter(Boolean).join(" ");
-  const result = await addDocumentsForBot({ plate, fields, photos, carName }, deps);
+  const result = await addDocumentsForBot({ plate, fields, photos, carName, about: about.patch, written: about.written }, deps);
   return Response.json(result.body, { status: result.status });
 }
