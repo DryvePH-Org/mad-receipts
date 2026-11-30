@@ -2,17 +2,22 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // These endpoints authenticate inside the route, not with a session: the scheduled jobs with CRON_SECRET, the grokbot's answers with the token of the job they answer,
-// Telegram's webhook with its secret header, and the repairs bot with REPAIRS_BOT_TOKEN.
-const CRON_PATHS = ["/api/sync/run", "/api/reminders/run", "/api/docs/handoff-reminders", "/api/grokbot/callback", "/api/telegram/webhook", "/api/repairs", "/api/repairs/telegram"];
+// Telegram's webhook with its secret header, the repairs bot with REPAIRS_BOT_TOKEN, and DocsBot with DOCSBOT_API_TOKEN (POST /api/bot/docs/add only).
+const CRON_PATHS = ["/api/sync/run", "/api/reminders/run", "/api/docs/handoff-reminders", "/api/grokbot/callback", "/api/telegram/webhook", "/api/repairs", "/api/repairs/telegram", "/api/bot/docs/add"];
 // The grokbot opens a photo with a signed, short-lived link instead of a login.
 const PUBLIC_PREFIXES = ["/api/docs/scan-file/"];
+
+/** True when this path checks its own secret and must not be turned away for lack of a login. Exact paths only, except the signed photo links. */
+export function sessionNotRequired(pathname: string): boolean {
+  return CRON_PATHS.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
+}
 
 // Refreshes the Supabase session cookie on every request, then:
 // logged out → /login (API routes get 401); logged in on /login → /.
 // This is an optimistic check only; pages and routes still verify the user.
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (CRON_PATHS.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return NextResponse.next();
+  if (sessionNotRequired(pathname)) return NextResponse.next();
 
   let response = NextResponse.next({ request });
 
@@ -64,6 +69,7 @@ function redirectKeepingCookies(request: NextRequest, from: NextResponse, path: 
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|offline\\.html|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // api/bot/ (DocsBot's photo uploads) is left out: the proxy would cut a request body over 10 MB, and that route checks its own token
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|offline\\.html|manifest\\.webmanifest|api/bot/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

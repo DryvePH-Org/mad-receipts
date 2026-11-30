@@ -26,10 +26,13 @@ export function yearModel(raw: string): string | null {
 
 export type CheckedUnit = { ok: true; fields: Record<string, string | null> } | { ok: false; errors: Record<string, string> };
 
-/** What the form typed becomes the register row's columns, or the list of what is missing or wrong. Today is the arrival date unless one is typed. */
-export function checkNewUnit(input: UnitDetailsInput, today: string): CheckedUnit {
+/**
+ * What the form typed becomes the register row's columns, or the list of what is missing or wrong. Today is the arrival date unless one is typed.
+ * `required` is the form's list (plate is checked by the caller). The DocsBot upload asks for the transmission and not the color; the form does not.
+ */
+export function checkNewUnit(input: UnitDetailsInput, today: string, required: readonly { key: keyof UnitDetailsInput; label: string }[] = REQUIRED_DETAILS): CheckedUnit {
   const errors: Record<string, string> = {};
-  for (const r of REQUIRED_DETAILS) if (text(input[r.key]) === null) errors[r.key] = `Type the ${r.label.toLowerCase()}.`;
+  for (const r of required) if (text(input[r.key]) === null) errors[r.key] = `Type the ${r.label.toLowerCase()}.`;
   const year = yearModel(input.year_model ?? "");
   if (text(input.year_model) !== null && year === null) errors.year_model = "Type the model year like 2019.";
   const arrival = text(input.arrival_date) === null ? { value: today } : dateOf(input.arrival_date);
