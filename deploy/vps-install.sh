@@ -66,7 +66,8 @@ say "6/7 Adding ONE site block to Caddy, checking it, then reloading without a r
 if ! grep -q "BEGIN mad-receipts" "$CADDYFILE_SRC"; then
   {
     printf '\n# BEGIN mad-receipts (added by deploy/vps-install.sh; delete these lines to remove)\n'
-    printf '%s {\n\tencode zstd gzip\n\trequest_body {\n\t\tmax_size 12MB\n\t}\n\treverse_proxy mad-receipts:3000\n}\n' "$DOMAIN"
+    # DocsBot's photo batches (POST /api/bot/docs/add) may be up to 100 MB; everything else 12 MB
+    printf '%s {\n\tencode zstd gzip\n\t@docsbot path /api/bot/docs/add\n\t@notdocsbot not path /api/bot/docs/add\n\trequest_body @docsbot {\n\t\tmax_size 100MB\n\t}\n\trequest_body @notdocsbot {\n\t\tmax_size 12MB\n\t}\n\treverse_proxy mad-receipts:3000\n}\n' "$DOMAIN"
     printf '# END mad-receipts\n'
   } >> "$CADDYFILE_SRC"
 fi

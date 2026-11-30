@@ -26,7 +26,7 @@ echo "$OUTSIDE" | grep -Eq "(^|[[:space:],])(https?://)?${NEW//./\\.}([[:space:]
 BACKUP="${SRC}.bak-$(date +%Y%m%d-%H%M%S)"
 cp -p "$SRC" "$BACKUP"; echo "Backup: $BACKUP"
 
-PROXY=$'\tencode zstd gzip\n\trequest_body {\n\t\tmax_size 12MB\n\t}\n\treverse_proxy mad-receipts:3000'
+PROXY=$'\tencode zstd gzip\n\t@docsbot path /api/bot/docs/add\n\t@notdocsbot not path /api/bot/docs/add\n\trequest_body @docsbot {\n\t\tmax_size 100MB\n\t}\n\trequest_body @notdocsbot {\n\t\tmax_size 12MB\n\t}\n\treverse_proxy mad-receipts:3000' # DocsBot's photo batches may be up to 100 MB; everything else 12 MB
 if [ "$MODE" = both ]; then
   BLOCK=$(printf '%s, %s {\n%s\n}' "$NEW" "$OLD" "$PROXY")
 elif [ "$MODE" = only ]; then
