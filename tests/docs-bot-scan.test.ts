@@ -83,3 +83,33 @@ describe("matching the bot's answer to the photos that were sent", () => {
     expect(r.missing).toEqual([]);
   });
 });
+
+describe("after a scan batch: DocsBot's scan finished notice", () => {
+  // a car with two IN photos sent in one job; the database is a small in-memory stand-in
+  async function run(job: Record<string, unknown>) {
+    const { fakeDb } = await import("./fake-table-db");
+    const { applyScanAnswer } = await import("@/lib/docs/bot-scan");
+    const db = fakeDb({
+      grokbot_jobs: [{ id: "docs_scan-aaaaaaaaaa", action: "docs_scan", plate_no: "ZZT0002", request: { plate: "ZZT0002", files: [{ file_id: "f1" }, { file_id: "f2" }] }, result: null, error: null, ...job }],
+      folder_files: [{ id: "f1", plate_no: "ZZT0002", stage: "in", read_status: "pending", details: {} }, { id: "f2", plate_no: "ZZT0002", stage: "in", read_status: "pending", details: {} }],
+    });
+    const notice = vi.fn(async () => "sent");
+    const result = await applyScanAnswer("docs_scan-aaaaaaaaaa", { docs: { admin: db.client } as never, grok: {} as never, baseUrl: "", secret: "", notice });
+    return { result, notice, files: db.tables.folder_files };
+  }
+  it("is checked when every photo of the batch failed (read 0)", async () => {
+    const { result, notice, files } = await run({ status: "done", result: { results: [] } });
+    expect(result).toEqual({ read: 0, failed: 2 });
+    expect(files.every((f) => f.read_status === "failed")).toBe(true);
+    expect(notice).toHaveBeenCalledWith("ZZT0002");
+  });
+  it("is checked when the job was given up without an answer (expired)", async () => {
+    const { result, notice } = await run({ status: "failed", error: "The bot did not answer in time." });
+    expect(result).toEqual({ read: 0, failed: 2 });
+    expect(notice).toHaveBeenCalledWith("ZZT0002");
+  });
+  it("is not checked while the job is still with the bot", async () => {
+    const { notice } = await run({ status: "sent" });
+    expect(notice).not.toHaveBeenCalled();
+  });
+});

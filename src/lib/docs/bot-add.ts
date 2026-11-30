@@ -182,7 +182,8 @@ async function uploadStaffPhoto(plate: string, photo: BotPhoto, label: string): 
   return { name: result.filename, driveFileId: result.driveFileId, folderUrl: folder.folderUrl };
 }
 
-function defaultBotAddDeps(): BotAddDeps {
+/** The real steps (exported for the tests of finishBatch). */
+export function defaultBotAddDeps(): BotAddDeps {
   return {
     today: () => manilaToday(),
     unitStatus,
@@ -204,10 +205,16 @@ function defaultBotAddDeps(): BotAddDeps {
     },
     setCase: (plate, caseType) => setFolderCase(plate, caseType, DOCSBOT_ACTOR_ID),
     setCaseClassification: (plate, caseType) => setRegisterClassification(plate, caseType, DOCSBOT_ACTOR_ID),
+    // called only once at least one photo of this request was filed
     finishBatch: async (plate) => {
       const key = normalizePlate(plate);
-      await createAdminClient().from("unit_workflow").update({ scan_notified_at: null }).eq("plate_no", key);
-      if (readerMode() !== "grokbot") { await afterReading(key).catch(() => undefined); return null; }
+      // upsert, not update: a car DocsBot has just added has no workflow row yet. The "scan finished" notice to DocsBot is due from now (per car).
+      await createAdminClient().from("unit_workflow").upsert({ plate_no: key, scan_notified_at: null, docsbot_notice_due_at: new Date().toISOString(), docsbot_notice_attempts: 0, docsbot_notice_error: null }, { onConflict: "plate_no" });
+      if (readerMode() !== "grokbot") {
+        await afterReading(key).catch(() => undefined);
+        await (await import("./docsbot-notice")).maybeNotifyDocsBot(key).catch(() => undefined); // read during the upload: finished now
+        return null;
+      }
       return (await startBotScan(key)).jobId;
     },
     notifyNewCar: (plate, name) => { after(() => carAdded(plate, name, DOCSBOT_ACTOR_ID)); },

@@ -22,7 +22,7 @@ Sale (`buyer`, `address`, `contact`, `sold_on`, `agreed_price`, `sales` = Salesp
 |---|---|
 | `folder_files` | photo or paper of a car (what the bot read, its type, who uploaded it, payment papers are `archive` rows) |
 | `unit_folders` | the car's Drive folder (case chosen by the staff) |
-| `unit_workflow` | the car's approval and notification stamps |
+| `unit_workflow` | the car's approval and notification stamps; DocsBot's "scan finished" notice: `docsbot_notice_due_at`, `_sent_at`, `_attempts`, `_error` (migration 86) |
 | `car_repairs` | repair job |
 | `car_price_history`, `docs_unit_history` | change of a price, change of a box of the car record |
 | `or_renewals` | OR renewal step |
