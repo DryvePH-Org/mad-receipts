@@ -182,6 +182,8 @@ Two dashboards, **Buy** and **Sell / Online marketing**, read live from the team
   A person uses the price list's value, keeps MAD's, or notes it. A finding already settled is not raised again; the button closes its own items once both sides agree.
   The same value written another way is not a difference ("108T KMS" and "108,000 KM", "GAS-HYBRID", a loan's state in brackets). The comparison runs on every press;
   the copy table is rewritten only when the sheet changed. `npm run test:live -- pricelist-copy` (with `PRICELIST_CELLS`, a JSON of the tab's cells) is a read-only dry run.
+- **Car Inventory opens as a list** (the cards are one click away): price and, for Sales and the Admins only, the target price, side by side. Buying,
+  Documentation and Online Marketing never receive the target (`hiddenFields` in `src/lib/cars/model.ts`).
 - **Sold information** (`/sold-info`, module `soldinfo`: Admins, Documentation, Sales): the SOLD INFORMATION sheet's SOLD - FOR TRANSFER tab, copied by
   "Copy from the sheet now" into `sheet_sold_info_rows` (migration 83; `src/lib/soldinfo/`). Read by column letter (A–AI, the sheet grokbot's own map), with the
   row colour as the transfer's state (yellow: transferred CR back; green: released; read through `sheets.getMany` with `colors`, Code.gs of 30 Nov "b").

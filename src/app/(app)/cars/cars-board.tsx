@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { AVAILABILITY_LABEL, EMPTY_FILTER, filterCars, sortCars, spareKeyState, summarize, type Availability, type CarFilter, type CarRow, type SortKey } from "@/lib/cars/model";
+import { editsCars, isRole } from "@/lib/roles";
 import { CarRecord } from "./car-record";
 
 const TONE: Record<Availability, Tone> = { available: "emerald", asis: "amber", reserved: "blue", sold: "zinc", repair: "red", notforsale: "zinc" };
@@ -17,7 +18,7 @@ const title = (c: CarRow) => [c.year, c.brand, c.make].filter(Boolean).join(" ")
 export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, docs }: { cars: CarRow[]; role: string; canEdit: boolean; canEditDetails: boolean; canOpenDocs: boolean; docs: Record<string, { label: string; tone: Tone; case: string | null }> }) {
   const [f, setF] = useState<CarFilter>(EMPTY_FILTER);
   const [sort, setSort] = useState<SortKey>("newest");
-  const [view, setView] = useState<"cards" | "table">("cards");
+  const [view, setView] = useState<"cards" | "table">("table"); // a list first: price and target at a glance; the cards are one click away
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<CarRow | null>(null);
   const locations = useMemo(() => unique(cars, (c) => c.location), [cars]);
@@ -30,7 +31,8 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
   const brands = useMemo(() => unique(cars, (c) => c.brand), [cars]);
   const bodies = useMemo(() => unique(cars, (c) => c.bodyType), [cars]);
   const fuels = useMemo(() => unique(cars, (c) => c.fuel), [cars]);
-  const showTarget = cars.some((c) => c.target !== null);
+  // the target price: Sales and the Admins only (the server also leaves it out for Buying, Documentation and Online Marketing)
+  const showTarget = isRole(role) && editsCars(role) && cars.some((c) => c.target !== null);
   const active = f.q || f.availability.length || f.brands.length || f.bodyTypes.length || f.fuels.length || f.priceMin !== null || f.priceMax !== null || f.yearMin !== null || f.yearMax !== null || f.sellableOnly || f.repairOnly || f.spareKey;
 
   const toggle = <K extends "availability" | "brands" | "bodyTypes" | "fuels">(k: K, v: CarFilter[K][number]) => set({ [k]: (f[k] as string[]).includes(v as string) ? (f[k] as string[]).filter((x) => x !== v) : [...(f[k] as string[]), v] } as Partial<CarFilter>);
@@ -109,7 +111,7 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
                 <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><p className="truncate font-medium">{title(c)}</p><p className="font-mono text-xs text-muted-foreground">{c.plateDisplay}</p></div><Pill tone={TONE[c.availability]}>{AVAILABILITY_LABEL[c.availability]}</Pill></div>
                 <p className="text-xs text-muted-foreground">{[c.color, c.mileage, c.trans, c.fuel].filter(Boolean).join(" · ") || "—"}</p>
                 <div className="mt-auto flex items-end justify-between gap-2">
-                  <div><p className="text-lg font-semibold tabular-nums">{c.listed === false ? "Off the list" : peso(c.price)}</p>{c.repriced && c.originalPrice && c.listed !== false && <p className="text-xs text-muted-foreground line-through">{peso(c.originalPrice)}</p>}{c.agreedPrice && <p className="text-xs font-medium text-blue-900 dark:text-blue-200">Agreed {c.agreedPrice}</p>}</div>
+                  <div><p className="text-lg font-semibold tabular-nums">{c.listed === false ? "Off the list" : peso(c.price)}</p>{c.repriced && c.originalPrice && c.listed !== false && <p className="text-xs text-muted-foreground line-through">{peso(c.originalPrice)}</p>}{showTarget && c.target !== null && c.listed !== false && <p className="text-xs text-muted-foreground">Target {peso(c.target)}</p>}{c.agreedPrice && <p className="text-xs font-medium text-blue-900 dark:text-blue-200">Agreed {c.agreedPrice}</p>}</div>
                   <p className="text-right text-xs text-muted-foreground">{c.daysInStock !== null ? `${c.daysInStock} days` : "arrival unknown"}</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-xs">
@@ -126,7 +128,7 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
       ) : (
         <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
           <table className="w-full min-w-[64rem] text-sm">
-            <thead className="bg-muted/50 text-left text-xs tracking-wide text-muted-foreground uppercase"><tr>{["Plate", "Car", "Color", "Price", "Status", "Documents", "Days", "Repair", "Location"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+            <thead className="bg-muted/50 text-left text-xs tracking-wide text-muted-foreground uppercase"><tr>{["Plate", "Car", "Color", "Price", ...(showTarget ? ["Target"] : []), "Status", "Documents", "Days", "Repair", "Location"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
             <tbody className="divide-y">
               {shown.map((c) => (
                 <tr key={c.plate} className="cursor-pointer hover:bg-muted/40" onClick={() => setOpen(c)}>
@@ -134,6 +136,7 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
                   <td className="px-3 py-2"><button type="button" className="text-left font-medium underline-offset-2 hover:underline" onClick={(e) => { e.stopPropagation(); setOpen(c); }}>{title(c)}</button></td>
                   <td className="px-3 py-2 text-muted-foreground">{c.color || "—"}</td>
                   <td className="px-3 py-2 tabular-nums">{c.listed === false ? <span className="text-muted-foreground">Off the list</span> : peso(c.price)}{c.repriced && c.listed !== false && <span className="ml-1 text-xs text-muted-foreground line-through">{peso(c.originalPrice)}</span>}{c.agreedPrice && <span className="block text-xs font-medium text-blue-900 dark:text-blue-200">Agreed {c.agreedPrice}</span>}</td>
+                  {showTarget && <td className="px-3 py-2 tabular-nums text-muted-foreground">{c.listed === false || c.target === null ? "—" : peso(c.target)}</td>}
                   <td className="px-3 py-2"><Pill tone={TONE[c.availability]}>{AVAILABILITY_LABEL[c.availability]}</Pill></td>
                   <td className="px-3 py-2">{docs[c.plate] ? <Pill tone={docs[c.plate].tone}>{docs[c.plate].label}</Pill> : <span className="text-muted-foreground">Not started</span>}</td>
                   <td className="px-3 py-2 tabular-nums">{c.daysInStock ?? "—"}</td>

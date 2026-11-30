@@ -108,14 +108,13 @@ describe("the copy of SOLD INFORMATION (migration 83)", () => {
 });
 
 describe("requests to the sheet grokbot (migration 85)", () => {
-  it("keeps a request, its photos and the grokbot's answer; the queue takes the sheet bot", async () => {
+  it("keeps a request and the grokbot's answer; the queue takes the sheet bot", async () => {
     const { rows } = await db.query<{ id: string }>("insert into public.sold_sheet_requests (plate_no, kind, details) values ('NKF4771', 'new_sale', '{\"sales_agent\":\"DAVID\"}') returning id");
-    await db.query("insert into public.sold_sheet_files (request_id, plate_no, doc, storage_path, filename) values ($1, 'NKF4771', 'cr', 'NKF4771/x/a_cr_1.jpg', 'a_cr_1.jpg')", [rows[0].id]);
-    await expect(db.query("insert into public.sold_sheet_files (request_id, plate_no, doc, storage_path, filename) values ($1, 'NKF4771', 'selfie', 'NKF4771/x/b.jpg', 'b.jpg')", [rows[0].id])).rejects.toThrow();
     await expect(db.query("insert into public.sold_sheet_requests (plate_no, kind) values ('nkf 4771', 'new_sale')")).rejects.toThrow();
     await db.query("insert into public.grokbot_jobs (id, action, bot, status, request) values ('sold_sheet_update-0123456789', 'sold_sheet_update', 'sold_sheet', 'queued', '{}')");
     await db.query("update public.sold_sheet_requests set status = 'sent', job_id = 'sold_sheet_update-0123456789' where id = $1", [rows[0].id]);
     await db.query("delete from public.sold_sheet_requests where id = $1", [rows[0].id]);
-    expect((await db.query("select 1 from public.sold_sheet_files")).rows.length).toBe(0);
+    // migration 88: the table of uploaded photos is gone (MAD sends the car's own photos)
+    expect((await db.query("select to_regclass('public.sold_sheet_files') as t")).rows[0]).toEqual({ t: null });
   });
 });
