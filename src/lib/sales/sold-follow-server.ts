@@ -4,7 +4,7 @@ import { manilaToday } from "@/lib/dates";
 import { carStateFor, isRecentSale } from "@/lib/payments/sales-plan";
 import { allRows } from "@/lib/supabase/select-all";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { followSold, sameBuyerLoose, type SoldFollow } from "./sold-follow";
+import { followSold, sameBuyerLoose, typoSameBuyer, type SoldFollow } from "./sold-follow";
 
 // The Sold tabs of the Sell sheet (MAD Consolidated), as copied into sheet_sold_rows, move each car the way the AR bot in Telegram moved the sheet:
 // Car Inventory's status (Reserved, then Sold) and the car's sale record (made when MAD has none, its payment status kept true). Like the passbook
@@ -51,6 +51,15 @@ export async function followSoldTabs(opts: { apply: boolean }): Promise<SoldFoll
 
 /** The car's sale record follows the sheet: made when MAD has none for this buyer, its payment status and the empty facts filled when it has one. */
 async function saleChange(client: SupabaseClient, f: SoldFollow, mine: Sale[], unit: Unit | null, apply: boolean): Promise<SoldFollowChange["sale"]> {
+  // the same buyer with a typo: the sheet's spelling wins, and any open Data check item about it is settled
+  const typo = mine.find((s) => s.buyer && !sameBuyerLoose(s.buyer, f.buyer) && typoSameBuyer(s.buyer, f.buyer));
+  if (typo) {
+    if (apply) {
+      await client.from("car_sales").update({ buyer: f.buyer, updated_at: new Date().toISOString() }).eq("id", typo.id);
+      await client.from("docs_review_items").update({ status: "resolved", decision: `The Sell sheet's spelling was kept: ${f.buyer}`, resolved_at: new Date().toISOString() }).eq("plate_no", f.plate).eq("kind", "other").eq("status", "open").like("message", "The Sell sheet%");
+    }
+    return "updated";
+  }
   const known = mine.find((s) => sameBuyerLoose(s.buyer, f.buyer)) ?? mine.find((s) => !s.buyer);
   if (!known) {
     if (!f.buyer) return null;

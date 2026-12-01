@@ -454,7 +454,8 @@ export async function uploadPhoto(input: { plate: string; actor: string; bytes: 
   const { data: folder } = await deps.admin.from("unit_folders").select("folder_id, match_status").eq("plate_no", key).maybeSingle();
   if (!folder?.folder_id || folder.match_status !== "linked") throw new Error("This car has no document folder linked yet. Ask Documentation to check it.");
   const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
-  const filename = `${stamp}_${input.label ?? "upload"}.jpg`;
+  const pdf = input.mime === "application/pdf";
+  const filename = `${stamp}_${input.label ?? "upload"}.${pdf ? "pdf" : "jpg"}`;
   const uploaded = await deps.bridge.upload(folder.folder_id, filename, input.bytes, input.mime);
   const record = { plate_no: key, drive_file_id: uploaded.id, filename, mime_type: input.mime, size_bytes: input.bytes.length, drive_url: uploaded.url, source: "upload", uploaded_by: input.actor, stage: input.area === "out" ? "out" : "in" };
   // the folder check may have listed this very file a moment ago: then that row is the one (marked as an upload), never a second one
@@ -462,7 +463,8 @@ export async function uploadPhoto(input: { plate: string; actor: string; bytes: 
   if (saved.error && /no unique or exclusion constraint/i.test(saved.error.message)) saved = await deps.admin.from("folder_files").insert(record).select("*").single();
   const { data: row, error } = saved;
   if (error || !row) throw new Error(`Uploaded, but could not record the file: ${error?.message ?? "unknown"}`);
-  if (!input.deferRead) try {
+  // a PDF scan is read like the other photos, from Drive's picture of its first page (the background read): not here, from the file itself
+  if (!input.deferRead && !pdf) try {
     const reading = await deps.read({ base64: Buffer.from(input.bytes).toString("base64"), mime: input.mime }, filename, key);
     await saveReading(deps.admin, row, reading);
   } catch (err) {

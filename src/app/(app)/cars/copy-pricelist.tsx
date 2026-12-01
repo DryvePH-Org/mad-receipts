@@ -19,6 +19,7 @@ export function CopyPriceListButton() {
       else toast.success([
         r.unchanged ? `The price list has not changed since the last copy (${r.rows} cars).` : `Copied ${r.rows} cars from the price list.`,
         r.rowsToCheck ? `${r.rowsToCheck} ${r.rowsToCheck === 1 ? "row has" : "rows have"} a value that could not be read.` : "",
+        r.fromSheet ? `${r.fromSheet} ${r.fromSheet === 1 ? "price or car was" : "prices or cars were"} taken from the sheet.` : "",
         r.added ? `${r.added} new ${r.added === 1 ? "thing" : "things"} to check.` : "No new differences.",
         r.closed ? `${r.closed} ${r.closed === 1 ? "difference is" : "differences are"} gone and closed.` : "",
         `${r.open} open in the Data check.`,

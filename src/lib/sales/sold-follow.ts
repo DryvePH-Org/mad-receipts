@@ -28,6 +28,26 @@ export function sameBuyerLoose(a: string | null | undefined, b: string | null | 
   return (x.length === 1 && y.length > 1 && y[0] === x[0]) || (y.length === 1 && x.length > 1 && x[0] === y[0]);
 }
 
+function editDistance(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)] as number[]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+/**
+ * The same buyer with a typo or a short form ("PAZZIUAGAN" and "PAZZINAGAN", "CARLO FAJARDO" and "CARLOS L. FAJARDO JR."): every word of the shorter name
+ * (initials and JR/SR left out) is within one letter of a word of the other, two letters for words of six or more, and at least two words match.
+ * A different first name ("PAOLO CUA" and "RODRIGO CUA JR.") is not a typo.
+ */
+export function typoSameBuyer(a: string | null | undefined, b: string | null | undefined): boolean {
+  const w = (s: string | null | undefined) => String(s ?? "").toUpperCase().replace(/[^A-Z ]/g, " ").split(/\s+/).filter((x) => x.length > 1 && !["JR", "SR", "II", "III"].includes(x));
+  const x = w(a), y = w(b);
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  if (short.length < 2) return false;
+  return short.every((s) => long.some((l) => editDistance(s, l) <= (Math.min(s.length, l.length) >= 6 ? 2 : 1)));
+}
+
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 /** Newer tabs rank higher: "Dec2026_Sold" above "Nov2026_Sold"; a year's "Jan-Sept2026_Sold" just below that year's January. */

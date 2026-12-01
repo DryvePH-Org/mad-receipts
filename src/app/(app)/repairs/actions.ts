@@ -17,7 +17,7 @@ export async function approveRepairsAction(raw: string[], canDisplay = false): P
   if (!p.success) return { ok: false, error: "Nothing was chosen." };
   const r = await decideRepairs(p.data, true, "", { name: user.fullName ?? "Approver", userId: user.id }, canDisplay === true);
   if (!r.ok) return r;
-  await announceWebDecision(p.data, true, "", user.fullName ?? "Approver");
+  await announceWebDecision(p.data, true, "", user.fullName ?? "Approver", canDisplay === true);
   revalidatePath("/repairs"); revalidatePath("/cars");
   return { ok: true, message: `Approved ${r.changed} ${r.changed === 1 ? "job" : "jobs"}.` };
 }

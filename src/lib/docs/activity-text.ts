@@ -25,7 +25,7 @@ export function describeActivity(action: string, afterRaw: unknown): string {
     case "docs.handoff_returned": return "The originals came back";
     case "docs.transfer_released": return `Marked the originals released${str(a.to) ? ` to ${str(a.to)}` : ""}`;
     case "docs.transfer_delivered": return "Marked the originals delivered to the buyer";
-    case "docs.set_case": return str(a.case) === "auto" || !str(a.case) ? "Let the bot suggest the case" : `Chose the case: ${CASE_LABELS[str(a.case) as CaseType] ?? str(a.case)}`;
+    case "docs.set_case": return str(a.case) === "auto" || !str(a.case) ? "Let the bot suggest the seller type" : `Chose the seller type: ${CASE_LABELS[str(a.case) as CaseType] ?? str(a.case)}`;
     case "docs.set_types": return `Changed what a photo is${f}`;
     case "docs.edit_reading": return `Corrected what the bot read${f}`;
     case "docs.accept_flag": return `Checked a warning: it is fine${f}`;

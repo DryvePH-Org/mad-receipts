@@ -55,7 +55,7 @@ export type SyncResult = { ok: true; changed: string[]; created: boolean } | { o
 export async function syncRegister(plate: string, actor: string, now = new Date()): Promise<SyncResult> {
   const key = normalizePlate(plate);
   const input = await carInput(key);
-  if (input.car.folder.case_source !== "manual") return { ok: false, message: "Choose the case first (Papers needed): the register is only filled with the case a person chose." };
+  if (input.car.folder.case_source !== "manual") return { ok: false, message: "Choose the seller type first (Papers needed): the register is only filled with the case a person chose." };
   const db = docsDb();
   const { data: found } = await db.from("docs_units_current").select("*").eq("plate_no", key).maybeSingle();
   let unit = found as Record<string, string | null> | null;

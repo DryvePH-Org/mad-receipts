@@ -63,7 +63,7 @@ export function CarRecord({ car, onClose, canEditStatus, canEditDetails, canOpen
       <div className="space-y-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-muted/60 p-3">
           <Pill tone={TONE[car.availability]}>{AVAILABILITY_LABEL[car.availability]}</Pill>
-          {car.repairStatus && <Pill tone="red">{car.repairStatus}</Pill>}
+          {car.repairStatus && <Pill tone={car.availability === "available" ? "amber" : "red"}>{car.repairStatus}</Pill>}
           {car.toCebu && <Pill tone="purple">Manila unit to Cebu</Pill>}
           <span className="text-lg font-semibold tabular-nums">{peso(car.price)}</span>
           {car.repriced && car.originalPrice && <span className="text-sm text-muted-foreground line-through">{peso(car.originalPrice)}</span>}

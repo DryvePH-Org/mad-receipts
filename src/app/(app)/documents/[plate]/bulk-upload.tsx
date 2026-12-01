@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Check, CircleAlert, FolderUp, Loader2, RotateCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { IMAGE_ACCEPT } from "../upload-photos";
+import { PAPER_ACCEPT } from "../upload-photos";
 
 export interface QueueResult { message?: string; types?: string[]; flags?: string[] }
 export interface QueueItem { id: number; file: File; preview: string | null; status: "queued" | "working" | "done" | "error"; message?: string; types?: string[]; flags?: string[] }
@@ -85,7 +85,7 @@ export function useUploadQueue({ process, concurrency = 2, onFinished }: { proce
  * Where files are added: drop them on the box, choose any number of them, or take a photo (on a phone). Under it, the queue: a small picture, the name and size,
  * and how each one is going, with a progress bar for the whole batch.
  */
-export function UploadDropzone({ queue, accept = IMAGE_ACCEPT, label = "photos", inputId, lines }: {
+export function UploadDropzone({ queue, accept = PAPER_ACCEPT, label = "photos", inputId, lines }: {
   queue: ReturnType<typeof useUploadQueue>; accept?: string; label?: string; inputId?: string;
   /** what to say under a file that was saved (what it was read as, the warnings) */
   lines?: (i: QueueItem) => React.ReactNode;

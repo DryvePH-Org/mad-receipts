@@ -71,7 +71,8 @@ export const PRIVATE_DOCS: DocType[] = ["deed_closed"];
 
 export const CASES = ["clean", "encumbered", "encumbered_bank", "encumbered_financing", "repo_bank", "company"] as const;
 export type CaseType = (typeof CASES)[number];
-export const CASE_LABELS: Record<CaseType, string> = { clean: "Clean", encumbered: "Encumbered", encumbered_bank: "Encumbered to Bank", encumbered_financing: "Encumbered to Financing", repo_bank: "Repo bank", company: "Company" };
+/** The seller type, in plain words: it decides which papers the car needs (staff used to call it "the case"). */
+export const CASE_LABELS: Record<CaseType, string> = { clean: "Clean (no loan on the car)", encumbered: "Has a loan", encumbered_bank: "Has a bank loan", encumbered_financing: "Has a financing loan", repo_bank: "Bank repo", company: "Owned by a company" };
 /** What staff may choose: the plain "Encumbered" stays only for cars that already have it, until Buying picks the bank or the financing kind. */
 export const CHOOSABLE_CASES: CaseType[] = ["clean", "encumbered_bank", "encumbered_financing", "repo_bank", "company"];
 export const isEncumbered = (c: CaseType): boolean => c === "encumbered" || c === "encumbered_bank" || c === "encumbered_financing";

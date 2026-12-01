@@ -16,7 +16,7 @@ import { allRows } from "@/lib/supabase/select-all";
 
 const manila = (now: Date) => new Date(now.getTime() + 8 * 3_600_000);
 /** Whether this server process has followed the sheets once since it started (after a deploy, the first run follows them even when nothing changed). */
-const followed = { sold: false, soldInfo: false };
+const followed = { sold: false, soldInfo: false, priceList: false };
 
 /**
  * Everything that is scheduled, run every 5 minutes by the sync job. Each message carries a "once per day" key, so running it often
@@ -43,6 +43,13 @@ export async function runScheduled(now = new Date()): Promise<Record<string, unk
     if (!r.copied.length && followed.sold) return "unchanged";
     followed.sold = true;
     return (await (await import("@/lib/sales/sold-follow-server")).followSoldTabs({ apply: true })).length;
+  });
+  //   the price list (repriced in the sheet, sold cars taken off by the AR bot): its prices win in MAD
+  await part("priceList", async () => {
+    const r = await (await import("@/lib/pricelist/copy-server")).copyPriceList({ whenChanged: followed.priceList });
+    followed.priceList = true;
+    if (!(r.unchanged && r.open === -1)) (await import("@/lib/cars/read")).forgetAwaitingCount(); // a car that got its price leaves the menu's count
+    return r.unchanged && r.open === -1 ? "unchanged" : r.added;
   });
   //   SOLD INFORMATION: its yellow and green rows move MAD's transfer steps forward
   await part("soldInfo", async () => {

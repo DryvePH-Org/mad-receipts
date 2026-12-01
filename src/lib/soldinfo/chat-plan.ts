@@ -50,13 +50,17 @@ const DAY = String.raw`(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)`;
  */
 export function sheetSteps(r: SheetRowText): SheetSteps {
   const text = [r.docStatus, r.liaison, r.liaisonStatus, r.remarks, r.needToDo, r.daily, r.next].filter(Boolean).join(" / ").toUpperCase();
-  const outM = new RegExp(String.raw`(?:SUBMITTED TO (?:S'?\s*)?JEP(?: ON)?|AT (?:S'?\s*)?JEP(?: FOR TRANSFER)?|TO (?:S'?\s*)?JEP(?: ON)?)\s*${DAY}`).exec(text);
-  const backM = new RegExp(String.raw`${DAY}\s*(?:ORIG(?:INAL)?\s+)?DOCS ON HAND`).exec(text);
-  const relM = new RegExp(String.raw`${DAY}\s*(?:RELEASED? TO|RECEIVED BY|CLAIMED BY)\s*([^/]*)`).exec(text);
-  const mentionsJep = /\bJEP\b/.test(text);
+  // the liaison is Sir Jep or Sir Leo
+  const outM = new RegExp(String.raw`(?:SUBMITTED TO|AT|TO)\s+(?:S'?\s*)?(?:JEP|LEO)(?: ON)?(?: FOR TRANSFER)?\s*${DAY}`).exec(text);
+  // "11/23 DOCS ON HAND", or "ORIG DOCS ON HAND" with no day
+  const backM = new RegExp(String.raw`(?:${DAY}\s*)?(?:ORIG(?:INAL)?\s+)?DOCS ON HAND`).exec(text);
+  // "11/28/2026 RELEASE TO CLIENT", "11/24/26 RECEIVED BY GDFI STEF", "09/16/2026 ORIG DOCS RECEIVED BY CLIENT", and the typos staff make ("RECIEVD", "RECEIVED GDFI")
+  const relM = new RegExp(String.raw`${DAY}\s*(?:(?:ORIG(?:INAL)?\s+)?DOCS\s+)?(?:RELEASED?|RECEIVED|RECIEVED|RECIEVD|RECIVED|CLAIMED)\s*(?:TO|BY)?\s*([^/]*)`).exec(text)
+    ?? new RegExp(String.raw`${DAY}\s*(CLIENT|BUYER)\s+(?:RECEIVED|RECIEVED|RECIEVD|CLAIMED)`).exec(text); // "10/26/26 CLIENT RECEIVED ORIGINAL DOCS"
+  const mentionsJep = /\b(?:JEP|LEO)\b/.test(text); // with a liaison
   const released = relM ? { on: dayOf(relM[1], r.dateSold), to: relM[2].trim().replace(/\s+/g, " ").slice(0, 70) || null } : r.state === "released" ? { on: null, to: null } : null;
   const yellow = r.state === "transferred";
-  const back = backM ? { on: dayOf(backM[1], r.dateSold) } : released || (yellow && !mentionsJep) ? { on: null } : null;
+  const back = backM ? { on: backM[1] ? dayOf(backM[1], r.dateSold) : null } : released || (yellow && !mentionsJep) ? { on: null } : null;
   const out = outM ? { on: dayOf(outM[1], r.dateSold) } : back || (yellow && mentionsJep) ? { on: null } : null;
   return { out, back, released };
 }

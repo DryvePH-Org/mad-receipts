@@ -15,6 +15,8 @@ export interface Draft {
   id: string; ownerId: number; ownerName: string; chatId: number; transcript: string;
   data: DraftData | null; update?: UpdateData | null; cardId: number | null; state: DraftState; kind: "report" | "update";
   approvalId: number | null; decidedBy: string; decidedById: number; decidedAt: string; comment: string; selfApproved: boolean;
+  /** approved: the car can still be displayed while it is repaired (else it is off display until done) */
+  display?: boolean;
   round: number; pendingAt: number; nudgedAt: number; createdAt: number;
 }
 

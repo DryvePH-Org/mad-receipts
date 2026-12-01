@@ -6,7 +6,7 @@ import { readerMode } from "@/lib/docs/bot-scan";
 import { unitForFolder } from "@/lib/docsbible/unit-lookup";
 
 const MAX_BYTES = 6 * 1024 * 1024;
-const ALLOWED = /^image\/(jpeg|png|webp)$/;
+const ALLOWED = /^(image\/(jpeg|png|webp)|application\/pdf)$/; // a PDF scan is kept as it is and read from Drive's picture of it
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 
 /**
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   const plate = String(form?.get("plate") ?? "").slice(0, 20);
   const file = form?.get("file");
   if (!form || !plate || !(file instanceof File) || file.size === 0) return fail("Type the plate and choose a photo.", 400);
-  if (!ALLOWED.test(file.type)) return fail("Send a JPEG, PNG or WebP photo.", 415);
+  if (!ALLOWED.test(file.type)) return fail("Send a photo (JPEG, PNG or WebP) or a PDF scan.", 415);
   if (file.size > MAX_BYTES) return fail("That photo is too large.", 413);
 
   // The staff are told once when the whole batch has been read (finishAddAction), not after every photo.

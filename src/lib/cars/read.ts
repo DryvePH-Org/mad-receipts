@@ -5,6 +5,7 @@ import { awaitsPrice } from "./awaiting";
 import { carRowOf, type CarFacts, type StockFacts } from "./from-db";
 import type { CarRow } from "./model";
 import { allRows } from "@/lib/supabase/select-all";
+import { isOpen } from "@/lib/repairs/model";
 
 // Car Inventory reads the app's own database: the price list (stock rows) joined with each car's record. No Google sheet is involved.
 
@@ -12,6 +13,9 @@ import { allRows } from "@/lib/supabase/select-all";
 export const orcrSheetUrl = () => process.env.ORCR_SHEET_URL?.trim() || null;
 
 export interface CarsData { cars: CarRow[]; at: number }
+
+/** The tag of an available car with an open repair it can be shown with (it stays for sale; marketing may post it). */
+export const REPAIR_ON_DISPLAY = "Repair · on display";
 
 /** The columns of the car record that the sale list adds (migration 40). */
 export const STOCK_COLS = "body_group, stock_order, agreed_price, list_price, target_price, reprice, retarget, tools, location, stock_note";
@@ -22,6 +26,7 @@ export async function loadCars(): Promise<CarsData> {
   const read = (stock: string) => allRows((from, to) => db.from("docs_units_current").select(`${CAR_COLS}, ${stock}`).order("in_stock", { ascending: false }).order("stock_order").order("id").range(from, to));
   // every car of the register (the latest arrival of each plate), the ones on the sale list first; cars that were sold stay for reference
   const salesRead = allRows((from, to) => db.from("car_sales").select("plate_no, agreed_price, sold_on").neq("stage", "cancelled").eq("is_reference", false).not("agreed_price", "is", null).order("sold_on", { ascending: false, nullsFirst: false }).order("id").range(from, to)); // started now, so it runs at the same time as the cars
+  const repairsRead = allRows<{ plate_no: string; status: string | null; can_display: boolean | null }>((from, to) => db.from("car_repairs").select("plate_no, status, can_display").eq("approval", "approved").order("id").range(from, to)); // started now, beside the cars
   let { data, error } = await read(STOCK_COLS);
   // before migration 77 is applied there is no agreed_price column: the list is read without it, so the page works either way
   if (error && /agreed_price/.test(error.message)) ({ data, error } = await read(STOCK_COLS.replace("agreed_price, ", "")));
@@ -33,7 +38,15 @@ export async function loadCars(): Promise<CarsData> {
   const agreed = new Map<string, number>();
   for (const x of sales ?? []) if (!agreed.has(x.plate_no as string)) agreed.set(x.plate_no as string, Number(x.agreed_price));
   const today = manilaToday();
-  const cars: CarRow[] = rows.map((r) => carRowOf({ ...r, remarks: r.stock_note, repair_status: null }, r, today, { agreedPrice: agreed.get(r.plate_no) ?? null }));
+  // a car being repaired: off display (For repair) when a job says it cannot be shown or did not say; still on display when every open job says it can
+  const { data: jobs } = await repairsRead;
+  const onShow = new Set<string>(), offShow = new Set<string>();
+  for (const j of jobs ?? []) if (isOpen({ status: j.status as string | null, approval: "approved" })) (j.can_display === true ? onShow : offShow).add(j.plate_no as string);
+  const cars: CarRow[] = rows.map((r) => {
+    const car = carRowOf({ ...r, remarks: r.stock_note, repair_status: null }, r, today, { agreedPrice: agreed.get(r.plate_no) ?? null });
+    if (car.availability === "available" && onShow.has(r.plate_no) && !offShow.has(r.plate_no)) car.repairStatus = REPAIR_ON_DISPLAY;
+    return car;
+  });
   return { cars, at: Date.now() };
 }
 

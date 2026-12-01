@@ -70,9 +70,9 @@
   "Apply"
  ],
  "btn.approve": [
-  "Approve",
-  "Aprubahan",
-  "Approve"
+  "✅ Approve · not on display",
+  "✅ Aprubahan · hindi idi-display",
+  "✅ Approve · hindi i-display"
  ],
  "btn.back": [
   "Back",
@@ -1048,5 +1048,20 @@
   "I heard:\n<i>{heard}</i>",
   "Ang narinig ko:\n<i>{heard}</i>",
   "Ang narinig ko:\n<i>{heard}</i>"
+ ],
+ "btn.approve_display": [
+  "✅ Approve · can display",
+  "✅ Aprubahan · puwedeng i-display",
+  "✅ Approve · pwede i-display"
+ ],
+ "notify.display_yes": [
+  "🚗 The car can still be displayed while it is repaired.",
+  "🚗 Puwede pa ring i-display ang sasakyan habang inaayos.",
+  "🚗 Pwede pa ring i-display ang car habang inaayos."
+ ],
+ "notify.display_no": [
+  "⛔ The car is not on display until the repair is done.",
+  "⛔ Hindi idi-display ang sasakyan hanggang matapos ang ayos.",
+  "⛔ Hindi i-display ang car hanggang matapos ang repair."
  ]
 }

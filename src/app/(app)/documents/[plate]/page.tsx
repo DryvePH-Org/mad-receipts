@@ -178,7 +178,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   const panels: Panel[] = [
     { key: "overview", label: "Overview", node: (
       <div className="space-y-4">
-        {linked && canAct && <StageCard stage={stage} plate={key} />}
+        {linked && canAct && <StageCard stage={stage} plate={key} inOnly={!movesToSold(user.role) && !editsTransfer(user.role)} />}
         {!canAct && <YourPart hint={tabHint("overview", who)} next={next} plate={key} />}
         <Overview buyerPapers={transferProgress(newOwnerFiles.map((f) => f.tag))} data={data} facts={facts} sale={sale} steps={hand ? { ...hand, stage: sale?.stage ?? hand.stage } : sale ? { handedOffAt: null, backAt: null, releasedOn: null, deliveredOn: null, stage: sale.stage } : null} approval={{ at: flow.workflow.approvedAt, by: flow.workflow.approvedByName }} payments={seesSales(user.role) ? { count: archive.length, total: archiveTotal(archive) } : null} canSale={!!transfers} detailsMissing={detailsMissing} carDescription={null} />
       </div>) },
@@ -279,7 +279,7 @@ function RepairsCard({ repairs }: { repairs: CarFacts["repairs"] }) {
         {!repairs.length ? <p className="text-muted-foreground">No repair is recorded for this car.</p> : (
           <ul className="divide-y rounded-lg ring-1 ring-foreground/10">{repairs.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5"><span className="min-w-0 flex-1">{r.problem ?? "A repair"}{r.company ? <span className="text-muted-foreground"> · {r.company}</span> : null}</span>{r.approval !== "approved" && <Pill tone="purple">{r.approval}</Pill>}{r.approval === "approved" && <Pill tone={r.canDisplay ? "emerald" : "amber"}>{r.canDisplay ? "Can be displayed" : "Cannot be displayed"}</Pill>}<Pill tone={/IN PROGRESS|FOR REPAIR|OPEN|ONGOING/i.test(r.status ?? "") ? "amber" : "zinc"}>{r.status ?? "No status"}</Pill>{r.dueOn && <span className="text-xs text-muted-foreground">due {r.dueOn}</span>}</li>)}</ul>
         )}
-        <p className="mt-3 text-xs text-muted-foreground"><Link href="/repairs" className="underline underline-offset-2">Open Repairs</Link> to report or update a job.</p>
+        <p className="mt-3 text-xs text-muted-foreground"><Link href="/repairs" className="underline underline-offset-2">Open Repairs</Link> to see or update its jobs. New repairs are reported to the repairs bot in Telegram (voice or text).</p>
       </CardContent>
     </Card>
   );

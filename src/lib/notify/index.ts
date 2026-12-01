@@ -24,8 +24,15 @@ export interface NotifyResult { sent: number; held: number; skipped: number }
 
 const MAX_TRIES = 5;
 
+/**
+ * A message about the browser tests' made-up data (receipts "ZZT-E2E…", cars "ZZT…", people "ZZT E2E…"), or any message sent while the test server
+ * runs (E2E_SERVER=1): the tests share the live database, and the live server sends what they queue. Only the Super Admin gets these (the owner's
+ * rule, 1 Dec 2026): the Admins and the staff are never bothered by a test.
+ */
+export const isTestMessage = (text: string): boolean => process.env.E2E_SERVER === "1" || /\bZZT[\s-]*E2E\b|\bZZT\d{3,4}\b/i.test(text);
+
 /** Who gets it: connected people of the right role, who have not muted this category. */
-async function recipients(category: string, roles: readonly Role[], only?: readonly string[], module?: ModuleId) {
+async function recipients(category: string, roles: readonly Role[], only?: readonly string[], module?: ModuleId, superOnly = false) {
   const links = await allLinks();
   if (!links.length) return [];
   const ids = links.map((l) => l.userId).filter((id) => !only || only.includes(id));
@@ -38,6 +45,7 @@ async function recipients(category: string, roles: readonly Role[], only?: reado
   const off = new Set((muted ?? []).map((m) => String(m.user_id)));
   const roleOf = new Map((profiles ?? []).map((p) => [String(p.id), roleFromDb(p.role)]));
   const has = new Set((profiles ?? []).filter((p) => module && effectiveModules(roleFromDb(p.role), Array.isArray(p.module_grants) ? p.module_grants : [], Array.isArray(p.module_denies) ? p.module_denies : []).includes(module)).map((p) => String(p.id)));
+  if (superOnly) return links.filter((l) => ids.includes(l.userId) && roleOf.get(l.userId) === "super_admin");
   return links.filter((l) => ids.includes(l.userId) && !off.has(l.userId) && (roles.includes(roleOf.get(l.userId) as Role) || has.has(l.userId)));
 }
 
@@ -61,7 +69,7 @@ export async function notify(input: NotifyInput): Promise<NotifyResult> {
   const cat = categoryById(input.category);
   if (!cat) throw new Error(`Unknown notification category: ${input.category}`);
   const now = input.now ?? new Date();
-  const people = (await recipients(cat.id, cat.roles, input.userIds, cat.module)).filter((p) => p.userId !== input.except);
+  const people = (await recipients(cat.id, cat.roles, input.userIds, cat.module, isTestMessage(input.text))).filter((p) => p.userId !== input.except);
   const out: NotifyResult = { sent: 0, held: 0, skipped: 0 };
   const db = notifyDb();
   for (const p of people) {
@@ -85,8 +93,13 @@ export async function flushOutbox(now = new Date()): Promise<{ sent: number; fai
   const { data: due } = await db.from("notify_outbox").select("id, user_id, body, attempts").is("sent_at", null).lt("attempts", MAX_TRIES).lte("send_after", now.toISOString()).order("send_after").limit(60);
   if (!due?.length) return { sent: 0, failed: 0 };
   const chat = new Map((await allLinks()).map((l) => [l.userId, l.chatId]));
+  // a test message queued for someone other than the Super Admin (by an older test server) is held, never sent
+  const testFor = [...new Set((due as { user_id: string; body: string }[]).filter((r) => isTestMessage(r.body)).map((r) => r.user_id))];
+  const { data: supers } = testFor.length ? await db.from("profiles").select("id").in("id", testFor).eq("role", "super_admin") : { data: [] as { id: string }[] };
+  const superIds = new Set((supers ?? []).map((p) => String(p.id)));
   let sent = 0, failed = 0;
   for (const r of due as { id: string; user_id: string; body: string; attempts: number }[]) {
+    if (isTestMessage(r.body) && !superIds.has(r.user_id)) { await db.from("notify_outbox").update({ attempts: MAX_TRIES, error: "A browser-test message: only the Super Admin gets these." }).eq("id", r.id); continue; }
     const chatId = chat.get(r.user_id);
     if (!chatId) { await db.from("notify_outbox").update({ attempts: MAX_TRIES, error: "Not connected." }).eq("id", r.id); failed++; continue; }
     if (await deliver(r, chatId)) sent++; else failed++;

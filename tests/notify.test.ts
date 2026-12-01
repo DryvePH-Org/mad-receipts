@@ -75,3 +75,12 @@ describe("digest words", () => {
     expect(text).toContain("56 in the data check");
   });
 });
+
+describe("messages about the browser tests", () => {
+  it("are known by the tests' made-up names, so only the Super Admin gets them", async () => {
+    const { isTestMessage } = await import("@/lib/notify");
+    expect(isTestMessage("🗑 Transaction deleted ZZT-E2E-D93774 · ZZT E2E Docs Buyer")).toBe(true);
+    expect(isTestMessage("🚗 New car added: ZZT7001 2020 Toyota Vios")).toBe(true);
+    expect(isTestMessage("🚗 New car added: NIJ6385 2023 Toyota Vios")).toBe(false);
+  });
+});

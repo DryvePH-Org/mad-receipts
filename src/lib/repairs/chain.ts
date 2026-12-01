@@ -48,11 +48,24 @@ export const askButtons = (askId: string, openUrl: string) => ({
   ],
 });
 
-export type AskAction = "ok" | "okd" | "no";
-export function parseAskCallback(data: string | undefined): { askId: string; action: AskAction } | null {
-  const m = /^ra:([0-9a-f-]{36}):(ok|okd|no)$/.exec(data ?? "");
-  return m ? { askId: m[1], action: m[2] as AskAction } : null;
+/** The usual reasons for rejecting a repair, one tap each (the last button asks for it in words). */
+export const REJECT_REASONS = ["Too costly", "Not needed now", "Already fixed", "Sell it as is"] as const;
+export const rejectReasonButtons = (askId: string) => ({
+  inline_keyboard: [
+    REJECT_REASONS.slice(0, 2).map((r, i) => ({ text: r, callback_data: `ra:${askId}:r${i}` })),
+    REJECT_REASONS.slice(2).map((r, i) => ({ text: r, callback_data: `ra:${askId}:r${i + 2}` })),
+    [{ text: "Other (type it)", callback_data: `ra:${askId}:rx` }],
+  ],
+});
+
+export type AskAction = "ok" | "okd" | "no" | "reason" | "other";
+export function parseAskCallback(data: string | undefined): { askId: string; action: AskAction; reason?: string } | null {
+  const m = /^ra:([0-9a-f-]{36}):(ok|okd|no|r[0-3]|rx)$/.exec(data ?? "");
+  if (!m) return null;
+  if (m[2] === "rx") return { askId: m[1], action: "other" };
+  if (m[2].startsWith("r")) return { askId: m[1], action: "reason", reason: REJECT_REASONS[Number(m[2].slice(1))] };
+  return { askId: m[1], action: m[2] as AskAction };
 }
 
-export const decidedText = (original: string, approve: boolean, by: string, reason: string): string =>
-  `${original}\n\n${approve ? `✅ Approved by ${by}` : `❌ Rejected by ${by}${reason ? `: ${reason}` : ""}`}`;
+export const decidedText = (original: string, approve: boolean, by: string, reason: string, canDisplay?: boolean): string =>
+  `${original}\n\n${approve ? `✅ Approved by ${by}${canDisplay === undefined ? "" : canDisplay ? " · can be displayed" : " · not on display until done"}` : `❌ Rejected by ${by}${reason ? `: ${reason}` : ""}`}`;

@@ -159,7 +159,7 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   await expect(viewer.getByRole("button", { name: /^Scan / })).toHaveCount(0);
   await expect(viewer.getByRole("button", { name: "Upload documents" })).toHaveCount(0);
   await expect(viewer.getByRole("button", { name: "Change what this is" })).toHaveCount(0);
-  await expect(viewer.getByRole("combobox", { name: "Case" })).toBeDisabled();
+  await expect(viewer.getByRole("combobox", { name: "Seller type" })).toBeDisabled();
   await expect(viewer.getByText("Activity on this car")).toBeVisible(); // the history is there for everyone to read
   await expect(viewer.getByRole("tab", { name: /^OUT documents/ })).toBeVisible(); // Online Marketing add the OUT papers (the buyer's ID, the deed, the AR) ...
   await expect(viewer.getByRole("tab", { name: /^Sale and transfer/ })).toHaveCount(0); // ... but the sale, the money and the transfer are not for them
@@ -223,8 +223,8 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   await expect(docs.getByText("Approve the documents first.").first()).toBeVisible();
   await docs.goto("/documents/ZZT7001?tab=documents");
   // the bot only suggests the case: approval waits until a person chooses it
-  await expect(docs.getByText("Choose the case first").first()).toBeVisible();
-  await docs.getByRole("combobox", { name: "Case" }).selectOption({ label: "Clean" });
+  await expect(docs.getByText("Choose the seller type first").first()).toBeVisible();
+  await docs.getByRole("combobox", { name: "Seller type" }).selectOption({ label: "Clean (no loan on the car)" });
   await expect(docs.getByRole("button", { name: "Approve: documents are OK" })).toBeEnabled({ timeout: 15_000 });
   await docs.getByRole("button", { name: "Approve: documents are OK" }).click();
   await expect(docs.getByRole("heading", { name: "Approve with things still open?" })).toBeVisible(); // the details about the car are still blank

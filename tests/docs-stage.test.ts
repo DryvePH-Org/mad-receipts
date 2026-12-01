@@ -75,7 +75,7 @@ describe("the case must be chosen by a person", () => {
     const s = at({ caseChosen: false });
     expect(s.current).toBe("review");
     expect(s.rules.approve.allowed).toBe(false);
-    expect(s.rules.approve.reason).toMatch(/Choose the case/);
+    expect(s.rules.approve.reason).toMatch(/Choose the seller type/);
     expect(at({ caseChosen: true }).rules.approve.allowed).toBe(true);
   });
 });

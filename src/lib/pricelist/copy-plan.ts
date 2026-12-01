@@ -52,7 +52,13 @@ export function compareStock(s: StockInput, u: UnitStock, orText: string | null)
   const out: SyncItem[] = [];
   const add = (field: SyncField, list: string, mad: string, message?: string) => out.push({ plate: s.plate, field, listValue: list, docsValue: mad, sourceRow: s.sourceRow, message: message ?? said(field, list, mad) });
   const prices: [SyncField, number | null, number | string | null][] = [["list_price", s.listPrice, u.list_price], ["target_price", s.targetPrice, u.target_price], ["reprice", s.reprice, u.reprice], ["retarget", s.retarget, u.retarget]];
-  for (const [field, list, mad] of prices) if (list !== null && num(mad as number) !== null && Math.round(list) !== Math.round(Number(mad))) add(field, String(list), String(Number(mad)), said(field, money(list), money(Number(mad))));
+  // the price list's prices win (the owner's rule): a price MAD lacks is a difference too, and a reprice or retarget only MAD has (the sheet's was cleared) as well;
+  // a blank list or target price on the sheet is not taken as "no price"
+  for (const [field, list, mad] of prices) {
+    const m = num(mad as number) === null ? null : Number(mad);
+    if (list !== null && (m === null || Math.round(list) !== Math.round(m))) add(field, String(list), m === null ? "" : String(m), said(field, money(list), m === null ? "no price" : money(m)));
+    else if (list === null && m !== null && (field === "reprice" || field === "retarget")) add(field, "", String(m), `${field === "reprice" ? "Reprice" : "Retarget"}: the price list has none now, MAD says ${money(m)}.`);
+  }
   const texts: [SyncField, string | null, string | null][] = [["location", s.location, u.location], ["tools", s.tools, u.tools], ["stock_note", s.remarks, u.stock_note]];
   for (const [field, list, mad] of texts) if (list && mad && !same(list, mad)) add(field, list, mad);
   // OR expiry: the sheet sometimes shows only the month ("05/2027"): then only the month and year are compared

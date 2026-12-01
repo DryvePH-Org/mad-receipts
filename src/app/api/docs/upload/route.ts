@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { driveProblem, soldPapersAdded } from "@/lib/notify/events";
 
 const MAX_BYTES = 6 * 1024 * 1024;
-const ALLOWED = /^image\/(jpeg|png|webp)$/;
+const ALLOWED = /^(image\/(jpeg|png|webp)|application\/pdf)$/; // a PDF scan is kept as it is and read from Drive's picture of it
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 
 /** One document photo from Sales: filed in the car's Drive folder by plate, read, and the checklist updates. */
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const plate = String(form?.get("plate") ?? "").slice(0, 20);
   const file = form?.get("file");
   if (!form || !plate || !(file instanceof File) || file.size === 0) return fail("Choose a car and a photo.", 400);
-  if (!ALLOWED.test(file.type)) return fail("Send a JPEG, PNG or WebP photo.", 415);
+  if (!ALLOWED.test(file.type)) return fail("Send a photo (JPEG, PNG or WebP) or a PDF scan.", 415);
   if (file.size > MAX_BYTES) return fail("That photo is too large.", 413);
 
   // The plate must belong to a car that has an AR: never file a photo under a plate nobody has sold.

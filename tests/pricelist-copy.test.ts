@@ -32,10 +32,16 @@ describe("reading the INVENTORY 2026 tab", () => {
 
 describe("what goes to the Data check", () => {
   const rows = inventoryRows(TAB).rows.map((r) => ({ r, ...normalizeCar(r) }));
-  it("a price that differs, an OR expiry compared by month when the sheet shows only the month, and no change for the same values", () => {
+  it("a price that differs, or that MAD does not have, goes to the Data check (the price list wins); an OR expiry is compared by month when the sheet shows only the month", () => {
     const s = rows[0].stock!;
-    expect(compareStock(s, unit({ plate_no: "NBU4875", list_price: "228000.00", target_price: 210000, or_expiry: "2027-05-15" }), "05/2027").map((i) => [i.field, i.listValue, i.docsValue])).toEqual([["target_price", "215000", "210000"]]);
-    expect(compareStock(s, unit({ plate_no: "NBU4875", or_expiry: "2027-06-15" }), "05/2027").map((i) => i.field)).toEqual(["or_expiry"]);
+    expect(compareStock(s, unit({ plate_no: "NBU4875", list_price: "228000.00", target_price: 210000, or_expiry: "2027-05-15" }), "05/2027").map((i) => [i.field, i.listValue, i.docsValue]))
+      .toEqual([["target_price", "215000", "210000"], ["reprice", "228000", ""], ["retarget", "215000", ""]]);
+    expect(compareStock(s, unit({ plate_no: "NBU4875", list_price: 228000, target_price: 215000, reprice: 228000, retarget: 215000, or_expiry: "2027-06-15" }), "05/2027").map((i) => i.field)).toEqual(["or_expiry"]);
+  });
+  it("a reprice only MAD has (the sheet cleared it) is taken away; a blank list price on the sheet is not", () => {
+    const s = { ...rows[0].stock!, reprice: null, retarget: null, listPrice: null };
+    const items = compareStock(s, unit({ plate_no: "NBU4875", list_price: 228000, target_price: 215000, reprice: 219000, or_expiry: "2027-05-15" }), "05/2027");
+    expect(items.map((i) => [i.field, i.listValue])).toEqual([["reprice", ""]]);
   });
   it("a plate MAD does not have, a car with no plate, a car MAD has out of stock, and a car in stock that the sheet does not list", () => {
     const items = planChecks(rows, [unit({ plate_no: "NCQ9913", in_stock: false, stock_state: "Sold", location: "ROSE MARY" }), unit({ plate_no: "NAA1111", plate_display: "NAA 1111" })]);

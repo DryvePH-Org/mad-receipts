@@ -53,7 +53,8 @@ export interface Ports {
   /** The report's problems become pending jobs of the Repairs module. */
   saveReport(d: Draft): Promise<{ ok: true } | { ok: false; error: string }>;
   /** An Approver's decision on the report's jobs. */
-  decide(d: Draft, approve: boolean, by: { name: string; tgId: number }, reason: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** `canDisplay`: approved, and the car may stay on display while it is repaired */
+  decide(d: Draft, approve: boolean, by: { name: string; tgId: number }, reason: string, canDisplay?: boolean): Promise<{ ok: true } | { ok: false; error: string }>;
   /** The jobs that are open now (optionally one car's). */
   openJobs(plate?: string): Promise<(OpenLine & { key: string | null })[]>;
   /** Spoken news about open jobs, saved by the person who said it. Returns the jobs that could not be changed with the reason. */

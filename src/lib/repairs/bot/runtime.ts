@@ -68,11 +68,11 @@ export function realPorts(): Ports {
       return failed;
     },
     async markDone(jobId, by) { return updateRepair(jobId, { status: "DONE" }, by); },
-    async decide(d, approve, by, reason) {
+    async decide(d, approve, by, reason, canDisplay = false) {
       const { data: jobs } = await docsDb().from("car_repairs").select("id").eq("report_id", `R${d.id}-${d.round}`);
       const ids = (jobs ?? []).map((j) => j.id as string);
       if (!ids.length) return { ok: false, error: "The report's jobs were not found." };
-      const r = await decideRepairs(ids, approve, reason, { name: by.name });
+      const r = await decideRepairs(ids, approve, reason, { name: by.name }, canDisplay);
       return r.ok ? { ok: true } : r;
     },
   };
@@ -81,7 +81,7 @@ export function realPorts(): Ports {
 export const realFlow = () => createFlow(realPorts());
 
 /** The Approver decided on the Repairs page: the report's card in Telegram follows (and the group is told). Never throws: the decision is already saved. */
-export async function announceWebDecision(ids: string[], approve: boolean, reason: string, byName: string): Promise<void> {
+export async function announceWebDecision(ids: string[], approve: boolean, reason: string, byName: string, canDisplay = false): Promise<void> {
   try {
     if (!process.env.REPAIRS_TELEGRAM_BOT_TOKEN) return;
     const { data } = await docsDb().from("car_repairs").select("draft_id").in("id", ids).not("draft_id", "is", null);
@@ -90,7 +90,7 @@ export async function announceWebDecision(ids: string[], approve: boolean, reaso
     for (const id of draftIds) {
       const won = await ports.store.claim(id, ["pending"], approve ? "approved" : "rejected");
       if (!won) continue;
-      won.decidedBy = byName; won.decidedAt = ports.nowText(); won.comment = reason.trim().slice(0, 300); won.selfApproved = false;
+      won.decidedBy = byName; won.decidedAt = ports.nowText(); won.comment = reason.trim().slice(0, 300); won.selfApproved = false; won.display = approve ? canDisplay : undefined;
       await ports.store.saveDraft(won);
       await flow.finishDecision(won);
     }

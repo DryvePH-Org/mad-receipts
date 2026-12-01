@@ -111,13 +111,13 @@ export function createFlow(ports: Ports) {
   }
 
   /** Approve or reject: the first decision wins. Everyone's card follows. */
-  async function decide(d: Draft, approve: boolean, by: Person, reason: string): Promise<void> {
+  async function decide(d: Draft, approve: boolean, by: Person, reason: string, canDisplay = false): Promise<void> {
     const won = await store.claim(d.id, ["pending"], approve ? "approved" : "rejected");
     const L = await langOf(by.tgId);
     if (!won) { await tell(ports.groupChatId, tr(L, "approval.already_msg", { who: esc((await store.getDraft(d.id))?.decidedBy || "-") }), d.approvalId); return; }
-    const r = await ports.decide(won, approve, { name: by.name, tgId: by.tgId }, reason);
+    const r = await ports.decide(won, approve, { name: by.name, tgId: by.tgId }, reason, canDisplay);
     if (!r.ok) { await store.claim(d.id, ["approved", "rejected"], "pending"); await tell(ports.groupChatId, `❌ ${esc(r.error)}`, d.approvalId); return; }
-    won.decidedBy = by.name; won.decidedById = by.tgId; won.decidedAt = ports.nowText(); won.comment = reason.trim().slice(0, 300); won.selfApproved = approve && by.tgId === won.ownerId;
+    won.decidedBy = by.name; won.decidedById = by.tgId; won.decidedAt = ports.nowText(); won.comment = reason.trim().slice(0, 300); won.selfApproved = approve && by.tgId === won.ownerId; won.display = approve ? canDisplay : undefined;
     await store.saveDraft(won);
     await finishDecision(won);
   }
@@ -132,7 +132,8 @@ export function createFlow(ports: Ports) {
     const text = d.state === "approved"
       ? (d.selfApproved ? `✅ ${tr(GL, "notify.self_approved", { by: esc(d.decidedBy), label: esc(label(d)) })}` : `✅ ${tr(GL, "notify.approved", { owner: ownerMention, label: esc(label(d)), by: esc(d.decidedBy) })}`)
       : `❌ ${tr(GL, "notify.rejected", { owner: ownerMention, label: esc(label(d)), by: esc(d.decidedBy), why: esc(d.comment) })}`;
-    await tell(ports.groupChatId, text, d.cardId);
+    // everyone sees whether the car stays on display (marketing posts it) or is off display until the repair is done
+    await tell(ports.groupChatId, d.state === "approved" ? `${text}\n${tr(GL, d.display ? "notify.display_yes" : "notify.display_no")}` : text, d.cardId);
   }
 
   // ---------------------------------------------------------------- open jobs
@@ -237,7 +238,7 @@ export function createFlow(ports: Ports) {
     if (kind === "a") {
       if (person.role === "repairman") return ack(tr(L, "approval.only_approvers"), true);
       if (draft.state !== "pending") return ack(tr(L, "approval.already", { who: draft.decidedBy || "-" }), true);
-      if (b === "approve") { await ack(); await decide(draft, true, person, ""); return; }
+      if (b === "approve" || b === "show") { await ack(); await decide(draft, true, person, "", b === "show"); return; }
       if (b === "reject") { await store.setAwaiting("reject", m.chat.id, person.tgId, draft.id); await ack(); await tg.send(m.chat.id, tr(L, "approval.why_reject", { name: esc(person.name.split(" ")[0]) }), { replyTo: m.message_id }); return; }
       return ack();
     }

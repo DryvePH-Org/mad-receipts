@@ -100,7 +100,7 @@ export async function decideRepairs(ids: string[], approve: boolean, reason: str
     plates.add(j.plate_no as string);
   }
   if (approve) for (const p of plates) await syncCarRepairState(p);
-  await closeAsks(jobs.map((j) => j.id as string), approve, by.name, reason.trim()); // the Telegram asks of this report show who decided
+  await closeAsks(jobs.map((j) => j.id as string), approve, by.name, reason.trim(), canDisplay); // the Telegram asks of this report show who decided, and whether the car stays on display
   return { ok: true, changed: jobs.length };
 }
 

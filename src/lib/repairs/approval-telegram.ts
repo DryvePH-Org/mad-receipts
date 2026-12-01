@@ -4,7 +4,7 @@ import { sendWithButtons } from "@/lib/notify/bot";
 import { notifyDb } from "@/lib/notify/store";
 import { editsCars, roleFromDb } from "@/lib/roles";
 import { announceWebDecision } from "./bot/runtime";
-import { parseAskCallback } from "./chain";
+import { parseAskCallback, rejectReasonButtons } from "./chain";
 import { decideRepairs } from "./server";
 
 // What happens when someone presses a button on a repair approval message in Telegram (or answers the "why reject" question).
@@ -36,14 +36,25 @@ export async function answerButton(data: string | undefined, chatId: number): Pr
   if (!ids.length) { await db.from("repair_approval_asks").update({ closed_at: new Date().toISOString() }).eq("id", ask.id).is("closed_at", null); return "Someone already decided this report."; }
 
   if (cb.action === "no") {
+    // one tap for the usual reasons; "Other" asks for it in words
+    await sendWithButtons(chatId, "Why reject it?", rejectReasonButtons(ask.id));
+    return "Choose the reason.";
+  }
+  if (cb.action === "other") {
     const promptId = await sendWithButtons(chatId, "Type the reason for rejecting, as a reply to this message.", { force_reply: true, input_field_placeholder: "Reason" });
     await db.from("repair_approval_asks").update({ prompt_id: promptId }).eq("id", ask.id);
     return "Type the reason.";
   }
+  if (cb.reason) {
+    const r = await decideRepairs(ids, false, cb.reason, { name: me.name, userId: ask.user_id });
+    if (!r.ok) return r.error;
+    await announceWebDecision(ids, false, cb.reason, me.name);
+    return `Rejected: ${cb.reason}.`;
+  }
   const r = await decideRepairs(ids, true, "", { name: me.name, userId: ask.user_id }, cb.action === "okd");
   if (!r.ok) return r.error;
-  await announceWebDecision(ids, true, "", me.name);
-  return cb.action === "okd" ? "Approved. The car can still be displayed." : "Approved.";
+  await announceWebDecision(ids, true, "", me.name, cb.action === "okd");
+  return cb.action === "okd" ? "Approved. The car can still be displayed." : "Approved. The car is off display until the repair is done.";
 }
 
 /** The reply to "why reject": rejects the report with that reason. Returns what to tell the person, or null when the message is not an answer to a question. */

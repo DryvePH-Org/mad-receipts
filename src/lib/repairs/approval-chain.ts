@@ -93,7 +93,7 @@ async function chainRanOut(rep: PendingReport, asks: number): Promise<void> {
 }
 
 /** The report was decided (on Telegram, in the app or in the group): every open ask is closed and its message shows who decided. Never throws. */
-export async function closeAsks(jobIds: string[], approve: boolean, by: string, reason: string): Promise<void> {
+export async function closeAsks(jobIds: string[], approve: boolean, by: string, reason: string, canDisplay?: boolean): Promise<void> {
   try {
     const { data: jobs } = await docsDb().from("car_repairs").select("report_id").in("id", jobIds);
     const reports = [...new Set((jobs ?? []).map((j) => j.report_id as string | null).filter((x): x is string => !!x))];
@@ -104,7 +104,7 @@ export async function closeAsks(jobIds: string[], approve: boolean, by: string, 
     await db.from("repair_approval_asks").update({ closed_at: new Date().toISOString() }).in("id", open.map((o) => o.id as string));
     for (const o of open) {
       if (!o.message_id) continue;
-      await editTo(Number(o.chat_id), Number(o.message_id), decidedText(String(o.body ?? "🔧 Repair report"), approve, by, reason)).catch(() => undefined);
+      await editTo(Number(o.chat_id), Number(o.message_id), decidedText(String(o.body ?? "🔧 Repair report"), approve, by, reason, approve ? canDisplay : undefined)).catch(() => undefined);
     }
   } catch (e) { console.warn(`[repair-chain] could not close the asks: ${e instanceof Error ? e.message : "unknown"}`); }
 }

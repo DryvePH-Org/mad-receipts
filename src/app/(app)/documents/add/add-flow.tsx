@@ -15,7 +15,7 @@ import { REQUIRED_DETAILS, type UnitDetailsInput } from "@/lib/docsbible/add-uni
 import type { UnitStatus } from "@/lib/docsbible/add-unit-server";
 import { NativeSelect } from "@/components/ui/native-select";
 import { addUnitAction, finishAddAction, previewAddAction, unitStatusAction } from "../actions";
-import { IMAGE_ACCEPT, prepareImage } from "../upload-photos";
+import { IMAGE_ACCEPT, PAPER_ACCEPT, prepareImage } from "../upload-photos";
 import { UploadDropzone, useUploadQueue } from "../[plate]/bulk-upload";
 
 let photoNo = 0;
@@ -192,7 +192,7 @@ export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { 
               <div className="space-y-2 rounded-lg border p-3 text-sm">
                 <p className="font-medium">Documents (photos of the papers)</p>
                 <p className="text-xs text-muted-foreground">Choose them now and they go into the car&apos;s Google Drive folder, and are scanned, as soon as you save the car. Or add them after saving.</p>
-                <input ref={stagedInput} type="file" accept={IMAGE_ACCEPT} multiple className="sr-only" id="staged-photos" onChange={(e) => { const chosen = Array.from(e.target.files ?? []); setStaged((s) => [...s, ...chosen]); e.target.value = ""; }} />
+                <input ref={stagedInput} type="file" accept={PAPER_ACCEPT} multiple className="sr-only" id="staged-photos" onChange={(e) => { const chosen = Array.from(e.target.files ?? []); setStaged((s) => [...s, ...chosen]); e.target.value = ""; }} />
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => stagedInput.current?.click()}><Camera /> Choose photos</Button>
                   {staged.length > 0 && <span className="text-muted-foreground">{staged.length} {staged.length === 1 ? "photo" : "photos"} chosen</span>}

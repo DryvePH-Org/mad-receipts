@@ -4,8 +4,11 @@ import { ArrowDown, Check } from "lucide-react";
 import type { StageModel } from "@/lib/docs/stage";
 
 /** Where the car is, and the one thing to do next. The same on every visit, so a new person always knows what comes next. */
-export function StageCard({ stage, plate }: { stage: StageModel; plate: string }) {
-  const { steps, next } = stage;
+/** `inOnly`: this person does only the IN documents (Buying): the steps after the approval (Sold folder, handoff to Sir Jep) are Sales' and Documentation's, so they are not shown as theirs. */
+export function StageCard({ stage, plate, inOnly = false }: { stage: StageModel; plate: string; inOnly?: boolean }) {
+  const { steps } = stage;
+  const pastIn = steps.find((s) => s.state === "current")?.group === "out" || steps.every((s) => s.state === "done");
+  const next = inOnly && pastIn ? { title: "Your part is done", body: "The IN documents are approved and the car is ready to market. Sales and Documentation take it from here.", anchor: null } : stage.next;
   const inSteps = steps.filter((s) => s.group === "in"), outSteps = steps.filter((s) => s.group === "out");
   const bar = (list: typeof steps, label: string) => (
     <div className="min-w-0 flex-1">
@@ -25,7 +28,7 @@ export function StageCard({ stage, plate }: { stage: StageModel; plate: string }
   );
   return (
     <section className="space-y-4 rounded-xl p-4 ring-1 ring-foreground/10 sm:p-5" aria-label="Where this car is">
-      <div className="flex flex-col gap-4 lg:flex-row lg:gap-8">{bar(inSteps, "When the car comes in")}{bar(outSteps, "When it is sold")}</div>
+      <div className="flex flex-col gap-4 lg:flex-row lg:gap-8">{bar(inSteps, "When the car comes in")}{!inOnly && bar(outSteps, "When it is sold")}</div>
       <div className="flex items-start gap-3 rounded-lg bg-primary/5 p-3 ring-1 ring-primary/20">
         <ArrowDown className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 flex-1">

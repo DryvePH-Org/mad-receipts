@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followSold, sameBuyerLoose, tabOrder, type SoldRowFacts } from "@/lib/sales/sold-follow";
+import { followSold, sameBuyerLoose, tabOrder, typoSameBuyer, type SoldRowFacts } from "@/lib/sales/sold-follow";
 
 const row = (over: Partial<SoldRowFacts>): SoldRowFacts => ({ tab: "Nov2026_Sold", row: 1, plate: "NIJ6385", status: "RESERVATION", salesman: ["SWEET"], buyer: "INOCENTES V. AMOROSO", agreedPrice: 460000, reservationDate: "2026-10-14", releaseDate: null, financing: "GDFI", ...over });
 
@@ -35,5 +35,16 @@ describe("the same buyer", () => {
     expect(sameBuyerLoose("EDGAR BUTON", "EDGAR ARSONADO BUTON")).toBe(true);
     expect(sameBuyerLoose("HAZEL SAN JUAN", "ANDRELLE S. VICARIO")).toBe(false);
     expect(sameBuyerLoose("PAOLO CUA", "RODRIGO CUA JR.")).toBe(false);
+  });
+});
+
+describe("the same buyer with a typo", () => {
+  it("are the obvious ones of the Data check, and different people are not", () => {
+    expect(typoSameBuyer("JOHN XEDRIC PAZZINAGAN", "JOHN XEDRIC PAZZIUAGAN")).toBe(true);
+    expect(typoSameBuyer("MARYWIN DE GRANO", "MARYNIN DE GRANO")).toBe(true);
+    expect(typoSameBuyer("CARLO FAJARDO", "CARLOS L. FAJARDO JR.")).toBe(true);
+    expect(typoSameBuyer("JAVE MACEDA", "JAN VIKTOR MACEDA")).toBe(false);
+    expect(typoSameBuyer("RODRIGO CUA JR.", "PAOLO CUA")).toBe(false);
+    expect(typoSameBuyer("HAZEL SAN JUAN", "ANDRELLE S. VICARIO")).toBe(false);
   });
 });

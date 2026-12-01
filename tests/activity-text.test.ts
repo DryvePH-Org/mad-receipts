@@ -17,8 +17,8 @@ describe("what the activity history says", () => {
     expect(describeActivity("docs.move_to_sold", { missing: ["Deed"] })).toBe("Moved the folder to Sold with 1 still open");
   });
   it("names the case in words, and a thing it does not know is still readable", () => {
-    expect(describeActivity("docs.set_case", { case: "encumbered_bank" })).toBe("Chose the case: Encumbered to Bank");
-    expect(describeActivity("docs.set_case", { case: "auto" })).toBe("Let the bot suggest the case");
+    expect(describeActivity("docs.set_case", { case: "encumbered_bank" })).toBe("Chose the seller type: Has a bank loan");
+    expect(describeActivity("docs.set_case", { case: "auto" })).toBe("Let the bot suggest the seller type");
     expect(describeActivity("docs.something_new", null)).toBe("Something new");
   });
 });

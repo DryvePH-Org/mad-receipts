@@ -115,7 +115,7 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-xs">
                   {(c.availability === "reserved" || c.availability === "sold") && c.reservedFor.length > 0 && <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-900 dark:bg-blue-500/10 dark:text-blue-200">by {c.reservedFor.join(", ")}{c.reservedOn ? ` · ${c.reservedOn}` : ""}</span>}
-                  {c.repairStatus && <span className="inline-flex items-center gap-1 rounded bg-red-50 px-1.5 py-0.5 text-red-900 dark:bg-red-500/10 dark:text-red-200"><Wrench className="size-3" aria-hidden />{c.repairStatus}</span>}
+                  {c.repairStatus && <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${c.availability === "available" ? "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" : "bg-red-50 text-red-900 dark:bg-red-500/10 dark:text-red-200"}`}><Wrench className="size-3" aria-hidden />{c.repairStatus}</span>}
                   {docs[c.plate] && <Pill tone={docs[c.plate].tone}>{docs[c.plate].label}</Pill>}
                   {c.location && <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5"><MapPin className="size-3" aria-hidden />{c.location}</span>}
                   {spareKeyState(c.spareKey) === "yes" && <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5"><Key className="size-3" aria-hidden />spare key</span>}
