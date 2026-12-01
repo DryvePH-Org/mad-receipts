@@ -1,13 +1,20 @@
 // What MAD sends the sheet grokbot (Docs/SOLD_SHEET_GROKBOT.md): the events, the papers, the details from MAD's records, and the job they become. Pure.
 
-export const KINDS = ["new_sale", "transferred_cr", "transferred_orcr", "release"] as const;
+export const KINDS = ["new_sale", "transferred_cr", "transferred_orcr", "release", "message", "correction"] as const;
 export type SoldSheetKind = (typeof KINDS)[number];
 export const KIND_LABEL: Record<SoldSheetKind, string> = {
   new_sale: "A new sale (fill the row)",
   transferred_cr: "The transferred CR is back",
   transferred_orcr: "The transferred OR/CR is back (docs on hand)",
   release: "Released to the client",
+  message: "A message to the grokbot",
+  correction: "A correction from MAD's records",
 };
+
+/** The cells a correction can set, by what MAD calls them (the grokbot knows their columns: A sales agent, V agreed price, W date sold, X buyer). */
+export const CORRECTABLE = ["sales_agent", "date_sold", "agreed_price", "buyer"] as const;
+export type Correctable = (typeof CORRECTABLE)[number];
+export const CORRECTABLE_LABEL: Record<Correctable, string> = { sales_agent: "Sales agent", date_sold: "Date sold", agreed_price: "Agreed price", buyer: "Buyer" };
 
 export const DOCS = ["cr", "or", "buyer_id", "deed", "secretary_certificate", "release_note", "other"] as const;
 export type SoldSheetDoc = (typeof DOCS)[number];
@@ -19,6 +26,8 @@ export interface SoldSheetDetails {
   released_on?: string | null; released_to?: string | null;
   /** the photos this request sent (folder_files ids): the same photos are not sent twice */
   file_ids?: string[];
+  /** a correction: the cells to write, with their values (a person's message is in `note`) */
+  set?: Partial<Record<Correctable, string | number>>;
 }
 
 export interface JobFile { file_id: string; name: string; doc: SoldSheetDoc; url: string }
@@ -30,6 +39,7 @@ export function jobFields(r: { plate: string; kind: SoldSheetKind; details: Sold
     sales_agent: r.details.sales_agent, date_sold: r.details.date_sold, transmission: r.details.transmission, agreed_price: r.details.agreed_price, buyer_address: r.details.buyer_address,
     note: r.details.note, requested_by: r.requestedBy, files,
     ...(r.kind === "release" ? { released_on: r.details.released_on ?? null, released_to: r.details.released_to ?? null } : {}),
+    ...(r.kind === "correction" ? { set: r.details.set ?? {} } : {}),
   };
 }
 

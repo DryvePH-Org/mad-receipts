@@ -54,6 +54,12 @@ export async function loadAwaitingPrice(): Promise<AwaitingCar[]> {
  */
 export async function countAwaitingPrice(): Promise<number> {
   if (awaitingCount && Date.now() - awaitingCount.at < 30_000) return awaitingCount.n;
+  // every page's menu shows this number: an older one is shown at once and the fresh one is counted for the next page, so no page waits for it
+  if (awaitingCount) { const old = awaitingCount.n; void countNow(); return old; }
+  return countNow();
+}
+
+async function countNow(): Promise<number> {
   const { count, error } = await docsDb().from("docs_units_current").select("id", { count: "exact", head: true }).eq("in_stock", true)
     .or("stock_state.is.null,stock_state.eq.Onhand").or("list_price.is.null,list_price.lte.0").or("reprice.is.null,reprice.lte.0");
   if (error) return awaitingCount?.n ?? 0;

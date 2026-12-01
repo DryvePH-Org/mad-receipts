@@ -27,7 +27,7 @@ export function CarLive({ plate, linked, scanned, busy, canSync = false }: { pla
       } catch { /* a missed look is tried again */ }
     };
     void look();
-    const t = setInterval(look, busy ? 3000 : 6000);
+    const t = setInterval(look, busy ? 3000 : 10_000); // each look is one small read (the car's version number)
     const onShow = () => { if (document.visibilityState === "visible") void look(); };
     document.addEventListener("visibilitychange", onShow);
     return () => { stop = true; clearInterval(t); document.removeEventListener("visibilitychange", onShow); };

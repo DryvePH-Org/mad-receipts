@@ -12,7 +12,7 @@ import { archiveTotal, type ArchiveFile } from "@/lib/docs/payments";
 import { ActivityList } from "./activity-list";
 import { loadCarActivity } from "@/lib/docs/activity";
 import type { ActivityEntry } from "@/lib/docs/activity-text";
-import { approvesOut, isAdmin, isSuper, movesToSold, seesPrivateDocs, seesSales, type Role } from "@/lib/roles";
+import { approvesOut, editsTransfer, isAdmin, isSuper, movesToSold, seesPrivateDocs, seesSales, type Role } from "@/lib/roles";
 import { loadStageApprovals } from "@/lib/docs/stage-approval";
 import { hasWarning, stageApprovalRule } from "@/lib/docs/stage";
 import { getSettings } from "@/lib/data";
@@ -78,6 +78,9 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   // Everything that needs only the plate is asked at the same time as the car itself (it used to be one wave after another, about nine of them).
   const key0 = normalizePlate(plate);
   const admin = createAdminClient();
+  // only the tab that is open needs the Docs Bible row (IN documents and Details): the other tabs do not wait for it
+  const opening = isTab(wanted) ? wanted : "overview";
+  const needsRegister = opening === "documents" || opening === "details";
   const [detail, flow, settings, botWork, scanning, lastScanRow, approvals, scanningOut, scanningTransfer, orRow, transfers, hand, register, receipts, activity, facts] = await Promise.all([
     getCarDetail(plate),
     loadWorkflow(key0).catch(() => ({ workflow: EMPTY_WORKFLOW, details: cleanDetails({}), detailsSaved: false })),
@@ -87,7 +90,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
     docsDb().from("docs_units_current").select("or_expiry").eq("plate_no", key0).maybeSingle(),
     seesSales(user.role) ? loadTransfers(key0) : Promise.resolve(null),
     handoffOf(key0).catch(() => null), // the steps of the transfer are kept on the car's sale record
-    loadRegisterRow(key0).catch(() => null),
+    needsRegister ? loadRegisterRow(key0).catch(() => null) : Promise.resolve(null),
     canUpload ? listCarReceipts(key0, { checkDrive: wanted === "receipts" }).catch(() => []) : Promise.resolve([]),
     loadCarActivity(key0).catch(() => [] as ActivityEntry[]),
     loadCarFacts(key0).catch(() => ({ unit: null, repairs: [] } as CarFacts)),
@@ -181,7 +184,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
       </div>) },
     { key: "documents", label: "IN documents", badge: linked ? `${before.filter((i) => i.present).length}/${before.length}` : null, tone: linked && before.some((i) => !i.present) ? "amber" : "emerald", node: linked ? (
       <div className="space-y-6">
-        <PapersCard approved={!!flow.workflow.approvedAt} data={data} rules={stage.rules} readOnly={!canAct} confirmEdits={data.isAdmin && data.location === "sold"} register={register ? { id: register.id, values: register.values } : null} canEditRegister={canAct} differs={register && car.folder.case_source === "manual" ? registerDiff(car, register.values) : null} />
+        <PapersCard approved={!!flow.workflow.approvedAt} locked={!!flow.workflow.approvedAt && !data.isAdmin} data={data} rules={stage.rules} readOnly={!canAct} confirmEdits={data.isAdmin && data.location === "sold"} register={register ? { id: register.id, values: register.values } : null} canEditRegister={canAct} differs={register && car.folder.case_source === "manual" ? registerDiff(car, register.values) : null} />
         <div className="space-y-6">
           {canAct ? <ApprovalCard isAdmin={data.isAdmin} plate={key} approvedAt={flow.workflow.approvedAt} approvedBy={flow.workflow.approvedByName} marketingNotifiedAt={flow.workflow.marketingNotifiedAt} rule={stage.rules.approve} activity={inActivity} />
             : <Card id="approval"><CardHeader><CardTitle className="flex flex-wrap items-center gap-3">Approval{flow.workflow.approvedAt ? <Pill tone="emerald">Approved</Pill> : <Pill tone="zinc">Not approved yet</Pill>}</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">{flow.workflow.approvedAt && <p className="font-medium">Approved by {flow.workflow.approvedByName ?? "someone"}.</p>}<div className="space-y-1 border-t pt-3"><p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Activity on this car</p><ActivityList entries={inActivity} /></div></CardContent></Card>}
@@ -202,7 +205,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
       <div className="space-y-6">
         <HandoffCard isAdmin={data.isAdmin} canEdit={canTransfer} rules={stage.rules} data={handData} />
         {isSuper(user.role) && <Suspense fallback={null}><SheetPaymentsCard plate={key} /></Suspense>}
-        {user.modules.includes("soldinfo") && <Suspense fallback={null}><SoldInfoCard plate={key} /></Suspense>}
+        {user.modules.includes("soldinfo") && <Suspense fallback={null}><SoldInfoCard plate={key} canEdit={canTransfer && editsTransfer(user.role)} /></Suspense>}
         {data.botMode && linked ? (
           <StagePanel stage="transfer" title="Papers back from the transfer" intro="When Sir Jep gives the originals back: upload the new OR, the new CR, the PNP clearance and the macro-etching. The transfer scanner puts each in its place; Documentation reviews and approves, and the car is ready to release to the buyer." plate={key} items={transferStageItems} loose={transferLoose}
             pending={transferCheck.pending} failed={transferCheck.failed} scanning={scanningTransfer} botName="The transfer scanner" approval={approvals.transfer} rule={stageApprovalRule(transferCheck)} canEdit={canTransfer} canApprove={canTransfer} isAdmin={data.isAdmin} uploadTitle="Upload the papers back from the transfer" uploadDescription="The new OR, the new CR, the PNP clearance and the macro-etching: photos or PDFs, in any order. The transfer scanner puts each in its place." uploader={<TransferUploader plate={key} />} />

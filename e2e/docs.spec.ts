@@ -240,6 +240,10 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   await expect.poll(async () => (await (adminClient() as unknown as { from: (t: string) => any }).from("docs_units_current").select("stock_state").eq("plate_no", "ZZT7001").maybeSingle()).data, { timeout: 15_000 }).toMatchObject({ stock_state: "Sold" }); // eslint-disable-line @typescript-eslint/no-explicit-any
   await docs.goto("/documents/ZZT7001?tab=sale");
   await expect(docs.getByText("Handoff to").first()).toBeVisible();
+  // Documentation can talk to the SOLD INFORMATION sheet grokbot and choose the sale's agent here
+  await expect(docs.getByText("The sheet grokbot").first()).toBeVisible();
+  await expect(docs.getByLabel("Tell the grokbot")).toBeVisible();
+  await expect(docs.getByLabel("Sales agent of this sale")).toBeVisible();
 
   // Documentation hands the papers off; from here only an Admin can correct things, and every correction asks first
   await docs.getByRole("button", { name: /^Handed off to/ }).click(); // nothing is open: the AR saved in the app is optional, so no "Go on anyway" is asked

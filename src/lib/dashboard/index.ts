@@ -3,7 +3,8 @@ import { manilaToday } from "@/lib/dates";
 import type { AppSettings } from "@/lib/deal/settings";
 import { buildBuyDashboard, type BuyDashboard } from "./buy";
 import { buildSellDashboard, type SellDashboard } from "./sell";
-import { BUY_SHEET_ID, listTabInfo, mergeNotes, readTabs, rowLink, SELL_SHEET_ID } from "./sheets";
+import { cacheLife, cacheTag } from "next/cache";
+import { BUY_SHEET_ID, DASHBOARD_TAG, listTabInfo, mergeNotes, readTabs, rowLink, SELL_SHEET_ID } from "./sheets";
 
 export type { BuyDashboard, SellDashboard };
 
@@ -25,7 +26,12 @@ function monthlyTabs(all: string[], years: number[], pattern: RegExp): { tab: st
   }).sort((a, b) => b.year * 12 + b.month - (a.year * 12 + a.month));
 }
 
+// The finished dashboard is kept too (not only the sheet cells): building it reads and works through every month's tab, about 2 seconds each time.
+// "Refresh now" and the sheets' own cache (DASHBOARD_TAG) clear it; the 5-minute run keeps it warm.
 export async function getBuyDashboard(goals: AppSettings["dashboard"]): Promise<BuyDashboard> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 86_400 });
+  cacheTag(DASHBOARD_TAG);
   const today = manilaToday(), year = Number(today.slice(0, 4)), month = Number(today.slice(5, 7));
   const info = await listTabInfo(BUY_SHEET_ID);
   const gid = new Map(info.map((t) => [t.name, t.gid]));
@@ -47,6 +53,9 @@ export async function getBuyDashboard(goals: AppSettings["dashboard"]): Promise<
 }
 
 export async function getSellDashboard(goals: AppSettings["dashboard"]): Promise<SellDashboard> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 86_400 });
+  cacheTag(DASHBOARD_TAG);
   const today = manilaToday(), year = Number(today.slice(0, 4)), month = Number(today.slice(5, 7));
   const years = yearsToRead(today);
   const info = await listTabInfo(SELL_SHEET_ID);

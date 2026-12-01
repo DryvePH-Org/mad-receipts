@@ -119,13 +119,15 @@ async function requireFileModule(fileId: string) {
   return requireModule(stage === "out" ? "upload" : stage === "transfer" ? "transfer" : "documents");
 }
 
-/** A photo of the OUT documents or of the papers back from the transfer, once that stage is approved, is changed only by an Admin (the page locks it too). */
+/** A photo of approved papers (IN, OUT or the papers back from the transfer) is changed only by an Admin; the page locks it too. A late paper can still be added. */
 async function approvedLock(fileId: string, role: Role): Promise<string | null> {
   if (isAdmin(role) || !z.uuid().safeParse(fileId).success) return null;
   const { data } = await createAdminClient().from("folder_files").select("plate_no, stage").eq("id", fileId).maybeSingle();
-  if (!data || (data.stage !== "out" && data.stage !== "transfer")) return null;
-  return (await loadStageApprovals(data.plate_no))[data.stage as "out" | "transfer"] ? "This stage is approved. Ask an Admin to take the approval back first." : null;
+  if (!data) return null;
+  if (data.stage === "out" || data.stage === "transfer") return (await loadStageApprovals(data.plate_no))[data.stage as "out" | "transfer"] ? "This stage is approved. Ask an Admin to take the approval back first." : null;
+  return (await inApproved(data.plate_no)) ? "The IN documents are approved. Ask an Admin to take the approval back first." : null;
 }
+const inApproved = async (plate: string) => !!(await createAdminClient().from("unit_workflow").select("docs_approved_at").eq("plate_no", normalizePlate(plate)).maybeSingle()).data?.docs_approved_at;
 
 export async function setFileTypesAction(fileId: string, types: string[] | null): Promise<Done> {
   const user = await requireFileModule(fileId);
@@ -206,6 +208,7 @@ export async function setCaseAction(plate: string, value: string): Promise<Done>
   if (!p.success) return { ok: false, message: "Bad plate." };
   const caseType = value === "auto" ? null : (CASES as readonly string[]).includes(value) ? (value as CaseType) : undefined;
   if (caseType === undefined) return { ok: false, message: "Unknown case." };
+  if (!isAdmin(user.role) && (await inApproved(p.data))) return { ok: false, message: "The IN documents are approved. Ask an Admin to take the approval back first." };
   return guard<Done>(async () => {
     await setCase(p.data, caseType, user.id);
     if (caseType) await setRegisterClassification(p.data, caseType, user.id).catch(() => undefined);

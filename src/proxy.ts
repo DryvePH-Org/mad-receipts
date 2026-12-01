@@ -69,7 +69,9 @@ function redirectKeepingCookies(request: NextRequest, from: NextResponse, path: 
 
 export const config = {
   matcher: [
-    // api/bot/ (DocsBot's photo uploads) is left out: the proxy would cut a request body over 10 MB, and that route checks its own token
-    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|offline\\.html|manifest\\.webmanifest|api/bot/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // api/bot/ (DocsBot's photo uploads) is left out: the proxy would cut a request body over 10 MB, and that route checks its own token.
+    // api/docs/file/ (every photo) and api/docs/car-state/ (the car page's check every few seconds) are left out too: both check the person themselves,
+    // and the proxy's own login check would add a round trip to each of them.
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|offline\\.html|manifest\\.webmanifest|api/bot/|api/docs/file/|api/docs/car-state/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

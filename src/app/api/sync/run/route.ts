@@ -6,7 +6,8 @@ import { defaultGrokbotDeps } from "@/lib/grokbot/store";
 import { runScheduled } from "@/lib/notify/schedule";
 import { processDueJobs } from "@/lib/sync/process";
 import { getBuyDashboard, getSellDashboard } from "@/lib/dashboard";
-import { DEFAULT_SETTINGS } from "@/lib/deal/settings";
+import { parseSettings } from "@/lib/deal/settings";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 // Called by the scheduler every 5 minutes with CRON_SECRET.
 export async function POST(request: Request) {
@@ -25,7 +26,13 @@ export async function POST(request: Request) {
     // personal Telegram messages: the held ones, the morning digests, the problem alerts
     const notices = await part("notifications", () => runScheduled());
     // the Buy and Sell dashboards read Google Sheets: reading them here keeps their copy fresh in memory, so nobody waits for Google (a deploy empties it)
-    const dashboards = await part("dashboard warm-up", async () => { await Promise.all([getBuyDashboard(DEFAULT_SETTINGS.dashboard), getSellDashboard(DEFAULT_SETTINGS.dashboard)]); return "warm"; });
+    const dashboards = await part("dashboard warm-up", async () => {
+      // with the goals the pages use, so the very copy a person opens is the warm one
+      const { data } = await createAdminClient().from("app_settings").select("config").eq("id", 1).maybeSingle();
+      const goals = parseSettings(data?.config).dashboard;
+      await Promise.all([getBuyDashboard(goals), getSellDashboard(goals)]);
+      return "warm";
+    });
     return Response.json({ ...(summary ?? { error: "receipt jobs failed" }), docs, bots, backup, notices, dashboards });
   } catch (err) {
     console.error(`[sync] run failed: ${err instanceof Error ? err.message : "unknown error"}`);

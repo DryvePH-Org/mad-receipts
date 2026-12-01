@@ -7,6 +7,7 @@ import { PageSkeleton } from "@/components/shared/page-skeleton";
 import { Button } from "@/components/ui/button";
 import { requireModule } from "@/lib/auth";
 import { loadAwaitingPrice } from "@/lib/cars/read";
+import { loadDocsSummaries } from "@/lib/docs/summary";
 import { PriceBoard } from "./price-board";
 
 export default function NewCarsPage() {
@@ -20,7 +21,9 @@ export default function NewCarsPage() {
 
 async function Content() {
   await requireModule("pricing");
-  const cars = await loadAwaitingPrice();
+  const [cars, docs] = await Promise.all([loadAwaitingPrice(), loadDocsSummaries().catch(() => new Map())]);
   if (!cars.length) return <EmptyState icon={CarFront} title="Nothing is waiting for a price" description="Every car in stock has its price. A car added with Add a car shows up here until you price it." action={<Button variant="outline" nativeButton={false} render={<Link href="/cars" />}>Open Car Inventory</Button>} />;
-  return <PriceBoard cars={cars} />;
+  // where each car's papers stand, so a car is not priced blind (one whose papers are still in review says so)
+  const papers = Object.fromEntries(cars.map((c) => { const d = docs.get(c.plate); return [c.plate, d ? { label: d.label, tone: d.tone } : { label: "No documents folder yet", tone: "zinc" as const }]; }));
+  return <PriceBoard cars={cars} papers={papers} />;
 }

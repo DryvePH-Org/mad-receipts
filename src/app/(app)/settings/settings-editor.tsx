@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AskDialog } from "@/components/shared/ask-dialog";
@@ -10,9 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/deal/settings";
 import { cn } from "@/lib/utils";
-import { PrintEditor } from "./print-editor";
-import { ResetPanel } from "./reset-panel";
 import { saveSettings } from "./actions";
+
+// the print layout (the whole receipt paper) and the delete-data panel are big: they load when their tab is opened, not with the page
+const PrintEditor = dynamic(() => import("./print-editor").then((m) => m.PrintEditor), { loading: () => <p className="text-sm text-muted-foreground">Loading the print layout…</p> });
+const ResetPanel = dynamic(() => import("./reset-panel").then((m) => m.ResetPanel), { loading: () => <p className="text-sm text-muted-foreground">Loading…</p> });
 
 type Color = [string, string];
 const TABS = [["colors", "Colors"], ["pay", "Payments and lenders"], ["text", "Notes and phrases"], ["fields", "Fields and rules"], ["reminders", "Reminders"], ["print", "Print and company"], ["data", "Delete data"]] as const;

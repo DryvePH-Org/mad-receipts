@@ -32,6 +32,7 @@ export async function runScheduled(now = new Date()): Promise<Record<string, unk
   await part("repairsBot", async () => (await import("@/lib/repairs/bot/tick")).repairsBotTick(now));
   // SOLD INFORMATION: MAD's copy of the sheet stays current (a copy whose cells did not change writes nothing), and new sales waiting for their passbook details go out
   await part("soldInfoCopy", async () => (await import("@/lib/soldinfo/copy-server")).copySoldInfo());
+  await part("soldInfoSteps", async () => (await (await import("@/lib/soldinfo/steps-sync")).followSheetSteps({ apply: true })).length); // yellow and green rows move MAD's transfer steps forward
   await part("soldInfoRows", async () => (await import("@/lib/soldinfo/auto")).sendWaitingSoldRows(now));
   if (isQuiet(now)) return out; // the morning messages wait for 7:00; they go at their own hour
 

@@ -33,17 +33,15 @@ async function UsersContent() {
   const isAdmin = me.role === "super_admin"; // only a Super Admin makes or changes Admins and Super Admins
 
   const admin = createAdminClient();
-  const [{ data: authUsers, error }, base, extra] = await Promise.all([
+  const [{ data: authUsers, error }, profiles] = await Promise.all([
     admin.auth.admin.listUsers({ perPage: 1000 }),
-    admin.from("profiles").select("id, full_name, role"),
-    admin.from("profiles").select("id, module_grants, module_denies"),
+    admin.from("profiles").select("id, full_name, role, module_grants, module_denies"),
   ]);
-  if (error) return <p className="text-destructive">Could not load users.</p>;
+  if (error || profiles.error) return <p className="text-destructive">Could not load users.</p>;
 
-  const profileById = new Map((base.data ?? []).map((p) => [p.id, p]));
-  // Without the latest database update the access columns do not exist: the page still works, without the Access buttons.
-  const accessReady = !extra.error;
-  const accessById = new Map((extra.data ?? []).map((p) => [p.id, p]));
+  const profileById = new Map((profiles.data ?? []).map((p) => [p.id, p]));
+  const accessReady = true; // the access columns exist since migration 18
+  const accessById = profileById;
   const users = authUsers.users
     .map((u) => {
       const profile = profileById.get(u.id), access = accessById.get(u.id);
@@ -61,7 +59,6 @@ async function UsersContent() {
         <CardTitle className="flex flex-wrap items-center justify-between gap-2">All users ({users.length})<AddUserButton canMakeAdmin={isAdmin} /></CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        {!accessReady && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Per-person access needs the latest database update (migration 18). Roles still work.</p>}
         <ul className="-my-2 divide-y">
           {users.map((u) => (
             <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 py-3">

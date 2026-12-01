@@ -28,7 +28,7 @@ const REG_CHIP: Record<string, string> = { "Yes": "bg-emerald-100 text-emerald-9
  * warning if something needs a look. Click a paper to see its photos large, what the bot read, and to correct it. What a person corrects shows
  * here at once, and Car documents says the same thing (or says it differs and offers to update it).
  */
-export function PapersCard({ approved = false, data, rules, readOnly = false, confirmEdits = false, register, canEditRegister, differs }: { approved?: boolean; confirmEdits?: boolean; data: CarViewData; rules: Rules; readOnly?: boolean; register: { id: string; values: Record<string, string | null> } | null; canEditRegister: boolean; differs: number | null }) {
+export function PapersCard({ approved = false, data, rules, readOnly = false, locked = false, confirmEdits = false, register, canEditRegister, differs }: { approved?: boolean; /** approved, and this person is not an Admin: the papers cannot be changed, a late one can still be added */ locked?: boolean; confirmEdits?: boolean; data: CarViewData; rules: Rules; readOnly?: boolean; register: { id: string; values: Record<string, string | null> } | null; canEditRegister: boolean; differs: number | null }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [reading, setReading] = useState<string | null>(null);
@@ -114,13 +114,14 @@ export function PapersCard({ approved = false, data, rules, readOnly = false, co
           </>}
           </span>
         </CardTitle>
+        {locked && <p className="text-xs text-muted-foreground">Approved: only an Admin can change these papers now (or take the approval back). A paper that was missing can still be added.</p>}
         {data.lastScan && !data.scanning && <p className="text-xs text-muted-foreground" role="status">Last scan: {new Date(data.lastScan.at).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" })} · {data.lastScan.photos} {data.lastScan.photos === 1 ? "photo" : "photos"} · {data.lastScan.ok ? `finished${data.lastScan.seconds !== null ? ` in ${data.lastScan.seconds >= 60 ? `${Math.floor(data.lastScan.seconds / 60)} min ${data.lastScan.seconds % 60} s` : `${data.lastScan.seconds} s`}` : ""}` : `failed${data.lastScan.error ? `: ${data.lastScan.error}` : ""}`}</p>}
         {!readOnly && !rules.scan.allowed && rules.scan.reason && data.files.length > 0 && <p className="text-xs text-muted-foreground">{rules.scan.reason}</p>}
       </CardHeader>
       <CardContent className="space-y-4">
         <div className={`flex flex-col gap-3 rounded-lg p-3 text-sm sm:flex-row sm:flex-wrap sm:items-center ${chosen ? "bg-muted" : "bg-amber-50 text-amber-950 dark:bg-amber-500/10 dark:text-amber-100"}`}>
           <label className="flex items-center gap-2 font-medium">Case
-            <NativeSelect aria-label="Case" className="w-full sm:w-44" value={chosen ? data.caseType : ""} disabled={busy || readOnly} onChange={(e) => choose(e.target.value)}>
+            <NativeSelect aria-label="Case" className="w-full sm:w-44" value={chosen ? data.caseType : ""} disabled={busy || readOnly || locked} onChange={(e) => choose(e.target.value)}>
               {!chosen && <option value="" disabled>Choose the case…</option>}
               {(chosen && !CHOOSABLE_CASES.includes(data.caseType) ? [data.caseType, ...CHOOSABLE_CASES] : CHOOSABLE_CASES).map((c) => <option key={c} value={c}>{CASE_LABELS[c]}</option>)}
             </NativeSelect></label>
@@ -156,7 +157,7 @@ export function PapersCard({ approved = false, data, rules, readOnly = false, co
         open={open !== null && (selectedItem !== null || selectedFiles.length > 0)} onOpenChange={(o) => !o && setOpen(null)}
         title={selectedItem ? selectedItem.label : selectedFiles[0]?.name ?? ""}
         description={selectedItem ? (selectedItem.present ? "The photo of this paper, what the bot read, and what you can change." : "This paper is not in the folder yet.") : "The photo and what the bot read."}
-        files={selectedFiles} busy={busy || data.scanning} readOnly={readOnly} run={run} runNow={runNow}
+        files={selectedFiles} busy={busy || data.scanning} readOnly={readOnly || locked} run={run} runNow={runNow}
         onSetTypes={(id, types) => run(() => setFileTypesAction(id, types))}
         intro={<>
           {selectedItem && !selectedItem.present && !readOnly && <p className="text-sm text-muted-foreground">Add a photo of it with <b>Upload documents</b> at the top of the Papers card, or, if it is in the folder under another type, change that photo&apos;s type from the list <b>Other photos</b>.</p>}

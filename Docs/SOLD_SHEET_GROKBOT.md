@@ -8,6 +8,8 @@ Today staff send photos to the sheet grokbot in Telegram and it writes the **SOL
 | Sales approve a car's **OUT documents** | `new_sale` | the car's own OR and CR (its IN documents), the buyer's ID and the deed (OUT), and the sale from MAD's records (the 2026 Sales Passbook): date sold, agreed price, sales agent, buyer address; the transmission from the car record |
 | The transfer scanner has read the **papers back from the transfer** (Sale and transfer tab) | `transferred_orcr` (the new OR and CR) or `transferred_cr` (the new CR alone) | the new OR and/or CR |
 | Documentation marks the **originals released** | `release` | `released_on` and `released_to`; no photo |
+| Documentation (or an Admin) **writes to you** on the car's Sale and transfer tab | `message` | `note`: what they ask, in their own words; `row`: the car's row as MAD last copied it; no photo |
+| Documentation sets the **sales agent**, or settles a difference between the sheet and MAD | `correction` | `set`: the cells to write and their values; `note`: the same in words; `row` |
 
 The same photos for the same event, or the same release day, are never sent twice. The grokbot writes the sheet exactly as it does now
 (the row rules, the CHANGELOG tab, the colours) and answers MAD with what it did. MAD then copies the tab again and shows the answer on the car's
@@ -72,9 +74,10 @@ makes MAD try again later; a `4xx` fails the job.
 |---|---|
 | `kind` | What happened, the same events staff send in Telegram today: `new_sale` (a sold car: fill A–K, P–S, V, W, X, Z), `transferred_cr` (the transferred CR is back: check its owner against X, highlight yellow or flag), `transferred_orcr` (write "MM/DD/YYYY DOCS ON HAND BY HAN" in AH), `release` (write "MM/DD/YYYY RELEASE TO CLIENT" in AI and highlight green). |
 | `plate` | The car, letters and digits only. For `new_sale` it is the plate MAD knows; read the CR's own plate too and flag a difference. |
-| `row`, `between`, `replace` | Always null / false from MAD for now: follow your rules (the next empty row of the month, never overwrite, never delete). |
+| `row`, `between`, `replace` | For the events: null / false, follow your rules (the next empty row of the month, never overwrite, never delete). For `message` and `correction`: `row` is the car's row as MAD last copied it (check the plate in E before writing). |
 | `sales_agent`, `date_sold`, `transmission`, `agreed_price`, `buyer_address` | What staff told you in the chat, now from MAD's records (null when MAD does not know it). `date_sold` is `YYYY-MM-DD` (write it as MM/DD/YYYY). `agreed_price` is a number of pesos or null (then use the amount written on the CR/OR, or flag it). `buyer_address` null means: use the buyer's ID. |
-| `note` | Null for now. |
+| `note` | `message`: what the person asks, in their words: do it, or say plainly why not. `correction`: the same request in words. Null for the other kinds. |
+| `set` | `correction` only: `{ "sales_agent": "SWEET", "date_sold": "2026-11-26", "agreed_price": 1000000, "buyer": "EDGAR ARSONADO BUTON" }` (any of the four). Write each in the car's row (`row`; find the plate when it is null): A the sales agent, W the date sold (MM/DD/YYYY), V the agreed price (₱x,xxx.00), X the buyer. Answer `did: "updated"` with the cells in `changes`. |
 | `released_on`, `released_to` | `release` only: the day the originals went out (`YYYY-MM-DD`) and to whom (the buyer, or the financing company). |
 | `files[].doc` | What MAD's scanner found the photo to be: `cr`, `or`, `buyer_id`, `deed`, `secretary_certificate`. Read every photo anyway. |
 | `files[].url` | A signed link to the photo as a JPEG (Google's preview of the file in the car's Drive folder, at most 1600 px). No login or header is needed; each link works for **90 minutes**, so download them early. A job that waited longer than that has stale links: answer `ok: false` with "links expired". |

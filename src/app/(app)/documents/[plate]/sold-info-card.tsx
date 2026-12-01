@@ -6,8 +6,8 @@ import { formatDate } from "@/lib/dates";
 import { rowLink, SOLD_INFO_SHEET_ID } from "@/lib/dashboard/sheets";
 import { soldInfoOf, type SoldInfoView } from "@/lib/soldinfo/copy-server";
 import { SOLD_INFO_TAB_GID } from "@/lib/soldinfo/parse";
-import { SoldSheetRequests } from "../../sold-info/requests-list";
-import { loadSoldSheetRequests } from "@/lib/soldinfo/requests";
+import { loadSheetChat, madSalesAgent, salesAgents, sheetVsMad } from "@/lib/soldinfo/chat";
+import { SheetChat } from "./sheet-chat";
 import { pesoAmount } from "@/lib/rules/money";
 
 const STATE: Record<SoldInfoView["state"], { label: string; tone: Tone }> = {
@@ -19,8 +19,11 @@ const peso = (n: number) => pesoAmount(n, 2);
  * The car's row of the SOLD INFORMATION sheet (SOLD - FOR TRANSFER), as MAD last copied it, and what MAD sent the sheet grokbot for it. Nothing is typed here:
  * approving the OUT documents, the transfer papers being read and marking the originals released send the grokbot what it needs by themselves.
  */
-export async function SoldInfoCard({ plate }: { plate: string }) {
-  const [rows, sent] = await Promise.all([soldInfoOf(plate).catch(() => []), loadSoldSheetRequests(plate, 5).catch(() => [])]);
+export async function SoldInfoCard({ plate, canEdit = false }: { plate: string; /** Documentation and the Admins: talk to the sheet grokbot, set the sales agent */ canEdit?: boolean }) {
+  const [rows, lines, diffs, agent, agents] = await Promise.all([
+    soldInfoOf(plate).catch(() => []), loadSheetChat(plate).catch(() => []), sheetVsMad(plate).catch(() => []),
+    madSalesAgent(plate).catch(() => null), canEdit ? salesAgents().catch(() => []) : Promise.resolve([]),
+  ]);
   return (
     <>
     {rows.length > 0 && (
@@ -45,15 +48,7 @@ export async function SoldInfoCard({ plate }: { plate: string }) {
       </CardContent>
     </Card>
     )}
-    {sent.length > 0 && (
-      <Card id="sold-sheet-sent">
-        <CardHeader><CardTitle>Sent to the SOLD INFORMATION sheet</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-sm text-muted-foreground">Sent by MAD itself when the OUT documents were approved, the transfer papers were read, or the originals were released. The sheet grokbot writes the sheet.</p>
-          <SoldSheetRequests plate={plate} limit={5} />
-        </CardContent>
-      </Card>
-    )}
+    {(rows.length > 0 || lines.length > 0 || canEdit) && <SheetChat plate={plate} lines={lines} agents={agents} agent={agent} diffs={diffs} canEdit={canEdit} />}
     </>
   );
 }
