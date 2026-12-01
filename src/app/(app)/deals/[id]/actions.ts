@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { requireAdmin, requireModule, requireRole } from "@/lib/auth";
+import { requireAdmin, requireModule, requireSuper } from "@/lib/auth";
 import { totals } from "@/lib/deal/math";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Json } from "@/lib/supabase/database.types";
@@ -93,7 +93,7 @@ const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
  * what it was before. A payment is changed with editReceipt.
  */
 export async function editDeal(dealId: string, v: Record<string, string>): Promise<AdminResult> {
-  const user = await requireRole("super_admin");
+  const user = await requireSuper();
   await requireModule("deals");
   if (!uuid(dealId)) return { ok: false, error: "That deal was not found." };
   const db = createAdminClient();
@@ -187,7 +187,7 @@ export async function editDeal(dealId: string, v: Record<string, string>): Promi
  * saved first). The amount is moved out of "paid before the first receipt", so the balance does not change.
  */
 export async function addEarlierReceipt(dealId: string, v: Record<string, string>): Promise<AdminResult> {
-  const user = await requireRole("super_admin");
+  const user = await requireSuper();
   await requireModule("deals");
   if (!uuid(dealId)) return { ok: false, error: "That deal was not found." };
   const db = createAdminClient();
@@ -213,7 +213,7 @@ export async function addEarlierReceipt(dealId: string, v: Record<string, string
 
 /** Super Admin only: corrects one saved receipt (its number, its date and the amount of each payment). The balances of the deal are re-counted. */
 export async function editReceipt(receiptId: string, v: Record<string, string>): Promise<AdminResult> {
-  const user = await requireRole("super_admin");
+  const user = await requireSuper();
   await requireModule("deals");
   if (!uuid(receiptId)) return { ok: false, error: "That receipt was not found." };
   const db = createAdminClient();

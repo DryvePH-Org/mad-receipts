@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageSkeleton } from "@/components/shared/page-skeleton";
 import { Button } from "@/components/ui/button";
-import { requireModule, requireRole } from "@/lib/auth";
+import { requireModule, requireAdmin } from "@/lib/auth";
 import { loadTidy } from "@/lib/cars/tidy-server";
 import { TidyBoard } from "./tidy-board";
 
@@ -19,7 +19,7 @@ export default function TidyPage() {
 
 async function Content() {
   await requireModule("cars");
-  await requireRole("super_admin", "admin"); // the Admins change the details of a car
+  await requireAdmin(); // the Admins change the details of a car
   const items = await loadTidy();
   return <TidyBoard items={items} />;
 }

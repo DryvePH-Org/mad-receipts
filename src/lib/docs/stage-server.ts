@@ -16,8 +16,8 @@ export function stageInputOf(car: Car, workflow: { approvedAt: string | null; ha
     filesTotal: car.files.length, pending: car.pending, failed: car.files.filter((f) => f.read_status === "failed").length, scanning,
     flaggedFiles: flagged,
     missingBefore: car.checklist.items.filter((i) => i.stage === "available" && !i.present && !i.optional).length,
-    missingSold: car.checklist.items.filter((i) => i.stage === "sold" && !i.present && !i.optional).length, // the AR saved in the app is optional: it never holds a car back
-    hasDeal: !!car.folder.deal_id || car.checklist.items.some((i) => i.key === "ack"), // an AR, or a sale recorded by hand
+    missingSold: car.checklist.items.filter((i) => i.stage === "sold" && !i.present && !i.optional).length,
+    hasDeal: !!car.folder.deal_id || car.hasSale, // an AR deal, or a sale record
     approved: !!workflow.approvedAt, caseChosen: car.folder.case_source === "manual", handoffAt: workflow.handoffAt, returnedAt: workflow.handoffReturnedAt,
     receiver: settings.print.transmittalReceiver || "the receiver",
   };

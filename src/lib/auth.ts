@@ -73,6 +73,13 @@ export async function requireModule(id: ModuleId): Promise<CurrentUser> {
   return user;
 }
 
+/** 403 unless the signed-in user has this module AND their role may do this (a helper of roles.ts): a module hidden on the Users page closes its actions too. */
+export async function requireModuleFor(id: ModuleId, may: (role: Role) => boolean): Promise<CurrentUser> {
+  const user = await requireModule(id);
+  if (!may(user.role)) forbidden();
+  return user;
+}
+
 /** 403 unless the signed-in user has at least one of these modules. */
 export async function requireAnyModule(...ids: ModuleId[]): Promise<CurrentUser> {
   const user = await requireUser();

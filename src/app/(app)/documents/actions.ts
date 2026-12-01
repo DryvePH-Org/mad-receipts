@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { autoSoldSheetQuietly } from "@/lib/soldinfo/auto";
 import { z } from "zod";
-import { requireModule, requireAdmin, requireAnyModule, requireRole } from "@/lib/auth";
-import { isAdmin } from "@/lib/roles";
+import { requireModule, requireModuleFor, requireAdmin, requireAnyModule } from "@/lib/auth";
+import { approvesOut, isAdmin, movesToSold, type Role } from "@/lib/roles";
 import { deleteArchiveFile } from "@/lib/docs/archive";
 import { removeFile, resetFile, editReading, reviewFlag, chooseFolder, defaultDocsDeps, docsErrorText, linkFolder, previewCarFolder, type FolderPreview, moveToSold, readPending, refreshFolders, scanFolder, setCase, setFileTypes, type MoveResult, type ReadProgress } from "@/lib/docs/service";
 import { CASES, CHOOSABLE, type CaseType, type DocType } from "@/lib/docs/types";
@@ -119,8 +119,17 @@ async function requireFileModule(fileId: string) {
   return requireModule(stage === "out" ? "upload" : stage === "transfer" ? "transfer" : "documents");
 }
 
+/** A photo of the OUT documents or of the papers back from the transfer, once that stage is approved, is changed only by an Admin (the page locks it too). */
+async function approvedLock(fileId: string, role: Role): Promise<string | null> {
+  if (isAdmin(role) || !z.uuid().safeParse(fileId).success) return null;
+  const { data } = await createAdminClient().from("folder_files").select("plate_no, stage").eq("id", fileId).maybeSingle();
+  if (!data || (data.stage !== "out" && data.stage !== "transfer")) return null;
+  return (await loadStageApprovals(data.plate_no))[data.stage as "out" | "transfer"] ? "This stage is approved. Ask an Admin to take the approval back first." : null;
+}
+
 export async function setFileTypesAction(fileId: string, types: string[] | null): Promise<Done> {
   const user = await requireFileModule(fileId);
+  { const lock = await approvedLock(fileId, user.role); if (lock) return { ok: false, message: lock }; }
   const id = z.uuid().safeParse(fileId);
   if (!id.success) return { ok: false, message: "Bad file." };
   const chosen = types ? types.filter((t): t is DocType => (CHOOSABLE as string[]).includes(t)) : null;
@@ -142,6 +151,7 @@ const patchSchema = z.object({
 /** The staff correct what the bot read on one document of a photo. */
 export async function editReadingAction(fileId: string, index: number, patch: unknown): Promise<Done> {
   const user = await requireFileModule(fileId);
+  { const lock = await approvedLock(fileId, user.role); if (lock) return { ok: false, message: lock }; }
   const id = z.uuid().safeParse(fileId), p = patchSchema.safeParse(patch);
   if (!id.success || !p.success || !Number.isInteger(index) || index < 0 || index > 9) return { ok: false, message: "Bad request." };
   return guard<Done>(async () => {
@@ -154,6 +164,7 @@ export async function editReadingAction(fileId: string, index: number, patch: un
 /** Read one photo again from scratch. */
 export async function rescanFileAction(fileId: string): Promise<Done> {
   const user = await requireFileModule(fileId);
+  { const lock = await approvedLock(fileId, user.role); if (lock) return { ok: false, message: lock }; }
   const id = z.uuid().safeParse(fileId);
   if (!id.success) return { ok: false, message: "Bad file." };
   return guard<Done>(async () => {
@@ -166,6 +177,7 @@ export async function rescanFileAction(fileId: string): Promise<Done> {
 /** Remove a photo from the car's folder (Drive trash, restorable for 30 days). Documentation and Admin work in this module; the server asks for the module again. */
 export async function removeFileAction(fileId: string): Promise<Done> {
   const user = await requireFileModule(fileId);
+  { const lock = await approvedLock(fileId, user.role); if (lock) return { ok: false, message: lock }; }
   const id = z.uuid().safeParse(fileId);
   if (!id.success) return { ok: false, message: "Bad file." };
   return guard<Done>(async () => {
@@ -178,6 +190,7 @@ export async function removeFileAction(fileId: string): Promise<Done> {
 /** "Checked, this is fine" on a warning (or take it back). */
 export async function reviewFlagAction(fileId: string, flag: string, accept: boolean): Promise<Done> {
   const user = await requireFileModule(fileId);
+  { const lock = await approvedLock(fileId, user.role); if (lock) return { ok: false, message: lock }; }
   const id = z.uuid().safeParse(fileId);
   if (!id.success || typeof flag !== "string" || !flag || flag.length > 300) return { ok: false, message: "Bad request." };
   return guard<Done>(async () => {
@@ -227,7 +240,7 @@ export async function chooseFolderAction(plate: string, folderId: string): Promi
 }
 
 export async function moveToSoldAction(plate: string, confirmIncomplete: boolean): Promise<MoveResult> {
-  const user = await requireRole("super_admin", "admin", "sales", "documentation");
+  const user = await requireModuleFor("upload", movesToSold);
   const p = plateSchema.safeParse(plate);
   if (!p.success) return { ok: false, error: "Bad plate." };
   return guard<MoveResult>(async () => {
@@ -480,8 +493,7 @@ export async function deleteArchiveFileAction(fileId: string): Promise<Done> {
 
 /** The OUT documents are reviewed and approved by Sales (and the Admins). With `moveToSold`, the car's folder moves to Sold at the same time (Sales and Documentation). */
 export async function approveOutAction(plate: string, confirmIncomplete: boolean, moveToSoldToo: boolean): Promise<StepOutcome> {
-  const user = await requireRole("super_admin", "admin", "sales");
-  await requireModule("upload");
+  const user = await requireModuleFor("upload", approvesOut);
   const p = plateSchema.safeParse(plate);
   if (!p.success) return { ok: false, message: "Bad plate." };
   return guard<StepOutcome>(async () => {
@@ -557,6 +569,7 @@ export async function setStageFileTypeAction(fileId: string, stage: "out" | "tra
   const admin = createAdminClient();
   const { data: file } = await admin.from("folder_files").select("id, plate_no, stage, archive").eq("id", fileId).maybeSingle();
   if (!file || file.stage !== stage) return { ok: false, message: "That file was not found." };
+  if (!isAdmin(user.role) && (await loadStageApprovals(file.plate_no))[stage]) return { ok: false, message: "This stage is approved. Ask an Admin to take the approval back first." };
   return guard<Done>(async () => {
     if (stage === "out") {
       if (!(["buyer_id", "deed_to_buyer", "acknowledgement_receipt", "other"] as string[]).includes(value)) return { ok: false as const, message: "Choose one of the papers." };

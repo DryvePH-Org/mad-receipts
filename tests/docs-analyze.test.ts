@@ -15,18 +15,17 @@ const OWNER = "LIM, MARIA LEONILA";
 const types = (a: ReturnType<typeof analyze>, i: number) => a.files[i].types;
 
 describe("the AR on the checklist is a photo of the physical copy", () => {
-  it("the AR photo line needs the photo; the receipt saved in the app is a separate line that is never required", () => {
-    const none = checklist("clean", analyze([], folder, { ...deal, hasReceipt: true }).files, { ...deal, hasReceipt: true });
-    expect(none.items.find((i) => i.key === "ack")).toMatchObject({ present: true, optional: true });
+  it("the AR is only the photo of the physical copy: a receipt saved in the app is not a line of the checklist", () => {
+    const none = checklist("clean", analyze([], folder, { ...deal, hasReceipt: true }).files);
+    expect(none.items.find((i) => i.key === "ack")).toBeUndefined();
     expect(none.items.find((i) => i.key === "ack_photo")?.present).toBe(false);
     expect(none.missing.map((m) => m.key)).toContain("ack_photo");
     const photoOnly = analyze([file([det("acknowledgement_receipt", { buyerName: "Juan Dela Cruz", documentNumber: "2516" })])], folder, { ...deal, hasReceipt: false });
-    const withPhoto = checklist("clean", photoOnly.files, { ...deal, hasReceipt: false });
+    const withPhoto = checklist("clean", photoOnly.files);
     expect(withPhoto.items.find((i) => i.key === "ack_photo")?.present).toBe(true);
     expect(withPhoto.items.find((i) => i.key === "ack_photo")?.fileIds.length).toBe(1);
-    expect(withPhoto.items.find((i) => i.key === "ack")?.present).toBe(false);
-    // with no sale linked there is no receipt line, but the photo line is always there
-    const unlinked = checklist("clean", analyze([], folder, { ...deal, linked: false, hasReceipt: false }).files, { ...deal, linked: false, hasReceipt: false });
+    // with or without a sale linked, the photo line is always there
+    const unlinked = checklist("clean", analyze([], folder, { ...deal, linked: false, hasReceipt: false }).files);
     expect(unlinked.items.find((i) => i.key === "ack")).toBeUndefined();
     expect(unlinked.items.find((i) => i.key === "ack_photo")).toBeTruthy();
   });
@@ -151,7 +150,7 @@ describe("the checklist", () => {
   ];
   it("a clean car needs OR, CR, owner ID and the deed; the sold extras come on top", () => {
     const a = analyze(clean, folder, deal);
-    const c = checklist("clean", a.files, deal);
+    const c = checklist("clean", a.files);
     expect(c.items.filter((i) => i.stage === "available" && !i.optional).every((i) => i.present)).toBe(true);
     expect(c.missing.map((m) => m.key)).toEqual(["ack_photo", "buyer_id", "deed_to_buyer"]); // the AR is there: the deal has a saved receipt
     expect(c.complete).toBe(false);
@@ -159,22 +158,22 @@ describe("the checklist", () => {
   it("complete once the buyer's ID and the signed deed are uploaded and the deal has a saved receipt", () => {
     const more = [...clean, file([det("government_id", { holderName: "Juan Dela Cruz" })]), file([det("deed_of_sale", { sellerName: OWNER, buyerName: "Juan Dela Cruz" })]), file([det("acknowledgement_receipt", { buyerName: "Juan Dela Cruz" })])];
     const a = analyze(more, folder, deal);
-    expect(checklist("clean", a.files, deal).complete).toBe(true);
+    expect(checklist("clean", a.files).complete).toBe(true);
     // the AR is its photo: without the photo it is missing (a saved receipt does not replace it), with the photo it is complete
     const noAr = more.filter((f) => !f.detections?.some((d) => d.type === "acknowledgement_receipt"));
-    expect(checklist("clean", analyze(noAr, folder, deal).files, deal).missing.map((m) => m.key)).toEqual(["ack_photo"]);
+    expect(checklist("clean", analyze(noAr, folder, deal).files).missing.map((m) => m.key)).toEqual(["ack_photo"]);
     const noReceipt = { ...deal, hasReceipt: false };
-    expect(checklist("clean", analyze(more, folder, noReceipt).files, noReceipt).missing).toEqual([]);
+    expect(checklist("clean", analyze(more, folder, noReceipt).files).missing).toEqual([]);
   });
   it("each case asks for its own papers", () => {
     const a = analyze(clean, folder, deal);
-    expect(checklist("encumbered", a.files, deal).missing.map((m) => m.key)).toEqual(["chattel_cancellation", "promissory_note", "ack_photo", "buyer_id", "deed_to_buyer"]);
-    expect(checklist("repo_bank", a.files, deal).missing.map((m) => m.key)).toEqual(["chattel_cancellation", "promissory_note", "secretary_certificate", "secretary_id", "ack_photo", "buyer_id", "deed_to_buyer"]);
-    expect(checklist("company", a.files, deal).missing.map((m) => m.key)).toEqual(["representative_id", "secretary_certificate", "secretary_id", "board_resolution", "ack_photo", "buyer_id", "deed_to_buyer"]);
+    expect(checklist("encumbered", a.files).missing.map((m) => m.key)).toEqual(["chattel_cancellation", "promissory_note", "ack_photo", "buyer_id", "deed_to_buyer"]);
+    expect(checklist("repo_bank", a.files).missing.map((m) => m.key)).toEqual(["chattel_cancellation", "promissory_note", "secretary_certificate", "secretary_id", "ack_photo", "buyer_id", "deed_to_buyer"]);
+    expect(checklist("company", a.files).missing.map((m) => m.key)).toEqual(["representative_id", "secretary_certificate", "secretary_id", "board_resolution", "ack_photo", "buyer_id", "deed_to_buyer"]);
   });
   it("a duplicate photo does not count twice but the document still counts", () => {
     const a = analyze([file([det("certificate_of_registration", { documentNumber: "1" })]), file([det("certificate_of_registration", { documentNumber: "1" })])], folder, deal);
-    const item = checklist("clean", a.files, deal).items.find((i) => i.key === "certificate_of_registration")!;
+    const item = checklist("clean", a.files).items.find((i) => i.key === "certificate_of_registration")!;
     expect(item.present).toBe(true);
     expect(item.fileIds).toEqual([a.files[0].id]);
   });
@@ -196,17 +195,17 @@ describe("the new papers and the two kinds of deed", () => {
     expect(types(a, 0)).toEqual(["deed_to_buyer"]);
   });
   it("extra papers show on the checklist only when one is in the folder, and are never missing", () => {
-    const none = checklist("clean", analyze([file([det("official_receipt")])], folder, deal).files, deal);
+    const none = checklist("clean", analyze([file([det("official_receipt")])], folder, deal).files);
     expect(none.items.some((i) => i.key === "spa")).toBe(false);
     const a = analyze([file([det("spa")]), file([det("ex_oficio_sheriff")]), file([det("sec_document")]), file([det("deed_of_sale", { sellerName: OWNER, buyerName: "Manila Auto Display", deedKind: "closed" })])], folder, deal);
-    const list = checklist("clean", a.files, deal);
+    const list = checklist("clean", a.files);
     for (const key of ["spa", "ex_oficio_sheriff", "sec_document", "deed_closed"]) expect(list.items.find((i) => i.key === key)).toMatchObject({ present: true, optional: true });
     expect(list.missing.map((i) => i.key)).not.toContain("spa");
     expect(types(a, 0)).toEqual(["spa"]);
   });
   it("both kinds of encumbered case need the cancellation and the promissory note", () => {
     for (const c of ["encumbered", "encumbered_bank", "encumbered_financing"] as const) {
-      const keys = checklist(c, [], deal).missing.map((i) => i.key);
+      const keys = checklist(c, []).missing.map((i) => i.key);
       expect(keys).toEqual(expect.arrayContaining(["chattel_cancellation", "promissory_note"]));
     }
   });
@@ -215,12 +214,12 @@ describe("the new papers and the two kinds of deed", () => {
 describe("the one-word status", () => {
   const ok = (type: Detection["type"]) => file([det(type)]);
   it("unlinked, to read, to check, missing, complete", () => {
-    const a = analyze([ok("official_receipt")], folder, deal), c = checklist("clean", a.files, deal);
+    const a = analyze([ok("official_receipt")], folder, deal), c = checklist("clean", a.files);
     expect(folderStatus(c, a.files, 0, false).key).toBe("unlinked");
     expect(folderStatus(c, a.files, 2, true)).toMatchObject({ key: "unread", label: "2 to read" });
     expect(folderStatus(c, a.files, 0, true).key).toBe("missing");
     const flagged = analyze([file([det("government_id", { holderName: "Nobody" })])], folder, deal);
-    expect(folderStatus(checklist("clean", flagged.files, deal), flagged.files, 0, true).key).toBe("review");
+    expect(folderStatus(checklist("clean", flagged.files), flagged.files, 0, true).key).toBe("review");
   });
 });
 
@@ -276,7 +275,7 @@ describe("more from the real folders", () => {
     const noAr = { buyerName: null, hasReceipt: false, linked: false };
     const a = analyze([f([det("deed_of_sale", { buyerName: "Rochelle Tamundong", sellerName: OWNER })]), f([det("government_id", { holderName: "TAMUNDONG, ROCHELLE G" })])], folder, noAr);
     expect([types(a, 0)[0], types(a, 1)[0]]).toEqual(["deed_to_buyer", "buyer_id"]);
-    expect(checklist("clean", a.files, noAr).items.map((i) => i.key)).not.toContain("ack");
+    expect(checklist("clean", a.files).items.map((i) => i.key)).not.toContain("ack");
   });
 });
 
@@ -339,13 +338,13 @@ describe("the stencil", () => {
   const stencil = () => file([det("stencil", { chassisNo: "PAEA13RJRRA001156" })]);
   it("is on the checklist for every case, and never counts as missing", () => {
     for (const c of ["clean", "encumbered", "repo_bank", "company"] as const) {
-      const item = checklist(c, analyze([], folder, deal).files, deal).items.find((i) => i.key === "stencil");
+      const item = checklist(c, analyze([], folder, deal).files).items.find((i) => i.key === "stencil");
       expect(item).toMatchObject({ optional: true, present: false, stage: "available" });
-      expect(checklist(c, analyze([], folder, deal).files, deal).missing.some((m) => m.key === "stencil")).toBe(false);
+      expect(checklist(c, analyze([], folder, deal).files).missing.some((m) => m.key === "stencil")).toBe(false);
     }
   });
   it("is present once a stencil photo is in the folder", () => {
-    const list = checklist("clean", analyze([stencil()], folder, deal).files, deal);
+    const list = checklist("clean", analyze([stencil()], folder, deal).files);
     expect(list.items.find((i) => i.key === "stencil")?.present).toBe(true);
   });
   it("is compared with the papers: a chassis number that differs from the CR raises a warning on both", () => {

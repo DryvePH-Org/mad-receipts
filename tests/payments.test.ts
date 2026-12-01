@@ -33,8 +33,9 @@ describe("the car and its payment archive", () => {
   });
   it("a sale recorded by hand asks for the sold papers like an AR does; with no sale and no AR the checklist leaves them out", () => {
     const sold = buildCar(folder, [], { buyerName: "JUAN DELA CRUZ", hasReceipt: false, linked: true });
-    expect(sold.checklist.items.map((i) => i.key)).toEqual(expect.arrayContaining(["ack", "buyer_id", "deed_to_buyer"]));
+    expect(sold.checklist.items.map((i) => i.key)).toEqual(expect.arrayContaining(["ack_photo", "buyer_id", "deed_to_buyer"]));
+    expect(sold.hasSale).toBe(true);
     const none = buildCar(folder, [], { buyerName: null, hasReceipt: false });
-    expect(none.checklist.items.some((i) => i.key === "ack")).toBe(false);
+    expect(none.hasSale).toBe(false);
   });
 });

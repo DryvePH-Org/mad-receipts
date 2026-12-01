@@ -152,7 +152,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   const buyerName = data.deal?.buyerName ?? sale?.buyer ?? null;
   // the OUT documents and the papers back from the transfer, for the shared panel
   const warned = new Set(car.analysis.files.filter(hasWarning).map((r) => r.id)); // the same count the server uses before an approval
-  const outStageItems: StageItem[] = items.filter((i) => i.stage === "sold" && i.key !== "ack").map((i) => ({
+  const outStageItems: StageItem[] = items.filter((i) => i.stage === "sold").map((i) => ({
     key: i.key, label: i.label, present: i.present, files: i.fileIds.map((id) => fileOf.get(id)).filter((f): f is NonNullable<typeof f> => !!f).map(fileView),
     // the deed line says whether the deed is notarized
     tag: i.key === "deed_to_buyer" && i.present ? deedTag(i.fileIds.flatMap((id) => detectionsOf(fileOf.get(id)?.details ?? null) ?? []).filter((d) => d.type === "deed_of_sale")) : undefined,

@@ -69,13 +69,15 @@ export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { 
     setLooking(false);
   }
 
+  /** The plate a batch of photos is filed under: fixed when the batch starts, so a plate typed during an upload never takes the rest of the photos. */
+  const batchPlate = useRef(plate);
   /** The photos go into the car's Drive folder (made if needed), two at a time, and the scan starts when the last one is in. */
   const queue = useUploadQueue({
     concurrency: 2,
     process: async (original) => {
       const file = await prepareImage(original);
       const body = new FormData();
-      body.set("plate", plate);
+      body.set("plate", batchPlate.current);
       body.set("file", file, "photo.jpg");
       body.set("label", `doc${++photoNo}`);
       const res = await fetch("/api/docs/add", { method: "POST", body });
@@ -83,10 +85,15 @@ export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { 
       if (!res.ok || !json.result) throw new Error(json.error ?? `The upload failed (error ${res.status}). Try again.`);
       return { types: json.result.types, flags: json.result.flags, message: json.result.readStatus === "failed" ? "Saved in the folder. It could not be read yet; it will be read again." : undefined };
     },
-    onFinished: async (saved) => { if (saved > 0) await finishAddAction(plate).catch(() => undefined); setFinished(plate); },
+    onFinished: async (saved) => { const p = batchPlate.current; if (saved > 0) await finishAddAction(p).catch(() => undefined); setFinished(p); },
   });
   /** Photos chosen before the car was saved, or added after. */
-  function send(files: File[]) { if (files.length && preview && preview.state !== "invalid" && preview.state !== "several") { setFinished(null); queue.add(files); } }
+  function send(files: File[]): boolean {
+    if (!files.length || !preview || preview.state === "invalid" || preview.state === "several") return false;
+    if (!queue.busy) batchPlate.current = plate;
+    setFinished(null); queue.add(files);
+    return true;
+  }
   // the plate is looked up by itself as it is typed (the folder, and whether the car is already in MAD): there is no Check button
   useEffect(() => {
     if (plate.replace(/[^A-Za-z0-9]/g, "").length < 5) { setPreview(null); setUnit(null); return; }
@@ -94,6 +101,8 @@ export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { 
     return () => clearTimeout(t);
   }, [plate]); // eslint-disable-line react-hooks/exhaustive-deps
   const ready = preview && (preview.state === "existing" || preview.state === "new");
+  // the car was saved before its folder was settled: the chosen photos go as soon as it is
+  useEffect(() => { if (saved && ready && staged.length && send(staged)) setStaged([]); }, [saved, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const inBible = !!unit && (unit.exists && !again || !!saved);
   const set = (k: keyof UnitDetailsInput, v: string) => { setDetails((d) => ({ ...d, [k]: v })); setErrors((e) => { const { [k]: _gone, ...rest } = e; void _gone; return rest; }); };
 
@@ -101,7 +110,7 @@ export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { 
     setSaving(true); setFormError(null);
     const r = await addUnitAction(plate, details, again);
     setSaving(false);
-    if (r.ok) { setSaved(r.plate); if (staged.length) { const files = staged; setStaged([]); send(files); } return; }
+    if (r.ok) { setSaved(r.plate); if (staged.length && send(staged)) setStaged([]); return; } // photos that cannot go yet (the folder is not settled) stay chosen, and go once it is
     setErrors(r.errors ?? {}); setFormError(r.message);
   }
   // every detail follows its standard format: the pick lists, the capitals, and what will be saved is shown while typing
@@ -136,10 +145,12 @@ export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { 
           <div className="max-w-xs space-y-1.5">
             <Label htmlFor="add-plate">Plate number *</Label>
             <div className="relative">
-              <Input id="add-plate" value={plate} autoComplete="off" autoCapitalize="characters" placeholder="e.g. NKF 4771" className="pr-9" onChange={(e) => { setPlate(formatPlate(e.target.value)); setSaved(null); setFinished(null); }} />
+              <Input id="add-plate" value={plate} disabled={queue.busy} autoComplete="off" autoCapitalize="characters" placeholder="e.g. NKF 4771" className="pr-9" onChange={(e) => { setPlate(formatPlate(e.target.value)); setSaved(null); setFinished(null); }} />
               {looking && <Loader2 className="absolute top-2.5 right-3 size-4 animate-spin text-muted-foreground" aria-label="Looking" />}
             </div>
+            {queue.busy && <p className="text-xs text-muted-foreground">The plate is locked while the photos upload, so none goes to another car.</p>}
           </div>
+          {saved && staged.length > 0 && !ready && <p className="flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {staged.length} {staged.length === 1 ? "photo is" : "photos are"} waiting: they go into the car&apos;s folder as soon as it is settled below.</p>}
           {preview && (preview.state === "invalid" || preview.state === "several") && <p className="flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{preview.message}</p>}
           {preview?.state === "existing" && (
             <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><FolderOpen className="size-4" aria-hidden /> A folder already exists for this plate ({preview.folderName}) in {preview.location === "sold" ? "Sold units" : "Available units"}{preview.files ? `, with ${preview.files} file${preview.files === 1 ? "" : "s"}` : ""}. The documents are added to it.{preview.location === "sold" && <span className="text-amber-800 dark:text-amber-300"> This car is already in Sold units.</span>}</p>

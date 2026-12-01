@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAdmin, requireRole } from "@/lib/auth";
+import { requireAdmin, requireModuleFor } from "@/lib/auth";
 import { DETAIL_FIELDS, FIELD_BY_KEY, type DetailKey as FieldKey } from "@/lib/cars/standards";
 import { docsDb } from "@/lib/docsbible/review-server";
 import { manilaToday } from "@/lib/dates";
 import { normalizePlate } from "@/lib/rules/plate";
+import { editsCars } from "@/lib/roles";
 
 export type StockResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -25,7 +26,7 @@ const clean = (v: string) => v.replace(/\s+/g, " ").trim();
 
 /** Super Admin, Admin and Sales change a car of the price list: prices, where it is, its state and its notes. The price history is kept by the database. */
 export async function updateStockAction(raw: StockInput): Promise<StockResult> {
-  const user = await requireRole("super_admin", "admin", "sales");
+  const user = await requireModuleFor("cars", editsCars);
   const p = input.safeParse(raw);
   if (!p.success) return { ok: false, error: "Some of the values are not valid. Prices are whole pesos." };
   const v = p.data, plate = normalizePlate(v.plate);
@@ -51,7 +52,7 @@ export async function updateStockAction(raw: StockInput): Promise<StockResult> {
 
 /** The car leaves the price list (sold and handed over, or not for sale any more). Its row and history are kept. */
 export async function takeOffStockAction(plateRaw: string): Promise<StockResult> {
-  const user = await requireRole("super_admin", "admin", "sales");
+  const user = await requireModuleFor("cars", editsCars);
   const plate = normalizePlate(plateRaw);
   const { error } = await docsDb().from("docs_units").update({ in_stock: false, updated_by: user.id, last_change_source: "app" }).eq("plate_no", plate).eq("in_stock", true);
   if (error) return { ok: false, error: `Could not take it off: ${error.message}` };

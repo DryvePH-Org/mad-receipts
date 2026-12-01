@@ -40,7 +40,7 @@ describe("the real car-documents folders", () => {
       await new Promise((r) => setTimeout(r, 6000)); // the free AI plan allows only a few pictures a minute
     }
     const a = analyze(inputs, { plate: PLATE.toUpperCase().replace(/[^A-Z0-9]/g, ""), caseType: null }, { buyerName: null, hasReceipt: true });
-    const list = checklist(a.suggestedCase, a.files, { buyerName: null, hasReceipt: true });
+    const list = checklist(a.suggestedCase, a.files);
     console.info(`CASE ${a.suggestedCase}; missing: ${list.missing.map((m) => m.label).join("; ") || "nothing"}`);
     for (const r of a.files) console.info(`FILE ${inputs.find((i) => i.id === r.id)?.filename}: ${r.types.join(", ") || "-"} ${r.flags.length ? `FLAGS: ${r.flags.join(" | ")}` : ""}`);
     expect(inputs.length).toBeGreaterThan(0);
