@@ -75,3 +75,10 @@ export function SheetProblem({ message, url }: { message: string; url: string })
     </div>
   );
 }
+
+/** When the dashboard shown is a saved copy more than 10 minutes old (at night, or before the next run), say so: "Refresh now" reads the sheets again. */
+export function SavedAt({ at, minutes }: { at: string; minutes: number }) {
+  if (!(minutes > 10)) return null;
+  const when = new Date(at).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" });
+  return <p className="text-xs text-muted-foreground">As the sheets were at {when}. Press Refresh now for the latest.</p>;
+}

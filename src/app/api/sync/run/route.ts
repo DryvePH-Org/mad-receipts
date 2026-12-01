@@ -5,7 +5,7 @@ import { saveDailyCopy } from "@/lib/docsbible/export-server";
 import { defaultGrokbotDeps } from "@/lib/grokbot/store";
 import { runScheduled } from "@/lib/notify/schedule";
 import { processDueJobs } from "@/lib/sync/process";
-import { getBuyDashboard, getSellDashboard } from "@/lib/dashboard";
+import { saveFreshDashboards } from "@/lib/dashboard/saved";
 import { parseSettings } from "@/lib/deal/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isQuiet } from "@/lib/notify/quiet";
@@ -31,8 +31,8 @@ export async function POST(request: Request) {
       // with the goals the pages use, so the very copy a person opens is the warm one
       const { data } = await createAdminClient().from("app_settings").select("config").eq("id", 1).maybeSingle();
       const goals = parseSettings(data?.config).dashboard;
-      await Promise.all([getBuyDashboard(goals), getSellDashboard(goals)]);
-      return "warm";
+      await saveFreshDashboards(goals); // built from the sheets and saved, so every visit shows it at once
+      return "saved";
     });
     return Response.json({ ...(summary ?? { error: "receipt jobs failed" }), docs, bots, backup, notices, dashboards });
   } catch (err) {

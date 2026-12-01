@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fingerprint, readTabsAtOnce, replaceTabRows } from "@/lib/dashboard/fast-copy";
 import { isPrivateSheet, PASSBOOK_SHEET_ID, privateTabs } from "@/lib/dashboard/sheets";
+import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { selectAll } from "@/lib/supabase/select-all";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseBankTab, parseSalesTab } from "./parse";
@@ -65,11 +66,18 @@ export async function syncPaymentSheets(opts: { maxTabs?: number; force?: boolea
     try { carStates.push(...(await (await import("./sales-import")).importSheetSales(tab)).carStates); }
     catch (e) { failed.push({ tab, error: `copied, but the sale records could not be updated: ${(e instanceof Error ? e.message : "unknown").slice(0, 200)}` }); }
   }
+  if (copied.length) { try { revalidateTag(PAYMENTS_TAG, "max"); } catch { /* outside a request (a script): nothing is kept */ } }
   return { copied, unchanged, failed, remaining: Math.max(0, all.length - due.length), carStates };
 }
 
-/** Everything the Payments tab needs, read from MAD's own copy (fast). */
+/** The Payments dashboard's copy in this server's memory: read from the database once, then again only after a copy brought something new. */
+export const PAYMENTS_TAG = "payments-copy";
+
+/** Everything the Payments tab needs, read from MAD's own copy (fast), and kept in memory between copies (every month click used to read it all again). */
 export async function loadPaymentsData(): Promise<{ lines: Line[]; pays: (Pay & { bank: string })[]; synced: { tabs: number; latest: string | null; failing: number } }> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 900, expire: 86_400 });
+  cacheTag(PAYMENTS_TAG);
   const client = db();
   const [lines, pays, { data: state }] = await Promise.all([
     selectAll<{ tab: string; row_no: number; account: string; line_date: string; debit: number | string | null; credit: number | string | null; balance: number | string | null; txn_type: string; mode: string; plate_no: string }>((from, to) => client.from("sheet_bank_lines").select("tab, row_no, account, line_date, debit, credit, balance, txn_type, mode, plate_no").not("line_date", "is", null).order("line_date").order("tab").order("row_no").range(from, to) as unknown as PromiseLike<{ data: never[] | null; error: { message: string } | null }>),

@@ -3,12 +3,12 @@ import { TriangleAlert } from "lucide-react";
 import { PageSkeleton } from "@/components/shared/page-skeleton";
 import { requireModule } from "@/lib/auth";
 import { getSettings } from "@/lib/data";
-import { getSellDashboard } from "@/lib/dashboard";
+import { sellDashboard } from "@/lib/dashboard/saved";
 import { SELL_SHEET_ID, SheetError, sheetUrl } from "@/lib/dashboard/sheets";
 import { formatDate } from "@/lib/dates";
 import { PendingBoard, ReleasedBoard } from "../boards";
 import { CopyBar } from "../copy-bar";
-import { DataBanner, Empty, Grid, names, peso, Section, SheetProblem, Stat } from "../parts";
+import { DataBanner, SavedAt, Empty, Grid, names, peso, Section, SheetProblem, Stat } from "../parts";
 
 export default function SellDashboardPage() {
   return <Suspense fallback={<PageSkeleton />}><Content /></Suspense>;
@@ -17,8 +17,8 @@ export default function SellDashboardPage() {
 async function Content() {
   await requireModule("dash_sell");
   const settings = await getSettings();
-  let d;
-  try { d = await getSellDashboard(settings.dashboard); } catch (e) {
+  let d, builtAt: string, ageMinutes: number;
+  try { ({ value: d, builtAt, ageMinutes } = await sellDashboard(settings.dashboard)); } catch (e) {
     return <div className="space-y-4"><CopyBar sheet="sell" /><SheetProblem message={e instanceof SheetError ? e.message : "Something went wrong reading the sales sheet. Try Refresh now."} url={sheetUrl(SELL_SHEET_ID)} /></div>;
   }
   const pct = Math.round((d.releasedThisMonth / d.goal) * 100);
@@ -26,6 +26,7 @@ async function Content() {
     <div className="space-y-6">
       <CopyBar sheet="sell" />
       <DataBanner notes={d.notes} url={sheetUrl(SELL_SHEET_ID)} />
+      <SavedAt at={builtAt} minutes={ageMinutes} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
         <Stat href="#released" label="Released this month" value={`${d.releasedThisMonth}/${d.goal}`} sub={`${pct}% of the goal`} />
         <Stat href="#today" label="Released today" value={String(d.releasedToday.length)} sub={peso(d.releasedToday.reduce((n, s) => n + (s.agreedPrice ?? 0), 0))} />
