@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { followSold, sameBuyerLoose, tabOrder, type SoldRowFacts } from "@/lib/sales/sold-follow";
+
+const row = (over: Partial<SoldRowFacts>): SoldRowFacts => ({ tab: "Nov2026_Sold", row: 1, plate: "NIJ6385", status: "RESERVATION", salesman: ["SWEET"], buyer: "INOCENTES V. AMOROSO", agreedPrice: 460000, reservationDate: "2026-10-14", releaseDate: null, financing: "GDFI", ...over });
+
+describe("the Sold tabs of the Sell sheet", () => {
+  it("rank newer tabs higher, and a year's Jan-Sept ledger just below its January", () => {
+    expect(tabOrder("Dec2026_Sold")).toBeGreaterThan(tabOrder("Nov2026_Sold"));
+    expect(tabOrder("Sept2026_Sold")).toBe(202609);
+    expect(tabOrder("Jan-Sept2026_Sold")).toBe(202600);
+    expect(tabOrder("Jan2026_Sold")).toBeGreaterThan(tabOrder("Jan-Sept2026_Sold"));
+    expect(tabOrder("HOLD")).toBe(0);
+  });
+  it("follow each car's latest row: the Vios NIJ6385 is fully paid in December, so it is Sold on the day it was released", () => {
+    const [f] = followSold([row({ tab: "Oct2026_Sold", row: 24 }), row({ tab: "Nov2026_Sold", row: 3 }), row({ tab: "Dec2026_Sold", row: 3, status: "FULLY PAID", releaseDate: "2026-12-01" })]);
+    expect(f).toMatchObject({ plate: "NIJ6385", tab: "Dec2026_Sold", want: "Sold", day: "2026-12-01", agent: "SWEET", payStatus: "paid", soldOn: "2026-10-14" });
+  });
+  it("a reservation is Reserved from the day it was reserved; a cancelled latest row tells nothing", () => {
+    expect(followSold([row({ plate: "NCQ9913", tab: "Dec2026_Sold", reservationDate: "2026-11-30", salesman: ["ELLA"] })])[0]).toMatchObject({ want: "Reserved", day: "2026-11-30", agent: "ELLA", payStatus: "partial" });
+    expect(followSold([row({ status: "CANCELLED" })])[0].want).toBeNull();
+  });
+  it("name the buyers whose sale was cancelled, so MAD's record for them is known to be a sale that did not happen (NFL5789)", () => {
+    const [f] = followSold([
+      row({ plate: "NFL5789", tab: "Oct2026_Sold", status: "CANCELLED", buyer: "KENNETH BULANDOS" }),
+      row({ plate: "NFL5789", tab: "Nov2026_Sold", status: "FULLY PAID", buyer: "ROSITA M. MACASIEB", releaseDate: "2026-11-17" }),
+    ]);
+    expect(f.buyer).toBe("ROSITA M. MACASIEB");
+    expect(f.cancelledBuyers).toEqual(["KENNETH BULANDOS"]);
+  });
+});
+
+describe("the same buyer", () => {
+  it("takes a one-word name as the first word of the full one, and still tells different people apart", () => {
+    expect(sameBuyerLoose("SHERICO", "SHERICO CASTILLO VICEDA")).toBe(true);
+    expect(sameBuyerLoose("EDGAR BUTON", "EDGAR ARSONADO BUTON")).toBe(true);
+    expect(sameBuyerLoose("HAZEL SAN JUAN", "ANDRELLE S. VICARIO")).toBe(false);
+    expect(sameBuyerLoose("PAOLO CUA", "RODRIGO CUA JR.")).toBe(false);
+  });
+});

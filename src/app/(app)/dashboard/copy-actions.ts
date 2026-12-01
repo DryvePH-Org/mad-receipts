@@ -18,6 +18,8 @@ export async function copySheetAction(sheet: CopiedSheet, sinceIn: number | null
   const since = sinceIn ?? Date.now(); // the server's clock starts the copy
   try {
     const r = await copySheet(sheet, { since, skip, maxTabs: 6 });
+    // the Sold tabs move the cars: Car Inventory's status and each car's sale record follow them (as the AR bot left them)
+    if (sheet === "sell" && r.remaining === 0) { await (await import("@/lib/sales/sold-follow-server")).followSoldTabs({ apply: true }).catch((e) => console.warn(`[sold-follow] ${e instanceof Error ? e.message : "failed"}`)); revalidatePath("/cars"); revalidatePath("/deals"); }
     if (r.remaining === 0 || r.copied.length) revalidatePath(`/dashboard/${sheet}`);
     return { ok: true, since, copied: r.copied.length, rows: r.copied.reduce((n, c) => n + c.rows, 0), unchanged: r.unchanged, problems: r.copied.reduce((n, c) => n + c.problems, 0), remaining: r.remaining, failed: r.failed };
   } catch (e) { return { ok: false, since, copied: 0, rows: 0, unchanged: 0, problems: 0, remaining: 0, failed: [], message: e instanceof Error ? e.message : "Could not copy the sheet." }; }

@@ -1,0 +1,87 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { manilaToday } from "@/lib/dates";
+import { carStateFor, isRecentSale } from "@/lib/payments/sales-plan";
+import { allRows } from "@/lib/supabase/select-all";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { followSold, sameBuyerLoose, type SoldFollow } from "./sold-follow";
+
+// The Sold tabs of the Sell sheet (MAD Consolidated), as copied into sheet_sold_rows, move each car the way the AR bot in Telegram moved the sheet:
+// Car Inventory's status (Reserved, then Sold) and the car's sale record (made when MAD has none, its payment status kept true). Like the passbook
+// import (payments/sales-import.ts): only recent sales (45 days), never a car that is not for sale, for repair or shipped, and never back.
+
+const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClient;
+
+/** `sale`: what happened to the car's sale record. "check": MAD has another buyer the sheet never names; nothing is changed, a person decides. */
+export interface SoldFollowChange { plate: string; from: string | null; to: string | null; sale: "made" | "updated" | "cancelled and made" | "check" | null; why: string }
+
+type Row = { tab: string; row_no: number; plate_no: string; status: string; salesman: string[] | null; buyer: string | null; agreed_price: number | null; reservation_date: string | null; release_date: string | null; financing_firm: string | null };
+type Unit = { id: string; plate_no: string; stock_state: string | null; year_model: string | null; make: string | null; model_variant: string | null; color: string | null };
+type Sale = { id: string; plate_no: string; buyer: string | null; sales: string | null; agreed_price: number | null; payment_status: string | null; stage: string; sold_on: string | null; handed_off_at: string | null };
+
+export async function followSoldTabs(opts: { apply: boolean }): Promise<SoldFollowChange[]> {
+  const client = db(), today = manilaToday();
+  const [{ data: rows }, { data: units }, { data: sales }] = await Promise.all([
+    allRows<Row>((from, to) => client.from("sheet_sold_rows").select("tab, row_no, plate_no, status, salesman, buyer, agreed_price, reservation_date, release_date, financing_firm").neq("plate_no", "").order("tab").order("row_no").range(from, to)),
+    allRows<Unit>((from, to) => client.from("docs_units_current").select("id, plate_no, stock_state, year_model, make, model_variant, color").order("id").range(from, to)),
+    allRows<Sale>((from, to) => client.from("car_sales").select("id, plate_no, buyer, sales, agreed_price, payment_status, stage, sold_on, handed_off_at").eq("is_reference", false).neq("stage", "cancelled").order("id").range(from, to)),
+  ]);
+  const unitOf = new Map((units ?? []).map((u) => [u.plate_no, u]));
+  const salesOf = new Map<string, Sale[]>();
+  for (const s of sales ?? []) salesOf.set(s.plate_no, [...(salesOf.get(s.plate_no) ?? []), s]);
+  const plan = followSold((rows ?? []).map((r) => ({ tab: r.tab, row: r.row_no, plate: r.plate_no, status: r.status ?? "", salesman: r.salesman ?? [], buyer: r.buyer ?? "", agreedPrice: r.agreed_price === null ? null : Number(r.agreed_price), reservationDate: r.reservation_date, releaseDate: r.release_date, financing: r.financing_firm ?? "" })));
+
+  const out: SoldFollowChange[] = [];
+  for (const f of plan) {
+    if (!f.want || !isRecentSale(f.day, today)) continue;
+    const unit = unitOf.get(f.plate);
+    const from = unit?.stock_state ?? null;
+    const to = unit ? carStateFor(from, f.payStatus!) : null;
+    const sale = await saleChange(client, f, salesOf.get(f.plate) ?? [], unit ?? null, opts.apply);
+    if (!to && !sale) continue;
+    out.push({ plate: f.plate, from, to, sale, why: `${f.tab} row ${f.row}: ${f.want === "Sold" ? "fully paid" : "reserved"} to ${f.buyer || "no buyer written"}` });
+    if (opts.apply && unit && to) {
+      // only from the state it was read in: a person who changed it a moment ago wins
+      const q = client.from("docs_units").update({ stock_state: to, state_for: f.agent, state_on: f.day, last_change_source: "sheet" }).eq("id", unit.id);
+      await (from === null ? q.is("stock_state", null) : q.eq("stock_state", from));
+    }
+  }
+  return out;
+}
+
+/** The car's sale record follows the sheet: made when MAD has none for this buyer, its payment status and the empty facts filled when it has one. */
+async function saleChange(client: SupabaseClient, f: SoldFollow, mine: Sale[], unit: Unit | null, apply: boolean): Promise<SoldFollowChange["sale"]> {
+  const known = mine.find((s) => sameBuyerLoose(s.buyer, f.buyer)) ?? mine.find((s) => !s.buyer);
+  if (!known) {
+    if (!f.buyer) return null;
+    // a record for a buyer whose sale the sheet cancelled: that sale did not happen (only while its papers were never handed off)
+    const dead = mine.filter((s) => s.buyer && f.cancelledBuyers.some((b) => sameBuyerLoose(s.buyer, b)) && !s.handed_off_at && s.stage === "in_process");
+    const others = mine.filter((s) => !dead.includes(s));
+    // another buyer the sheet never names, sold around the same time: maybe the same sale under another name; a person decides
+    const near = others.some((s) => !s.sold_on || !f.soldOn || Math.abs(Date.parse(s.sold_on) - Date.parse(f.soldOn)) <= 60 * 86_400_000);
+    if (near) {
+      // one open item in the data check, not a new one every 5 minutes
+      const message = `The Sell sheet (${f.tab} row ${f.row}) says ${f.plate} was sold to ${f.buyer}; MAD's sale record says ${others.map((s) => s.buyer ?? "no buyer").join(", ")}. The same buyer spelled differently, or another sale? Correct the buyer on the car's Sale and transfer tab.`;
+      if (apply) {
+        const { data: open } = await client.from("docs_review_items").select("id").eq("plate_no", f.plate).eq("kind", "other").eq("status", "open").eq("message", message).limit(1);
+        if (!open?.length) await client.from("docs_review_items").insert({ plate_no: f.plate, unit_id: unit?.id ?? null, kind: "other", message });
+      }
+      return "check";
+    }
+    if (apply) {
+      for (const d of dead) await client.from("car_sales").update({ stage: "cancelled", note: `Cancelled: the Sell sheet marks this buyer's sale CANCELLED and the car was sold to ${f.buyer} (${f.tab} row ${f.row}).`, updated_at: new Date().toISOString() }).eq("id", d.id);
+      const car = unit ? [unit.year_model, unit.make, unit.model_variant, unit.color].filter(Boolean).join(" ") : null;
+      await client.from("car_sales").insert({ plate_no: f.plate, unit_id: unit?.id ?? null, car_text: car, route: "unknown", stage: "in_process", source: "sheet", source_key: `sold|${f.tab}|${f.row}`,
+        buyer: f.buyer, sales: f.agent, agreed_price: f.agreedPrice, sold_on: f.soldOn, financing: f.financing, payment_status: f.payStatus, payment_status_at: new Date().toISOString() });
+    }
+    return dead.length ? "cancelled and made" : "made";
+  }
+  const patch: Record<string, unknown> = {};
+  if (f.payStatus && known.payment_status !== f.payStatus && !(known.payment_status === "loan_released" && f.payStatus === "paid") && !(known.payment_status === "paid" && f.payStatus === "partial")) { patch.payment_status = f.payStatus; patch.payment_status_at = new Date().toISOString(); }
+  if (!known.sales && f.agent) patch.sales = f.agent;
+  if ((known.agreed_price === null || known.agreed_price === undefined) && f.agreedPrice !== null) patch.agreed_price = f.agreedPrice;
+  if (!known.buyer && f.buyer) patch.buyer = f.buyer;
+  if (!Object.keys(patch).length) return null;
+  if (apply) await client.from("car_sales").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", known.id);
+  return "updated";
+}

@@ -28,12 +28,13 @@ function rowsOf(t: CopyTab, cells: string[][]): Record<string, unknown>[] {
 
 export interface CopyResult { copied: { tab: string; rows: number; problems: number }[]; unchanged: number; failed: { tab: string; error: string }[]; remaining: number }
 
-export async function copySheet(sheet: CopiedSheet, opts: { since: number; skip?: string[]; maxTabs?: number }): Promise<CopyResult> {
+/** `only`: copy just the tabs it accepts (the 5-minute run copies this month's and last month's Sold tabs). */
+export async function copySheet(sheet: CopiedSheet, opts: { since: number; skip?: string[]; maxTabs?: number; only?: (tab: string) => boolean }): Promise<CopyResult> {
   const client = db(), sheetId = SHEET_ID[sheet]();
   const [{ data: stateRows, error }, tabInfo] = await Promise.all([client.from("sheet_copy_tabs").select("tab, synced_at, cells_hash, error").eq("sheet", sheet), loadTabInfo(sheetId)]);
   if (error) throw new Error(error.message);
   const state = new Map((stateRows ?? []).map((r) => [String(r.tab), r as { synced_at: string | null; cells_hash: string | null; error: string | null }]));
-  const all = dueCopyTabs(copyTabs(sheet, tabInfo.map((t) => t.name)), new Map([...state].map(([k, v]) => [k, v.synced_at])), opts.since, opts.skip);
+  const all = dueCopyTabs(copyTabs(sheet, tabInfo.map((t) => t.name)).filter((t) => !opts.only || opts.only(t.tab)), new Map([...state].map(([k, v]) => [k, v.synced_at])), opts.since, opts.skip);
   const due = all.slice(0, opts.maxTabs ?? 6);
   const read = await readTabsAtOnce(sheetId, due.map((t) => t.tab));
   const out: CopyResult = { copied: [], unchanged: 0, failed: [], remaining: Math.max(0, all.length - due.length) };
@@ -68,4 +69,12 @@ export async function copyStatus(sheet: CopiedSheet): Promise<{ tabs: number; ro
   if (error) return null;
   const dates = data.map((r) => r.synced_at as string | null).filter((x): x is string => !!x).sort();
   return { tabs: data.filter((r) => r.synced_at).length, rows: data.reduce((n, r) => n + Number(r.rows_copied ?? 0), 0), latest: dates[dates.length - 1] ?? null, failing: data.filter((r) => r.error).length };
+}
+
+/** This month's and last month's Sold tabs of the Sell sheet (where the AR bot writes new sales), copied now; a tab whose cells did not change writes nothing. */
+export async function copyRecentSold(now = new Date()): Promise<CopyResult> {
+  const { tabOrder } = await import("@/lib/sales/sold-follow");
+  const m = new Date(now.getTime() + 8 * 3_600_000), thisMonth = m.getUTCFullYear() * 100 + m.getUTCMonth() + 1;
+  const lastMonth = m.getUTCMonth() === 0 ? (m.getUTCFullYear() - 1) * 100 + 12 : thisMonth - 1;
+  return copySheet("sell", { since: now.getTime(), maxTabs: 2, only: (tab) => [thisMonth, lastMonth].includes(tabOrder(tab)) });
 }

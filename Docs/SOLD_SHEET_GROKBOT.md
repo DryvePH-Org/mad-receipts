@@ -82,6 +82,18 @@ makes MAD try again later; a `4xx` fails the job.
 | `files[].doc` | What MAD's scanner found the photo to be: `cr`, `or`, `buyer_id`, `deed`, `secretary_certificate`. Read every photo anyway. |
 | `files[].url` | A signed link to the photo as a JPEG (Google's preview of the file in the car's Drive folder, at most 1600 px). No login or header is needed; each link works for **90 minutes**, so download them early. A job that waited longer than that has stale links: answer `ok: false` with "links expired". |
 
+### The test ping
+
+The **Test: Sheet grokbot** button on MAD's Sync jobs page sends a job with `"action": "ping"` and no sheet fields. Do not touch the sheet:
+answer the callback at once with exactly
+
+```json
+{ "job_id": "<the job's job_id>", "ok": true, "action": "ping", "pong": true }
+```
+
+MAD shows the test as passed only when `pong` is `true`. Any other answer (for example `"ok": false, "error": "unknown action"`) shows as
+"The bot answered, but not with a pong".
+
 ## 2. grokbot → MAD: the answer
 
 When the sheet is written (or when you stop), `POST <callback_url>` with `Authorization: Bearer <callback_token>` (the token of this job, not the
