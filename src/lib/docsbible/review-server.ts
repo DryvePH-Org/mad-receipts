@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { colLetter, planImport, type Cell, type Snapshot } from "./import";
 import { createSaleFromRow, type SoldRowPayload } from "@/lib/sold/server";
 import { planResolution, type ReviewAction, type ReviewKind, type UnitLite } from "./review";
+import { allRows } from "@/lib/supabase/select-all";
 
 /** The docs_* tables are newer than the generated database types, so this client is untyped (the shapes are checked where they are read). */
 type Admin = SupabaseClient;
@@ -17,7 +18,7 @@ export interface ReviewRow {
 const UNIT_COLS = "id, plate_no, plate_display, arrival_date, stock_state, classification, make, model_variant, color, year_model, source_row, archived_at";
 
 export async function loadReview(admin: Admin = docsDb()): Promise<ReviewRow[]> {
-  const { data: items, error } = await admin.from("docs_review_items").select("id, kind, plate_no, message, source_row, status, decision, resolved_at, unit_id").order("created_at").limit(2000);
+  const { data: items, error } = await allRows((from, to) => admin.from("docs_review_items").select("id, kind, plate_no, message, source_row, status, decision, resolved_at, unit_id").order("created_at").order("id").range(from, to));
   if (error) throw new Error(`Could not read the review list: ${error.message}`);
   const plates = [...new Set((items ?? []).map((i) => i.plate_no).filter((p): p is string => !!p))];
   const unitIds = [...new Set((items ?? []).map((i) => i.unit_id).filter((p): p is string => !!p))];

@@ -5,6 +5,7 @@ import { appUrl, tell } from "@/lib/notify";
 import { normalizePlate } from "@/lib/rules/plate";
 import { closeAsks, escalateRepairApprovals, loadChain } from "./approval-chain";
 import { appendNote, cleanItem, cleanStatus, dueDate, isOpen, PENDING_STATUS, REJECTED_STATUS, stateAfterRepairs, type Approval, type ItemInput, type Repair } from "./model";
+import { allRows } from "@/lib/supabase/select-all";
 
 const COLS = "id, key, unit_id, plate_no, ym, brand, vehicle, problem, happened_on, happened_raw, solution, supplier, company, est_timeline, due_on, status, approval, approved_by, approved_at, reject_reason, reported_by, created_at, can_display";
 
@@ -20,9 +21,7 @@ export interface Actor { name: string; userId?: string | null }
 
 /** Every job, newest first. Empty when migration 42 is not applied yet. */
 export async function loadRepairs(plate?: string): Promise<Repair[]> {
-  let q = docsDb().from("car_repairs").select(COLS).order("created_at", { ascending: false }).limit(3000);
-  if (plate) q = q.eq("plate_no", plate);
-  const { data, error } = await q;
+  const { data, error } = await allRows((from, to) => { const q = docsDb().from("car_repairs").select(COLS); return (plate ? q.eq("plate_no", plate) : q).order("created_at", { ascending: false }).order("id").range(from, to); });
   return error ? [] : (data ?? []).map(rowOf);
 }
 

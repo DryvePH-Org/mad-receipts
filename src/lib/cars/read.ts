@@ -4,6 +4,7 @@ import { docsDb } from "@/lib/docsbible/review-server";
 import { awaitsPrice } from "./awaiting";
 import { carRowOf, type CarFacts, type StockFacts } from "./from-db";
 import type { CarRow } from "./model";
+import { allRows } from "@/lib/supabase/select-all";
 
 // Car Inventory reads the app's own database: the price list (stock rows) joined with each car's record. No Google sheet is involved.
 
@@ -18,9 +19,9 @@ const CAR_COLS = "id, in_stock, plate_no, plate_display, arrival_date, year_mode
 
 export async function loadCars(): Promise<CarsData> {
   const db = docsDb();
-  const read = (stock: string) => db.from("docs_units_current").select(`${CAR_COLS}, ${stock}`).order("in_stock", { ascending: false }).order("stock_order").limit(5000);
+  const read = (stock: string) => allRows((from, to) => db.from("docs_units_current").select(`${CAR_COLS}, ${stock}`).order("in_stock", { ascending: false }).order("stock_order").order("id").range(from, to));
   // every car of the register (the latest arrival of each plate), the ones on the sale list first; cars that were sold stay for reference
-  const salesRead = db.from("car_sales").select("plate_no, agreed_price, sold_on").neq("stage", "cancelled").eq("is_reference", false).not("agreed_price", "is", null).order("sold_on", { ascending: false, nullsFirst: false }).limit(8000).then((r) => r); // started now (a query only runs once it is awaited), so it runs at the same time as the cars
+  const salesRead = allRows((from, to) => db.from("car_sales").select("plate_no, agreed_price, sold_on").neq("stage", "cancelled").eq("is_reference", false).not("agreed_price", "is", null).order("sold_on", { ascending: false, nullsFirst: false }).order("id").range(from, to)); // started now, so it runs at the same time as the cars
   let { data, error } = await read(STOCK_COLS);
   // before migration 77 is applied there is no agreed_price column: the list is read without it, so the page works either way
   if (error && /agreed_price/.test(error.message)) ({ data, error } = await read(STOCK_COLS.replace("agreed_price, ", "")));
@@ -40,7 +41,7 @@ export interface AwaitingCar { plate: string; plateDisplay: string; unitId: stri
 
 /** The cars that have no price yet, the newest first. */
 export async function loadAwaitingPrice(): Promise<AwaitingCar[]> {
-  const { data, error } = await docsDb().from("docs_units_current").select("id, plate_no, plate_display, year_model, make, model_variant, color, mileage, arrival_date, in_stock, stock_state, list_price, reprice").eq("in_stock", true).order("arrival_date", { ascending: false, nullsFirst: false }).limit(5000);
+  const { data, error } = await allRows((from, to) => docsDb().from("docs_units_current").select("id, plate_no, plate_display, year_model, make, model_variant, color, mileage, arrival_date, in_stock, stock_state, list_price, reprice").eq("in_stock", true).order("arrival_date", { ascending: false, nullsFirst: false }).order("id").range(from, to));
   if (error) throw new Error(`The new cars could not be read: ${error.message}`);
   return ((data ?? []) as unknown as Record<string, string | null>[]).filter((r) => awaitsPrice(r)).map((r) => ({
     plate: r.plate_no as string, plateDisplay: (r.plate_display ?? r.plate_no) as string, unitId: r.id as string, year: r.year_model ?? "", make: r.make ?? "", model: r.model_variant ?? "", color: r.color ?? "", mileage: r.mileage ?? "", arrived: r.arrival_date,

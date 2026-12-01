@@ -75,7 +75,7 @@ export function PaperViewer({ open, onOpenChange, title, description, files, int
                       <li key={f.id}>
                         <button type="button" onClick={() => setActiveId(f.id)} aria-label={`Show ${f.name}`} aria-current={f.id === active.id} className={`grid size-14 place-items-center overflow-hidden rounded-md border bg-muted ${f.id === active.id ? "ring-2 ring-primary" : "opacity-80 hover:opacity-100"}`}>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={`/api/docs/file/${f.id}`} alt="" loading="lazy" className="max-h-14 max-w-14 object-contain" style={f.rotation ? { transform: `rotate(${f.rotation}deg)` } : undefined} />
+                          <img src={`/api/docs/file/${f.id}?size=thumb`} alt="" loading="lazy" className="max-h-14 max-w-14 object-contain" style={f.rotation ? { transform: `rotate(${f.rotation}deg)` } : undefined} />
                         </button>
                       </li>
                     ))}

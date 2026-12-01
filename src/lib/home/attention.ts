@@ -1,9 +1,10 @@
 import "server-only";
 import { countAwaitingPrice } from "@/lib/cars/read";
 import { docsDb } from "@/lib/docsbible/review-server";
-import { type Role } from "@/lib/roles";
+import { approvesOut, type Role } from "@/lib/roles";
 import { handoffMap } from "@/lib/transfers/handoff";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { selectAll, allRows } from "@/lib/supabase/select-all";
 import type { ModuleId } from "@/lib/navigation";
 
 export type TileTone = "zinc" | "amber" | "red" | "emerald" | "blue";
@@ -35,12 +36,25 @@ export async function loadAttention(role: Role, modules: readonly ModuleId[], no
   if (role === "buying" || role === "documentation" || role === "admin" || role === "super_admin") {
     add((async () => {
       const [{ data: folders }, { data: flows }] = await Promise.all([
-        db.from("unit_folders").select("plate_no").eq("match_status", "linked").eq("location", "available").not("scanned_at", "is", null).limit(5000),
-        db.from("unit_workflow").select("plate_no").not("docs_approved_at", "is", null).limit(5000),
+        allRows((from, to) => db.from("unit_folders").select("plate_no").eq("match_status", "linked").eq("location", "available").not("scanned_at", "is", null).order("plate_no").range(from, to)),
+        allRows((from, to) => db.from("unit_workflow").select("plate_no").not("docs_approved_at", "is", null).order("plate_no").range(from, to)),
       ]);
       const approved = new Set((flows ?? []).map((f) => f.plate_no as string));
       const n = (folders ?? []).filter((f) => !approved.has(f.plate_no as string)).length;
       return { key: "in-approve", label: "Cars whose IN documents are not approved", value: n, hint: "Scanned, waiting to be checked and approved.", href: "/documents", tone: n > 0 ? "amber" : "emerald" } as Tile;
+    })());
+  }
+  // the OUT documents: Sales (and the Admins) approve them once the photos are in
+  if (has("upload") && approvesOut(role)) {
+    add((async () => {
+      const [files, { data: done }] = await Promise.all([
+        selectAll<{ plate_no: string }>((from, to) => admin.from("folder_files").select("plate_no").eq("stage", "out").neq("read_status", "pending").order("id").range(from, to)),
+        db.from("unit_stage_approvals").select("plate_no").eq("stage", "out").limit(1000),
+      ]);
+      const approved = new Set((done ?? []).map((r) => r.plate_no as string));
+      const waiting = [...new Set(files.map((f) => f.plate_no))].filter((p) => !approved.has(p)).sort();
+      const named = waiting.slice(0, 3).join(", ") + (waiting.length > 3 ? ` and ${waiting.length - 3} more` : "");
+      return { key: "out-approve", label: "OUT documents waiting for your approval", value: waiting.length, hint: waiting.length ? `${named}: open the car, then OUT documents.` : "Nothing is waiting.", href: waiting.length === 1 ? `/documents/${waiting[0]}?tab=payments#sold-upload` : "/documents", tone: waiting.length ? "amber" : "zinc" } as Tile;
     })());
   }
   // the transfer: Documentation (and the Admins)

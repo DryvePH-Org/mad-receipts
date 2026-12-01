@@ -5,6 +5,7 @@ import type { DetailRow, PriceRow } from "./export";
 
 import { STOCK_COLS } from "@/lib/cars/read";
 import { DETAIL_COLUMNS, detailsFromRow, type DetailColumns } from "@/lib/docs/details-record";
+import { allRows } from "@/lib/supabase/select-all";
 
 const UNIT_COLS = `${DETAIL_COLUMNS}, id, plate_no, plate_display, arrival_date, year_model, make, model_variant, color, mileage, trans, fuel, encumbrance, spare_key, classification, papers_with, registry_of_deeds, stock_state, state_for, state_on, or_expiry, ${STOCK_COLS}`;
 
@@ -12,7 +13,7 @@ const UNIT_COLS = `${DETAIL_COLUMNS}, id, plate_no, plate_display, arrival_date,
 export async function loadPriceList(): Promise<{ rows: PriceRow[]; details: DetailRow[] }> {
   const db = docsDb();
   const cols: string = UNIT_COLS;
-  const { data, error } = await db.from("docs_units").select(cols).eq("in_stock", true).is("archived_at", null).order("stock_order").limit(3000);
+  const { data, error } = await allRows((from, to) => db.from("docs_units").select(cols).eq("in_stock", true).is("archived_at", null).order("stock_order").order("id").range(from, to));
   if (error) throw new Error(`Could not read Car Inventory: ${error.message}`);
   const list = (data ?? []) as unknown as (UnitRecord & { plate_no: string; stock_order: number | string; stock_note: string | null })[];
   const ids = list.map((u) => u.id);

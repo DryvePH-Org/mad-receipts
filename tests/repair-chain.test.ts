@@ -26,6 +26,11 @@ describe("the repair approval chain", () => {
     expect(isDue(t, 120, new Date("2026-11-27T11:59:00Z"))).toBe(false);
     expect(isDue(t, 120, new Date("2026-11-27T12:00:00Z"))).toBe(true);
   });
+  it("does not count quiet hours (21:00 to 07:00 Manila) against the person's wait", () => {
+    const asked = new Date("2026-11-27T12:50:00Z"); // 20:50 in Manila, 30 minutes to answer
+    expect(isDue(asked, 30, new Date("2026-11-27T23:00:00Z"))).toBe(false); // 07:00 next day: only 10 waking minutes used
+    expect(isDue(asked, 30, new Date("2026-11-27T23:20:00Z"))).toBe(true); // 07:20: 30 waking minutes
+  });
   it("the message names the car and the problems, and the second ask says why it came", () => {
     const r = { plate: "NBA9058", vehicle: "TOYOTA INNOVA", problems: ["Aircon not cold", "Brake pads"], reportedBy: "Noel" };
     const first = askText(r, 1, 120, "Aaron");

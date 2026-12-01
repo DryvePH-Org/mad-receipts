@@ -9,6 +9,7 @@ import type { FormState, LoanStatus, SaleType } from "@/lib/deal/types";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json, Tables } from "@/lib/supabase/database.types";
+import { allRows } from "@/lib/supabase/select-all";
 
 // Reads for the pages. They run as the signed-in user, so the database's access rules still apply.
 
@@ -94,8 +95,8 @@ export function toDealView(r: DealRow): DealView {
 
 export async function listDeals(): Promise<DealView[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("deal_summaries").select("*").order("created_at", { ascending: false }).limit(2000);
-  if (error) throw new Error("Could not load the deals");
+  const { data, error } = await allRows((from, to) => supabase.from("deal_summaries").select("*").order("created_at", { ascending: false }).order("id").range(from, to));
+  if (error || !data) throw new Error("Could not load the deals");
   return data.map(toDealView);
 }
 

@@ -5,6 +5,7 @@ import { PRICELIST_SHEET_ID } from "@/lib/dashboard/sheets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkKey, copyRow, INVENTORY_TAB, inventoryRows, planChecks, type UnitStock } from "./copy-plan";
 import { normalizeCar } from "./import";
+import { allRows } from "@/lib/supabase/select-all";
 
 // The button on Car Inventory: copies the MAD PRICE LIST's INVENTORY 2026 tab into MAD (sheet_inventory_rows, all or nothing) and brings the Data check up to date.
 // No car record is changed here: a difference, a plate only one side has, or a value that cannot be read becomes a Data check item that a person settles.
@@ -38,7 +39,7 @@ export async function copyPriceList(): Promise<PriceListCopy> {
   const plates = [...new Set(normalized.map((n) => n.stock?.plate).filter((p): p is string => !!p))];
   const [onSheet, inStock] = await Promise.all([
     client.from("docs_units_current").select(UNIT_COLS).in("plate_no", plates.length ? plates : ["-"]).limit(5000),
-    client.from("docs_units_current").select(UNIT_COLS).eq("in_stock", true).limit(5000),
+    allRows((from, to) => client.from("docs_units_current").select(UNIT_COLS).eq("in_stock", true).order("id").range(from, to)),
   ]);
   if (onSheet.error || inStock.error) throw new Error(`Could not read the car records: ${(onSheet.error ?? inStock.error)!.message}`);
   const units = new Map<string, UnitStock>();
@@ -46,7 +47,7 @@ export async function copyPriceList(): Promise<PriceListCopy> {
   const found = planChecks(normalized, [...units.values()]);
 
   // 3. the Data check: new findings in; a finding already there (open, or settled by a person) is not raised again; this button's open items that no longer hold are closed
-  const { data: existing, error: e1 } = await client.from("car_sync_items").select("id, plate_no, field, list_value, docs_value, status, source").limit(20000);
+  const { data: existing, error: e1 } = await allRows((from, to) => client.from("car_sync_items").select("id, plate_no, field, list_value, docs_value, status, source").order("id").range(from, to));
   if (e1) throw new Error(`Could not read the Data check: ${e1.message}`);
   const known = new Set((existing ?? []).map((i) => checkKey({ plate: i.plate_no as string | null, field: i.field as string, listValue: i.list_value as string | null, docsValue: i.docs_value as string | null })));
   const now = new Set(found.map(checkKey));

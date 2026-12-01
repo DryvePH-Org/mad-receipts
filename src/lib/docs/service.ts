@@ -11,6 +11,7 @@ import { fullYear } from "@/lib/inventory/year";
 import type { InventoryUnit } from "@/lib/inventory/types";
 import { fakeReading, readDocument, ReaderError, type Reading } from "./reader";
 import { DOC_TYPES, type CaseType, type DocType } from "./types";
+import { hasWarning } from "./stage";
 
 type Admin = ReturnType<typeof createAdminClient>;
 export interface DocsDeps {
@@ -428,7 +429,7 @@ export async function moveToSold(plate: string, actor: string, confirmIncomplete
   if (!car?.folder.folder_id) return { ok: false, error: "This car has no folder linked." };
   if (car.folder.location === "sold") return { ok: false, error: "This car is already in Sold." };
   const missing = car.checklist.missing.map((m) => m.label);
-  const flagged = car.analysis.files.filter((r) => r.flags.length || r.types.some((t) => t === "id_unmatched" || t === "deed_unmatched")).length;
+  const flagged = car.analysis.files.filter(hasWarning).length;
   if ((missing.length || car.pending || flagged) && !confirmIncomplete) {
     return { ok: false, needsConfirm: true, missing: [...missing, ...(car.pending ? [`${car.pending} photo${car.pending === 1 ? "" : "s"} not read yet`] : []), ...(flagged ? [`${flagged} file${flagged === 1 ? "" : "s"} still to check`] : [])] };
   }

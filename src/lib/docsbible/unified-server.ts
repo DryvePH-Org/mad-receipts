@@ -8,6 +8,7 @@ import { orStatus } from "./or-expiry";
 import { paperProgress, stageOf, type StageFacts, type UnifiedRow } from "./unified";
 import { handoffMap, type HandoffInfo } from "@/lib/transfers/handoff";
 import { normalizePlate } from "@/lib/rules/plate";
+import { allRows } from "@/lib/supabase/select-all";
 
 const FOLDER_KEY: Record<string, StageFacts["folderStatus"]> = { unlinked: "unlinked", unread: "unread", review: "review", missing: "missing", complete: "complete" };
 
@@ -17,7 +18,7 @@ export async function loadUnified(): Promise<{ rows: UnifiedRow[]; grid: GridRow
   const [grid, folders, flows, hand] = await Promise.all([
     loadGrid(),
     listCarRows(),
-    admin.from("unit_workflow").select("plate_no, docs_approved_at").limit(5000),
+    allRows((from, to) => admin.from("unit_workflow").select("plate_no, docs_approved_at").order("plate_no").range(from, to)),
     handoffMap().catch(() => new Map<string, HandoffInfo>()), // the handoff is kept on the car's sale/transfer record
   ]);
   const flow = new Map((flows.data ?? []).map((f) => [f.plate_no, f]));

@@ -34,6 +34,7 @@ describe("the handoff reminder", () => {
     expect(m).toContain("Sir Jep");
     expect(m).toContain("14 Toyota Vios (AAX-3622)");
     expect(m).toContain("12 days");
+    expect(m).toContain("/documents/AAX3622?tab=sale#handoff"); // each car links to its handoff
   });
   it("sends nothing when no car is out", () => {
     expect(buildHandoffReminder([], "2026-11-13", "Sir Jep")).toBeNull();

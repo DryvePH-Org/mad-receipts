@@ -26,3 +26,13 @@ export async function cachedPreview(key: string, load: () => Promise<Preview>): 
   s.flying.set(key, p);
   return p;
 }
+
+// At most a few pictures are fetched through the Apps Script at once: a car with 40 photos would otherwise send 40 calls together and slow every one of them.
+const MAX_AT_ONCE = 5;
+let running = 0;
+const queue: (() => void)[] = [];
+export async function oneAtATime<T>(run: () => Promise<T>): Promise<T> {
+  if (running >= MAX_AT_ONCE) await new Promise<void>((go) => queue.push(go));
+  running++;
+  try { return await run(); } finally { running--; queue.shift()?.(); }
+}

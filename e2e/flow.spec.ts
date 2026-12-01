@@ -129,6 +129,8 @@ test("the whole flow: Sales fills in and saves, it is final at once, the numbers
   await sales.setViewportSize({ width: 1280, height: 900 });
   // a conflict with a shared sheet stops the write and asks a person (simulated: the real sheets are switched off in these tests)
   const receiptId = (await admin.from("receipts").select("id").eq("receipt_no", NO(1)).single()).data!.id;
+  // the job's own first try must be over (here it fails: the test car is not in the car list), or it would write over the simulated conflict
+  await expect.poll(async () => (await admin.from("sync_jobs").select("status").eq("receipt_id", receiptId).eq("target", "inventory").single()).data?.status, { timeout: 60_000 }).toBe("failed");
   await admin.from("sync_jobs").update({ status: "failed", attempts: 5, last_error: "CONFLICT: ZZT 1001: The sheet says \"RESERVED - ELLA 11/3\", naming ELLA, but this deal (D1) was opened by DAVID. Ask ELLA and DAVID who has this car." }).eq("receipt_id", receiptId).eq("target", "inventory");
   const boss = await as(browser, "admin");
   await boss.goto("/admin/sync?show=all");

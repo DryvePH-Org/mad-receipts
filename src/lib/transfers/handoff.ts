@@ -1,7 +1,7 @@
 import "server-only";
 import { docsDb } from "@/lib/docsbible/review-server";
 import { normalizePlate } from "@/lib/rules/plate";
-import { stageFor, stepBack, type StepDates } from "./steps";
+import { STEP_LABEL, stageFor, stepBack, stepsOf, type StepDates, type StepKey } from "./steps";
 
 // The documents handoff, kept on the sale/transfer record of the car (migration 48) instead of a second tracker. The car's current record is the one
 // that has the latest handoff, otherwise its latest sale that is not cancelled.
@@ -68,6 +68,15 @@ const save = async (id: string, patch: Record<string, unknown>, actor: string) =
 };
 const datesOf = (r: Row): StepDates => ({ handedOffAt: r.handed_off_at, backAt: r.back_at, releasedOn: r.released_on, deliveredOn: r.delivered_on });
 
+/** The sale record a later step is written on: it must exist and be at that step (the page offers each step in turn; a stale page or a direct call cannot skip one or make a record). */
+async function rowAt(plate: string, step: StepKey): Promise<Row> {
+  const r = await currentRow(plate);
+  if (!r) throw new Error("This car has no sale record yet, so its papers cannot be moved on.");
+  const { next } = stepsOf({ ...datesOf(r), stage: r.stage });
+  if (next !== step) throw new Error(next ? `The next step for this car is "${STEP_LABEL[next]}".` : "This transfer is already finished.");
+  return r;
+}
+
 /** The originals are sent to the liaison. */
 export async function sendOut(plate: string, note: string, checked: string[], actor: string, receiver: string): Promise<void> {
   const r = await target(plate, actor);
@@ -76,23 +85,24 @@ export async function sendOut(plate: string, note: string, checked: string[], ac
 }
 /** The originals are back at MAD with the new CR. */
 export async function markBack(plate: string, actor: string): Promise<void> {
-  const r = await target(plate, actor);
+  const r = await rowAt(plate, "back");
   await save(r.id, { back_at: new Date().toISOString(), back_by: actor, stage: "transferred", originals_at: "on hand at MAD" }, actor);
 }
 /** Given to the buyer or to the financing company. */
 export async function release(plate: string, to: string, on: string, actor: string): Promise<void> {
-  const r = await target(plate, actor);
+  const r = await rowAt(plate, "released");
   const who = to.trim().slice(0, 70);
   await save(r.id, { released_on: on, stage: "released", next_step: who ? `Released to ${who} on ${on}` : `Released on ${on}`, ...(who ? { originals_at: `with ${who}` } : {}) }, actor);
 }
 /** The buyer or the bank confirmed they have it: the transfer is finished. */
 export async function deliver(plate: string, on: string, actor: string): Promise<void> {
-  const r = await target(plate, actor);
+  const r = await rowAt(plate, "delivered");
   await save(r.id, { delivered_on: on, done_on: on, stage: "delivered" }, actor);
 }
 /** The ticks and the note of a handoff (the papers checked against the folder). */
 export async function setChecked(plate: string, keys: string[], actor: string): Promise<void> {
-  const r = await target(plate, actor);
+  const r = await currentRow(plate);
+  if (!r) return; // no sale record yet: the ticks stay on the page and are saved with "Handed off" (a tick never makes a record)
   await save(r.id, { handoff_checked: [...new Set(keys.filter((k) => typeof k === "string" && k.length < 60))].slice(0, 40) }, actor);
 }
 /** Admin: correct a handoff already made. */

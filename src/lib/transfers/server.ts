@@ -1,6 +1,7 @@
 import "server-only";
 import { docsDb } from "@/lib/docsbible/review-server";
 import type { Route, Transfer, TransferStage } from "./model";
+import { allRows } from "@/lib/supabase/select-all";
 
 const COLS = "id, unit_id, plate_no, car_text, particular, financing, buyer, address, contact, cr_date, transaction_date, liaison, sales, balance, note, done_on, sold_on, agreed_price, route, stage, liaison_status, originals_at, next_step, chassis_no, engine_no, is_reference, flags, plate_original, deal_id, payment_status";
 
@@ -20,9 +21,7 @@ const rowOf = (r: Record<string, unknown>): Transfer => ({
 /** Every transfer (newest sale first), with the car's description where the car has a record. Empty when migration 41 is not applied yet. */
 export async function loadTransfers(plate?: string): Promise<{ transfers: Transfer[]; cars: Map<string, string> }> {
   const db = docsDb();
-  let q = db.from("car_sales").select(COLS).order("sold_on", { ascending: false, nullsFirst: false }).order("cr_date", { ascending: false, nullsFirst: false }).limit(3000);
-  if (plate) q = q.eq("plate_no", plate);
-  const { data, error } = await q;
+  const { data, error } = await allRows((from, to) => { const q = db.from("car_sales").select(COLS); return (plate ? q.eq("plate_no", plate) : q).order("sold_on", { ascending: false, nullsFirst: false }).order("cr_date", { ascending: false, nullsFirst: false }).order("id").range(from, to); });
   if (error) return { transfers: [], cars: new Map() };
   const transfers = (data ?? []).map(rowOf);
   const dealIds = [...new Set(transfers.map((t) => t.dealId).filter((x): x is string => !!x))];

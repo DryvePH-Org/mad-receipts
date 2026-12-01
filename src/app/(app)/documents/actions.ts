@@ -283,14 +283,14 @@ export async function setHandoffCheckedAction(plate: string, keys: string[]): Pr
   }, (message) => ({ ok: false as const, message }));
 }
 
-export async function handoffAction(plate: string, note: string, confirmIncomplete: boolean): Promise<StepOutcome> {
+export async function handoffAction(plate: string, note: string, confirmIncomplete: boolean, checked?: string[]): Promise<StepOutcome> {
   const user = await requireModule("transfer");
   const p = plateSchema.safeParse(plate);
   if (!p.success) return { ok: false, message: "Bad plate." };
   return guard<StepOutcome>(async () => {
     const rule = (await handoffRules(p.data)).handoff;
     if (!rule.allowed) return { ok: false as const, message: rule.reason ?? "This cannot be handed off yet." };
-    const r = await handoffUnit(p.data, String(note ?? ""), user.id, confirmIncomplete);
+    const r = await handoffUnit(p.data, String(note ?? ""), user.id, confirmIncomplete, undefined, Array.isArray(checked) ? checked.map(String) : undefined);
     if (r.ok) { revalidatePath("/documents", "layout"); after(() => recordHandoff(p.data, "submitted", user.id).catch((e) => console.warn(`[docs] handoff record failed: ${e instanceof Error ? e.message : "unknown"}`))); }
     return outcome(r, "Handed off. You will be reminded every 3 days until it is marked as done.");
   }, (message) => ({ ok: false as const, message }));
@@ -512,8 +512,8 @@ export async function approveTransferAction(plate: string, confirmIncomplete: bo
   if (!p.success) return { ok: false, message: "Bad plate." };
   return guard<StepOutcome>(async () => {
     const check = await transferCheck(p.data);
-    if (!check.rule.allowed && !(confirmIncomplete && check.rule.adminOverride)) {
-      return check.rule.adminOverride ? { ok: false as const, needsConfirm: true as const, missing: [check.rule.reason ?? "Not ready"] } : { ok: false as const, message: check.rule.reason ?? "This cannot be approved yet." };
+    if (!check.rule.allowed && !(isAdmin(user.role) && confirmIncomplete && check.rule.adminOverride)) {
+      return check.rule.adminOverride && isAdmin(user.role) ? { ok: false as const, needsConfirm: true as const, missing: [check.rule.reason ?? "Not ready"] } : { ok: false as const, message: check.rule.reason ?? "This cannot be approved yet." };
     }
     const r = await approveStage(p.data, "transfer", { id: user.id, name: user.fullName ?? "Someone" });
     if (!r.ok) return { ok: false as const, message: r.error };

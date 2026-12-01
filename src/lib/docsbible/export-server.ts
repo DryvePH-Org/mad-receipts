@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { backupName, exportHeader, exportRow, toCsv } from "./export";
 import { COLUMNS } from "./grid";
 import { docsDb } from "./review-server";
+import { allRows } from "@/lib/supabase/select-all";
 
 const BUCKET = "docs-backups";
 const KEEP_DAYS = 30;
@@ -13,7 +14,7 @@ export async function buildExport(): Promise<{ csv: string; count: number; name:
   const db = docsDb();
   const [units, comp] = await Promise.all([
     db.from("docs_units").select("*").is("archived_at", null).order("source_row", { ascending: true, nullsFirst: false }).order("created_at", { ascending: true }).limit(20000),
-    db.from("docs_complete").select("id, complete_docs").limit(20000),
+    allRows((from, to) => db.from("docs_complete").select("id, complete_docs").order("id").range(from, to)),
   ]);
   if (units.error) throw new Error(`Could not read the register: ${units.error.message}`);
   const complete = new Map((comp.data ?? []).map((c) => [c.id as string, c.complete_docs as string | null]));

@@ -12,7 +12,7 @@ import { moveToSoldAction } from "../actions";
 import { useStep } from "./use-step";
 
 /** When the car is sold: the papers Sales uploads, and the button that moves the folder to Sold once they are all in. */
-export function SoldCard({ plate, location, items, rule, isAdmin, openItems }: { plate: string; location: "available" | "sold"; items: { key: string; label: string; present: boolean }[]; rule: Rule; isAdmin: boolean; openItems: string[] }) {
+export function SoldCard({ plate, location, items, rule, isAdmin, openItems }: { plate: string; location: "available" | "sold"; items: { key: string; label: string; present: boolean; optional?: boolean }[]; rule: Rule; isAdmin: boolean; openItems: string[] }) {
   const { busy, start, done } = useStep();
   const [open, setOpen] = useState(false);
   const sold = location === "sold";
@@ -30,7 +30,7 @@ export function SoldCard({ plate, location, items, rule, isAdmin, openItems }: {
           {items.map((i) => (
             <li key={i.key} className="flex items-center gap-3 px-3 py-2.5">
               <span className={i.present ? "text-emerald-700" : "text-muted-foreground"} aria-hidden>{i.present ? <Check className="size-4" /> : <X className="size-4" />}</span>
-              <span className="flex-1">{i.label}</span><span className={i.present ? "text-emerald-800 dark:text-emerald-300" : "text-muted-foreground"}>{i.present ? "Uploaded" : "Not yet"}</span>
+              <span className="flex-1">{i.label}</span><span className={i.present ? "text-emerald-800 dark:text-emerald-300" : "text-muted-foreground"}>{i.present ? "Uploaded" : i.optional ? "Optional" : "Not yet"}</span>
             </li>
           ))}
         </ul>

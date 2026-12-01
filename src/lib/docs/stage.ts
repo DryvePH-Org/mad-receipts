@@ -118,6 +118,9 @@ export const allowed = (rule: Rule, isAdmin: boolean): boolean => rule.allowed |
 export interface StageCheck { missing: string[]; pending: number; failed: number; flagged: number; scanning: boolean }
 
 /** The approval of OUT or transfer: not while the bot is reading; photos not read, papers missing or warnings open can be approved past by an Admin after a confirmation. */
+/** A read paper that still needs a person: a warning from the reader, or an ID or deed that does not match the buyer or the car. The page and the server count the same way. */
+export const hasWarning = (r: { flags: readonly unknown[]; types: readonly string[] }): boolean => r.flags.length > 0 || r.types.some((t) => t === "id_unmatched" || t === "deed_unmatched");
+
 export function stageApprovalRule(c: StageCheck): Rule {
   if (c.scanning) return no("The bot is still reading the photos. Wait for it to finish.");
   const open = [

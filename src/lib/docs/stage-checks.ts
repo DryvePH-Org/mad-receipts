@@ -3,7 +3,7 @@ import { normalizePlate } from "@/lib/rules/plate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isScanning } from "./bot-scan";
 import { loadCar } from "./service";
-import { stageApprovalRule, type Rule, type StageCheck } from "./stage";
+import { hasWarning, stageApprovalRule, type Rule, type StageCheck } from "./stage";
 import { TRANSFER_PAPERS } from "./transfer-papers";
 
 // What is open on the OUT documents and on the papers back from the transfer of one car, read from the database. The page shows it, and the server actions ask the same rule.
@@ -15,7 +15,7 @@ export async function outCheck(plate: string, admin = createAdminClient()): Prom
   const files = (car?.files ?? []).filter((f) => f.stage === "out");
   const ids = new Set(files.map((f) => f.id));
   const items = (car?.checklist.items ?? []).filter((i) => i.stage === "sold");
-  const flagged = (car?.analysis.files ?? []).filter((r) => ids.has(r.id) && (r.flags.length > 0 || r.types.some((t) => t === "id_unmatched" || t === "deed_unmatched"))).length;
+  const flagged = (car?.analysis.files ?? []).filter((r) => ids.has(r.id) && hasWarning(r)).length;
   const check: StageCheck = {
     missing: items.filter((i) => !i.present && !i.optional).map((i) => i.label), pending: files.filter((f) => f.read_status === "pending").length,
     failed: files.filter((f) => f.read_status === "failed").length, flagged, scanning: await isScanning(key, admin, Date.now(), "out"),

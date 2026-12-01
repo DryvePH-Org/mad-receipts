@@ -12,6 +12,7 @@ import { appUrl, flushOutbox, notify } from "./index";
 import { notifyDb } from "./store";
 import { isQuiet } from "./quiet";
 import { carsOut } from "@/lib/transfers/handoff";
+import { allRows } from "@/lib/supabase/select-all";
 
 const manila = (now: Date) => new Date(now.getTime() + 8 * 3_600_000);
 
@@ -29,6 +30,9 @@ export async function runScheduled(now = new Date()): Promise<Record<string, unk
   await part("repairApprovals", async () => (await import("@/lib/repairs/approval-chain")).escalateRepairApprovals(now));
   await part("paymentSheets", async () => { const r = await (await import("@/lib/payments/sync")).syncPaymentSheets({ maxTabs: 3 }); if (r.failed.length) throw new Error(`${r.failed.length} payment tabs failed: ${r.failed[0].error}`); }); // the Dashboard's Payments tab: a few tabs of the payments sheet each run
   await part("repairsBot", async () => (await import("@/lib/repairs/bot/tick")).repairsBotTick(now));
+  // SOLD INFORMATION: MAD's copy of the sheet stays current (a copy whose cells did not change writes nothing), and new sales waiting for their passbook details go out
+  await part("soldInfoCopy", async () => (await import("@/lib/soldinfo/copy-server")).copySoldInfo());
+  await part("soldInfoRows", async () => (await import("@/lib/soldinfo/auto")).sendWaitingSoldRows(now));
   if (isQuiet(now)) return out; // the morning messages wait for 7:00; they go at their own hour
 
   if (hour >= 8) {
@@ -103,7 +107,7 @@ async function reviewDigest(today: string) {
 /** Documentation: cars whose OR is 30, 14, 7 or 0 days from expiring, or late by a whole number of weeks. Works from the real date column (migration 37). */
 async function orDigest(today: string) {
   // read the table (the "current" view was made before the new column existed and does not list it): the latest arrival of each plate
-  const { data: all, error } = await notifyDb().from("docs_units").select("plate_no, plate_display, year_model, make, model_variant, or_expiry, stock_state, arrival_date").is("archived_at", null).limit(5000);
+  const { data: all, error } = await allRows((from, to) => notifyDb().from("docs_units").select("plate_no, plate_display, year_model, make, model_variant, or_expiry, stock_state, arrival_date").is("archived_at", null).order("id").range(from, to));
   if (error) return { skipped: "the OR date column is not there yet" };
   const latest = new Map<string, NonNullable<typeof all>[number]>();
   for (const u of all ?? []) { const have = latest.get(String(u.plate_no)); if (!have || String(u.arrival_date ?? "") >= String(have.arrival_date ?? "")) latest.set(String(u.plate_no), u); }

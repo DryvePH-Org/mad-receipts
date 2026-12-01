@@ -14,7 +14,7 @@ import { loadCarActivity } from "@/lib/docs/activity";
 import type { ActivityEntry } from "@/lib/docs/activity-text";
 import { approvesOut, isAdmin, isSuper, movesToSold, seesPrivateDocs, seesSales, type Role } from "@/lib/roles";
 import { loadStageApprovals } from "@/lib/docs/stage-approval";
-import { stageApprovalRule } from "@/lib/docs/stage";
+import { hasWarning, stageApprovalRule } from "@/lib/docs/stage";
 import { getSettings } from "@/lib/data";
 import { normalizePlate } from "@/lib/rules/plate";
 import { isScanning, readerMode } from "@/lib/docs/bot-scan";
@@ -52,7 +52,6 @@ import { hrefOfAnchor, isTab, tabHint, type CarTab } from "./tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { listCarReceipts } from "@/lib/docs/receipts-drive";
 import { ReceiptsCard } from "./receipts-card";
-import { type OutItem } from "./sold-upload-card";
 import { RegisterCard } from "./register-card";
 import { TransferPapersCard } from "./transfer-papers-card";
 import { StagePanel, type StageItem } from "./stage-panel";
@@ -135,9 +134,9 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   };
 
   // what is still open when a car is moved to Sold, listed in the confirmation
-  const flagged = car.analysis.files.filter((r) => r.flags.length || r.types.some((t) => t === "id_unmatched" || t === "deed_unmatched")).length;
+  const flagged = car.analysis.files.filter(hasWarning).length;
   const openItems = [...items.filter((i) => !i.present && !i.optional).map((i) => i.label), ...(car.pending ? [`${car.pending} photo${car.pending === 1 ? "" : "s"} not read yet`] : []), ...(flagged ? [`${flagged} file${flagged === 1 ? "" : "s"} still to check`] : [])];
-  const soldItems = items.filter((i) => i.stage === "sold").map((i) => ({ key: i.key, label: i.label, present: i.present }));
+  const soldItems = items.filter((i) => i.stage === "sold").map((i) => ({ key: i.key, label: i.label, present: i.present, optional: i.optional }));
   // the app's own printout of the AR (unsigned) saved in the folder: shown beside the signed paper, for Documentation (it does not hold up the car)
   const busy = scanning || data.botWork.length > 0;
 
@@ -149,17 +148,10 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   const handData = { plate: key, location: data.location, soldCar, recipient, at: flow.workflow.handoffAt, note: flow.workflow.handoffNote, checked: flow.workflow.handoffAt || flow.workflow.handoffChecked.length ? flow.workflow.handoffChecked : items.filter((i) => i.present).map((i) => i.key), returnedAt: flow.workflow.handoffReturnedAt, releasedOn: hand?.releasedOn ?? null, deliveredOn: hand?.deliveredOn ?? null, stage: sale?.stage ?? hand?.stage ?? null, transferApproved: !!approvals.transfer,
     items: [...items].map((i) => ({ key: i.key, label: i.label, present: i.present, optional: i.optional })) };
   const before = items.filter((i) => i.stage === "available" && !i.optional);
-  // the after-sale checklist: the signed AR (every AR that was uploaded is listed under it), the buyer's ID and the deed
   const fileOf = new Map(car.files.map((f) => [f.id, f]));
-  const outItems: OutItem[] = items.filter((i) => i.stage === "sold").map((i) => ({
-    key: i.key, label: i.label, present: i.present,
-    // the AR line has no photo: it is the receipt saved in the app (see the Receipts tab); the other lines list the papers read from the folder
-    files: i.fileIds.map((id) => fileOf.get(id)).filter((f): f is NonNullable<typeof f> => !!f).map((f) => ({ id: f.id, name: f.filename, by: f.uploaded_by ? uploaderName.get(f.uploaded_by) ?? "Someone" : null, at: f.created_at, note: null })),
-  }));
-  const outHave = outItems.filter((i) => i.present).length;
   const buyerName = data.deal?.buyerName ?? sale?.buyer ?? null;
   // the OUT documents and the papers back from the transfer, for the shared panel
-  const flagsOf = new Map(car.analysis.files.map((r) => [r.id, r.flags]));
+  const warned = new Set(car.analysis.files.filter(hasWarning).map((r) => r.id)); // the same count the server uses before an approval
   const outStageItems: StageItem[] = items.filter((i) => i.stage === "sold" && i.key !== "ack").map((i) => ({
     key: i.key, label: i.label, present: i.present, files: i.fileIds.map((id) => fileOf.get(id)).filter((f): f is NonNullable<typeof f> => !!f).map(fileView),
     // the deed line says whether the deed is notarized
@@ -168,14 +160,16 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   const placedOut = new Set(outStageItems.flatMap((i) => i.files.map((f) => f.id)));
   const outLoose = car.files.filter((f) => f.stage === "out" && !placedOut.has(f.id)).map(fileView);
   const outFiles = car.files.filter((f) => f.stage === "out");
-  const outCheck = { missing: outStageItems.filter((i) => !i.present && !i.optional).map((i) => i.label), pending: outFiles.filter((f) => f.read_status === "pending").length, failed: outFiles.filter((f) => f.read_status === "failed").length, flagged: outFiles.reduce((n, f) => n + ((flagsOf.get(f.id) ?? []).length ? 1 : 0), 0), scanning: scanningOut };
+  const outCheck = { missing: outStageItems.filter((i) => !i.present && !i.optional).map((i) => i.label), pending: outFiles.filter((f) => f.read_status === "pending").length, failed: outFiles.filter((f) => f.read_status === "failed").length, flagged: outFiles.filter((f) => warned.has(f.id)).length, scanning: scanningOut };
   const transferFiles = car.archive.filter((f) => f.archive === "transfer");
   const transferStageItems: StageItem[] = TRANSFER_PAPERS.map((p) => { const mine = transferFiles.filter((f) => f.archive_tag === p.key && f.read_status !== "pending"); return { key: p.key, label: p.long, present: mine.length > 0, files: mine.map(fileView) }; });
   const transferLoose = transferFiles.filter((f) => f.read_status === "pending" || !TRANSFER_PAPERS.some((p) => p.key === f.archive_tag)).map(fileView);
   const transferCheck = { missing: transferStageItems.filter((i) => !i.present).map((i) => i.key), pending: transferFiles.filter((f) => f.read_status === "pending").length, failed: transferFiles.filter((f) => f.read_status === "failed").length, flagged: 0, scanning: scanningTransfer };
   // what each person does next on this car
   const inNext = linked ? { anchor: stage.next.anchor, title: stage.next.title } : { anchor: "folder", title: "Add the car's documents" };
-  const outNext = linked && transfers ? (!sale ? { anchor: "sold-upload", title: "Upload the AR" } : outHave < outItems.length ? { anchor: "sold-upload", title: `Upload the OUT documents (${outItems.length - outHave} to go)` } : null) : null;
+  // from the OUT checklist itself (the buyer's ID, the deed, the AR): the sale record comes later from the passbook, and is shown as a note, not as a step
+  const outToGo = outCheck.missing.length;
+  const outNext = linked && transfers ? (outToGo ? { anchor: "sold-upload", title: `Upload the OUT documents (${outToGo} to go)` } : !approvals.out && approvesOut(user.role) && outFiles.length ? { anchor: "sold-upload", title: "Approve the OUT documents" } : null) : null;
   const next = canAct ? inNext : canUpload ? outNext : null;
   const who = { editsIn: canAct, editsOut: canUpload, seesSales: !!transfers, editsTransfer: canTransfer };
   const panels: Panel[] = [
@@ -194,9 +188,10 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
           {canAct && <ChecksHelp />}
         </div>
       </div>) : <NoFolder data={data} canAct={canAct} /> },
-    ...((transfers || canUpload) && linked ? [{ key: "payments" as CarTab, label: "OUT documents", badge: `${outHave}/${outItems.length}`, tone: (outHave < outItems.length || !sale ? "amber" : "emerald") as Tone2, node: (
+    ...((transfers || canUpload) && linked ? [{ key: "payments" as CarTab, label: "OUT documents", badge: `${outStageItems.filter((i) => i.present).length}/${outStageItems.filter((i) => !i.optional).length}`, tone: (outToGo ? "amber" : "emerald") as Tone2, node: (
       <div className="space-y-6">
         {buyerName && transfers && <p className="text-sm text-muted-foreground">Buyer <b className="text-foreground">{buyerName}</b>.</p>}
+        {transfers && !sale && <p className="text-sm text-muted-foreground">The sale is not in the passbook yet. Its record (buyer, price, payments) shows here once the passbook has it: there is nothing to upload for it.</p>}
         <StagePanel stage="out" title="OUT documents" intro="After the sale: upload the three papers (the buyer's ID, the deed of sale signed with the buyer and the physical AR). The OUT scanner puts each in its place; Sales reviews and approves." plate={key} items={outStageItems} loose={outLoose}
           pending={outCheck.pending} failed={outCheck.failed} scanning={scanningOut} botName="The OUT scanner" approval={approvals.out} rule={stageApprovalRule(outCheck)} canEdit={canUpload} canApprove={approvesOut(user.role)} isAdmin={data.isAdmin}
           canMoveToSold={!soldCar && stage.rules.moveToSold.allowed && approvesOut(user.role)} uploadTitle="Upload the OUT documents" uploadDescription="After the sale: the buyer's ID, the deed of sale signed with the buyer and the physical AR. One photo for each paper, in any order: the OUT scanner puts each in its place." uploader={<OutUploader plate={key} />} />

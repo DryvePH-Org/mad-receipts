@@ -69,7 +69,7 @@ export function HandoffCard({ data, rules, isAdmin = false, canEdit = true }: { 
                   ))}
                 </ul>}
                 <div className="space-y-1.5"><Label htmlFor="ho-note">Note (optional)</Label><Input id="ho-note" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></div>
-                <Button disabled={busy || !rules.handoff.allowed} onClick={() => step("Hand off with things still open?", async (c) => { await setHandoffCheckedAction(data.plate, checked); return handoffAction(data.plate, note, c); })}>{busy ? <Loader2 className="animate-spin" /> : <HandCoins />} Handed off to {data.recipient}</Button>
+                <Button disabled={busy || !rules.handoff.allowed} onClick={() => step("Hand off with things still open?", (c) => handoffAction(data.plate, note, c, checked))}>{busy ? <Loader2 className="animate-spin" /> : <HandCoins />} Handed off to {data.recipient}</Button>
                 {!rules.handoff.allowed && rules.handoff.reason && <p className="text-xs text-muted-foreground">{rules.handoff.reason}</p>}
               </>
             )}
@@ -77,7 +77,7 @@ export function HandoffCard({ data, rules, isAdmin = false, canEdit = true }: { 
             {canEdit && next === "back" && (
               <>
                 <p>Handed off on {day(data.at!)}{data.note ? `: ${data.note}` : ""}. You are reminded on Telegram every 3 days until the papers are back.</p>
-                <Button disabled={busy || !rules.markReturned.allowed} onClick={() => start(async () => done(await returnUnitAction(data.plate)))}>{busy ? <Loader2 className="animate-spin" /> : <PackageCheck />} Mark as done: documents are back</Button>
+                <Button disabled={busy || !rules.markReturned.allowed} onClick={() => start(async () => done(await returnUnitAction(data.plate)))}>{busy ? <Loader2 className="animate-spin" /> : <PackageCheck />} Papers are back at MAD</Button>
               </>
             )}
 

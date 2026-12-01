@@ -89,7 +89,7 @@ export function PapersCard({ approved = false, data, rules, readOnly = false, co
           <span className="hidden gap-1 sm:flex">{fileIds.slice(0, 2).map((id) => (
             <span key={id} className="grid size-7 place-items-center overflow-hidden rounded border bg-muted">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/docs/file/${id}`} alt="" loading="lazy" className="max-h-7 max-w-7 object-contain" style={byId.get(id)?.rotation ? { transform: `rotate(${byId.get(id)!.rotation}deg)` } : undefined} />
+              <img src={`/api/docs/file/${id}?size=thumb`} alt="" loading="lazy" className="max-h-7 max-w-7 object-contain" style={byId.get(id)?.rotation ? { transform: `rotate(${byId.get(id)!.rotation}deg)` } : undefined} />
             </span>
           ))}</span>
           <span className={present === null ? "text-muted-foreground" : present ? "text-emerald-800 dark:text-emerald-300" : unchecked ? "text-muted-foreground" : "text-amber-800 dark:text-amber-300"}>{state}</span>

@@ -128,7 +128,7 @@ function PaperRow({ f, isAdmin }: { f: TransferPaperFile; isAdmin: boolean }) {
     <div className="flex items-center gap-3 pl-7">
       <a href={`/api/docs/file/${f.id}`} target="_blank" rel="noreferrer" aria-label={`Open ${f.name}`} className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-md bg-muted">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/api/docs/file/${f.id}`} alt="" loading="lazy" className="size-12 object-cover" />
+        <img src={`/api/docs/file/${f.id}?size=thumb`} alt="" loading="lazy" className="size-12 object-cover" />
       </a>
       <div className="min-w-0 flex-1"><p className="truncate text-xs">{f.name}</p><p className="text-xs text-muted-foreground">{f.by ? `Added by ${f.by}` : "Added"} · {when(f.addedAt)}</p></div>
       <a href={`/api/docs/file/${f.id}?download=1`} download className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm hover:bg-muted"><Download className="size-4" aria-hidden /> Download</a>

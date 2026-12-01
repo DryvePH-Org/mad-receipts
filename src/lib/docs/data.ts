@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { saleOfPlate } from "./service";
 import { normalizePlate } from "@/lib/rules/plate";
 import { CASE_LABELS } from "./types";
-import { selectAll } from "@/lib/supabase/select-all";
+import { selectAll, allRows } from "@/lib/supabase/select-all";
 
 // Reads for the document pages. Callers check the role first (the pages do), then use the server's access.
 
@@ -44,9 +44,9 @@ export async function listCarRows(): Promise<CarRow[]> {
   const admin = createAdminClient();
   // everything is asked at the same time; the files come in pages (the database gives 1000 rows at most per request)
   const [{ data: folders }, files, { data: sold }, { data: dealRows }] = await Promise.all([
-    admin.from("unit_folders").select("*").order("plate_display").limit(5000),
+    allRows((from, to) => admin.from("unit_folders").select("*").order("plate_display").order("plate_no").range(from, to)),
     selectAll<FileRow>((from, to) => admin.from("folder_files").select("*").order("id").range(from, to) as unknown as PromiseLike<{ data: FileRow[] | null; error: { message: string } | null }>),
-    (admin as unknown as SupabaseClient).from("car_sales").select("plate_no, buyer, payment_status").neq("stage", "cancelled").eq("is_reference", false).limit(6000),
+    allRows((from, to) => (admin as unknown as SupabaseClient).from("car_sales").select("plate_no, buyer, payment_status").neq("stage", "cancelled").eq("is_reference", false).order("id").range(from, to)),
     selectAll<DealRow>((from, to) => admin.from("deal_summaries").select(DEAL_COLS).order("id").range(from, to) as unknown as PromiseLike<{ data: DealRow[] | null; error: { message: string } | null }>).then((data) => ({ data })), // asked now with the rest, not after the folders
   ]);
   const byPlate = new Map<string, FileRow[]>();

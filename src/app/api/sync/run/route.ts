@@ -5,6 +5,8 @@ import { saveDailyCopy } from "@/lib/docsbible/export-server";
 import { defaultGrokbotDeps } from "@/lib/grokbot/store";
 import { runScheduled } from "@/lib/notify/schedule";
 import { processDueJobs } from "@/lib/sync/process";
+import { getBuyDashboard, getSellDashboard } from "@/lib/dashboard";
+import { DEFAULT_SETTINGS } from "@/lib/deal/settings";
 
 // Called by the scheduler every 5 minutes with CRON_SECRET.
 export async function POST(request: Request) {
@@ -22,7 +24,9 @@ export async function POST(request: Request) {
     const backup = await part("daily copy", () => saveDailyCopy());
     // personal Telegram messages: the held ones, the morning digests, the problem alerts
     const notices = await part("notifications", () => runScheduled());
-    return Response.json({ ...(summary ?? { error: "receipt jobs failed" }), docs, bots, backup, notices });
+    // the Buy and Sell dashboards read Google Sheets: reading them here keeps their copy fresh in memory, so nobody waits for Google (a deploy empties it)
+    const dashboards = await part("dashboard warm-up", async () => { await Promise.all([getBuyDashboard(DEFAULT_SETTINGS.dashboard), getSellDashboard(DEFAULT_SETTINGS.dashboard)]); return "warm"; });
+    return Response.json({ ...(summary ?? { error: "receipt jobs failed" }), docs, bots, backup, notices, dashboards });
   } catch (err) {
     console.error(`[sync] run failed: ${err instanceof Error ? err.message : "unknown error"}`);
     return Response.json({ error: "Sync run failed" }, { status: 500 });

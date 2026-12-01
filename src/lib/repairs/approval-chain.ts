@@ -1,6 +1,6 @@
 import "server-only";
 import { docsDb } from "@/lib/docsbible/review-server";
-import { appUrl } from "@/lib/notify";
+import { appUrl, tell } from "@/lib/notify";
 import { editTo, sendWithButtons } from "@/lib/notify/bot";
 import { isQuiet } from "@/lib/notify/quiet";
 import { allLinks, notifyDb } from "@/lib/notify/store";
@@ -65,10 +65,10 @@ export async function escalateRepairApprovals(now = new Date()): Promise<Record<
     const { data: asks } = await db.from("repair_approval_asks").select("level, user_id, sent_at, message_id, closed_at").eq("report_id", rep.reportId).order("level", { ascending: false }).limit(1);
     const last = asks?.[0];
     const neverReached = !!last && !!last.closed_at && last.message_id === null; // the message could not be sent: the next person is asked now, not after this person's wait
-    if (last && (Number(last.level) >= MAX_ASKS || (!neverReached && !isDue(new Date(String(last.sent_at)), waitFor(chain, String(last.user_id)), now)))) continue;
+    if (last && !neverReached && !isDue(new Date(String(last.sent_at)), waitFor(chain, String(last.user_id)), now)) continue;
+    const next = last && Number(last.level) >= MAX_ASKS ? null : pickNext(chain, last ? String(last.user_id) : null);
+    if (!next || next.chatId === null) { await chainRanOut(rep, last ? Number(last.level) : 0); continue; }
     const level = last ? Number(last.level) + 1 : 1;
-    const next = pickNext(chain, last ? String(last.user_id) : null);
-    if (!next || next.chatId === null) continue;
     // claim the level first, so two runs at the same time never ask twice
     const text = askText(rep, level, next.waitMinutes, next.name);
     const claim = await db.from("repair_approval_asks").insert({ report_id: rep.reportId, level, user_id: next.userId, chat_id: next.chatId, body: text }).select("id").single();
@@ -83,6 +83,13 @@ export async function escalateRepairApprovals(now = new Date()): Promise<Record<
     }
   }
   return { asked };
+}
+
+/** Nobody in the chain can be asked any more (all asked, or nobody has Telegram connected): everyone who decides on repairs is told once, so the report never waits unseen. */
+async function chainRanOut(rep: PendingReport, asks: number): Promise<void> {
+  const why = asks ? `Nobody decided after ${asks} ${asks === 1 ? "ask" : "asks"}.` : "Nobody in the approval chain has Telegram connected.";
+  const text = [`🔧 Repair report still waiting: ${rep.plate}${rep.vehicle ? ` · ${rep.vehicle}` : ""}`, why, ...rep.problems.slice(0, 5).map((p) => `• ${p}`), `Anyone who decides on repairs can approve or reject it: ${appUrl("/repairs")}`].join("\n");
+  await tell({ category: "repair_waiting", dedupe: `repair-chain-end:${rep.reportId}`, text });
 }
 
 /** The report was decided (on Telegram, in the app or in the group): every open ask is closed and its message shows who decided. Never throws. */

@@ -4,6 +4,7 @@ import { fingerprint, readTabsAtOnce, replaceTabRows } from "@/lib/dashboard/fas
 import { SOLD_INFO_SHEET_ID } from "@/lib/dashboard/sheets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { SOLD_INFO_TAB, soldInfoRows, type SoldInfoState } from "./parse";
+import { allRows } from "@/lib/supabase/select-all";
 
 // The button on Sold Information: copies the SOLD INFORMATION sheet's SOLD - FOR TRANSFER tab into MAD (sheet_sold_info_rows, all or nothing).
 // The sheet grokbot writes the sheet; MAD only reads it. No car or sale record is changed by the copy.
@@ -49,7 +50,7 @@ const view = (r: Row): SoldInfoView => ({
 export async function loadSoldInfo(): Promise<{ rows: SoldInfoView[]; copiedAt: string | null } | null> {
   const client = db();
   const [{ data, error }, { data: state }] = await Promise.all([
-    client.from("sheet_sold_info_rows").select(COLS).order("row_no", { ascending: false }).limit(5000),
+    allRows((from, to) => client.from("sheet_sold_info_rows").select(COLS).order("row_no", { ascending: false }).order("row_no").range(from, to)),
     client.from("sheet_copy_tabs").select("synced_at").eq("sheet", "soldinfo").eq("tab", SOLD_INFO_TAB).maybeSingle(),
   ]);
   if (error) return null;

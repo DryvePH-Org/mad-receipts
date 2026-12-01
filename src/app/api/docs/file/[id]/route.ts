@@ -1,6 +1,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { docsBridge } from "@/lib/docs/bridge";
-import { cachedPreview } from "@/lib/docs/preview-cache";
+import { cachedPreview, oneAtATime } from "@/lib/docs/preview-cache";
+import { thumbnail } from "@/lib/docs/thumbs";
 import { PRIVATE_DOCS } from "@/lib/docs/types";
 import { seesPrivateDocs, seesSales } from "@/lib/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,7 +11,7 @@ const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "
 
 /**
  * A document photo for the Car documents page, as a picture the browser can show (HEIC and PDF pages come as JPEG). Drive is never changed.
- * `?download=1` sends the larger picture as a file to save. A private paper (the notarized closed deed) is not found for Sales and Online Marketing.
+ * `?download=1` sends the larger picture as a file to save; `?size=thumb` a small one for the lists (kept in storage, see thumbs.ts). A private paper (the notarized closed deed) is not found for Sales and Online Marketing.
  */
 export async function GET(request: Request, ctx: RouteContext<"/api/docs/file/[id]">) {
   const user = await getCurrentUser();
@@ -24,11 +25,13 @@ export async function GET(request: Request, ctx: RouteContext<"/api/docs/file/[i
   const download = new URL(request.url).searchParams.get("download") === "1";
   try {
     const size = download ? 3000 : 1200;
-    const got = await cachedPreview(`${file.drive_file_id}:${size}`, async () => { const p = await docsBridge().preview(file.drive_file_id, size); return { bytes: Buffer.from(p.base64, "base64"), mime: p.mimeType || "image/jpeg" }; });
+    const thumb = !download && new URL(request.url).searchParams.get("size") === "thumb";
+    const picture = (px: number) => cachedPreview(`${file.drive_file_id}:${px}`, () => oneAtATime(async () => { const p = await docsBridge().preview(file.drive_file_id, px); return { bytes: Buffer.from(p.base64, "base64"), mime: p.mimeType || "image/jpeg" }; }));
+    const got = thumb ? await thumbnail(file.drive_file_id, () => picture(1200)) : await picture(size);
     const mime = got.mime;
     const base = String(file.filename ?? "photo").replace(/\.[A-Za-z0-9]{2,5}$/, "").replace(/[^\w .()-]+/g, "_").slice(0, 80) || "photo";
     return new Response(new Uint8Array(got.bytes), { headers: {
-      "Content-Type": mime, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff",
+      "Content-Type": mime, "Cache-Control": thumb ? "private, max-age=604800" : "private, max-age=86400", "X-Content-Type-Options": "nosniff",
       ...(download ? { "Content-Disposition": `attachment; filename="${base}.${EXT[mime] ?? "jpg"}"` } : {}),
     } });
   } catch {

@@ -86,7 +86,7 @@ export function StagePanel(p: StagePanelProps) {
           <span className="hidden gap-1 sm:flex">{files.slice(0, 2).map((f) => (
             <span key={f.id} className="grid size-7 place-items-center overflow-hidden rounded border bg-muted">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/docs/file/${f.id}`} alt="" loading="lazy" className="max-h-7 max-w-7 object-contain" style={f.rotation ? { transform: `rotate(${f.rotation}deg)` } : undefined} />
+              <img src={`/api/docs/file/${f.id}?size=thumb`} alt="" loading="lazy" className="max-h-7 max-w-7 object-contain" style={f.rotation ? { transform: `rotate(${f.rotation}deg)` } : undefined} />
             </span>
           ))}</span>
           <span className={present === null ? "text-muted-foreground" : present ? "text-emerald-800 dark:text-emerald-300" : unchecked ? "text-muted-foreground" : "text-amber-800 dark:text-amber-300"}>{state}</span>

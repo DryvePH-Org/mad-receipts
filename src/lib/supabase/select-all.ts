@@ -14,3 +14,12 @@ export async function selectAll<T>(page: (from: number, to: number) => PromiseLi
   }
   return out;
 }
+
+/**
+ * selectAll, answered the way a single query is ({ data, error }), so a read that asked for `.limit(5000)` (and quietly got 1000) becomes a paged one without
+ * changing what uses it. The page query needs an order on a unique column, so a row is never read twice or missed between pages.
+ */
+export async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<{ data: T[] | null; error: { message: string } | null }> {
+  // one request for a short list; the next page only when a page comes back full
+  try { return { data: await selectAll(page, 1000, 1), error: null }; } catch (e) { return { data: null, error: { message: e instanceof Error ? e.message : String(e) } }; }
+}

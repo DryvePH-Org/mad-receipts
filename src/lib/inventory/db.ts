@@ -6,6 +6,7 @@ import { docsDb } from "@/lib/docsbible/review-server";
 import { normalizePlate } from "@/lib/rules/plate";
 import { applyStatus, readStatus } from "./remarks";
 import type { InventoryAdapter, InventoryUnit } from "./types";
+import { allRows } from "@/lib/supabase/select-all";
 
 /** A problem staff can fix; the message is safe to show them. */
 export class InventoryError extends Error {}
@@ -21,9 +22,7 @@ export function createDbInventory(): InventoryAdapter {
   const db = () => docsDb(); // made when it is used: the build loads this file without the server's keys
 
   async function joined(plates?: string[]): Promise<Joined[]> {
-    let q = db().from("docs_units").select("id, plate_no, stock_note, make, model_variant, year_model, color, stock_state, state_for, state_on").eq("in_stock", true).is("archived_at", null).limit(3000);
-    if (plates) q = q.in("plate_no", plates);
-    const { data, error } = await q;
+    const { data, error } = await allRows((from, to) => { const q = db().from("docs_units").select("id, plate_no, stock_note, make, model_variant, year_model, color, stock_state, state_for, state_on").eq("in_stock", true).is("archived_at", null); return (plates ? q.in("plate_no", plates) : q).order("id").range(from, to); });
     if (error) throw new InventoryError(`The stock list could not be read: ${error.message}`);
     return (data ?? []).map((c) => {
       const old = String(c.stock_note ?? "");

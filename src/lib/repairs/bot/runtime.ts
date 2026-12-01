@@ -12,13 +12,14 @@ import { sttReady, transcribeAudio } from "./elevenlabs";
 import { downloadVoice, repairsGroupId, telegram } from "./telegram";
 import type { CarLite } from "./understand";
 import { isLang } from "./texts";
+import { allRows } from "@/lib/supabase/select-all";
 
 // The real bot: Telegram, the database and the reading model plugged into the flow.
 
 let carCache: { at: number; cars: CarLite[] } | null = null;
 async function cars(): Promise<CarLite[]> {
   if (carCache && Date.now() - carCache.at < 60_000) return carCache.cars;
-  const { data } = await docsDb().from("docs_units").select("plate_no, plate_display, make, model_variant, year_model, stock_state, in_stock").is("archived_at", null).order("arrival_date", { ascending: false, nullsFirst: false }).limit(5000);
+  const { data } = await allRows((from, to) => docsDb().from("docs_units").select("plate_no, plate_display, make, model_variant, year_model, stock_state, in_stock").is("archived_at", null).order("arrival_date", { ascending: false, nullsFirst: false }).order("id").range(from, to));
   const seen = new Set<string>(), out: CarLite[] = [];
   for (const u of data ?? []) {
     const plate = u.plate_no as string;

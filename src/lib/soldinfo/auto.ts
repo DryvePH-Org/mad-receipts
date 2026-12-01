@@ -43,7 +43,11 @@ export function pickFiles(rows: FileRow[], trigger: Trigger): { doc: SoldSheetDo
 /** The event the transfer papers stand for: the OR and CR together are "docs on hand"; the CR alone is "the transferred CR is back". */
 export const transferKind = (docs: SoldSheetDoc[]): SoldSheetKind | null => (docs.includes("cr") && docs.includes("or") ? "transferred_orcr" : docs.includes("cr") ? "transferred_cr" : docs.includes("or") ? "transferred_orcr" : null);
 
-export async function autoSoldSheet(plate: string, trigger: Trigger, actor: { id: string; name: string | null } | null, release?: { on: string; to: string }): Promise<{ sent: boolean; reason?: string; jobId?: string }> {
+/** How long a new sale waits for its details from the passbook (agent, date, price) before its row is sent without them. */
+export const WAIT_FOR_SALE_DAYS = 3;
+const WAITING = "waiting for the sale details from the passbook";
+
+export async function autoSoldSheet(plate: string, trigger: Trigger, actor: { id: string; name: string | null } | null, release?: { on: string; to: string }, opts: { sendWithoutSale?: boolean } = {}): Promise<{ sent: boolean; reason?: string; jobId?: string }> {
   const client = db();
   const deps = defaultGrokbotDeps();
   if (!deps.config) return { sent: false, reason: "the grokbot is not set up on this server" };
@@ -73,6 +77,8 @@ export async function autoSoldSheet(plate: string, trigger: Trigger, actor: { id
     client.from("car_sales").select("sold_on, agreed_price, sales, address").eq("plate_no", plate).eq("is_reference", false).order("sold_on", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
     client.from("docs_units_current").select("trans").eq("plate_no", plate).maybeSingle(),
   ]);
+  // a new sale's row is written once, so it waits for the passbook's sale (the 5-minute run sends it when it arrives, or after WAIT_FOR_SALE_DAYS without it)
+  if (kind === "new_sale" && !opts.sendWithoutSale && !(sale?.sales && sale?.sold_on && sale?.agreed_price !== null && sale?.agreed_price !== undefined)) return { sent: false, reason: WAITING };
   const details: SoldSheetDetails = {
     sales_agent: (sale?.sales as string | null)?.trim().toUpperCase() || null, date_sold: (sale?.sold_on as string | null) ?? null, transmission: (car?.trans as string | null)?.toUpperCase() || null,
     agreed_price: sale?.agreed_price === null || sale?.agreed_price === undefined ? null : Number(sale.agreed_price), buyer_address: (sale?.address as string | null)?.trim() || null,
@@ -94,6 +100,26 @@ export async function autoSoldSheet(plate: string, trigger: Trigger, actor: { id
   }
 }
 
+/**
+ * Run every 5 minutes: the cars whose OUT documents were approved in the last two weeks and whose new-sale row was never sent. Each is sent once the passbook
+ * has its sale, or after WAIT_FOR_SALE_DAYS without it (the row then has blanks for the staff to fill in).
+ */
+export async function sendWaitingSoldRows(now = new Date()): Promise<{ checked: number; sent: number }> {
+  const client = db();
+  const since = new Date(now.getTime() - 14 * 86_400_000).toISOString();
+  const { data: approved } = await client.from("unit_stage_approvals").select("plate_no, approved_at").eq("stage", "out").gte("approved_at", since).limit(500);
+  if (!approved?.length) return { checked: 0, sent: 0 };
+  const { data: asked } = await client.from("sold_sheet_requests").select("plate_no").eq("kind", "new_sale").neq("status", "failed").in("plate_no", approved.map((a) => a.plate_no as string));
+  const done = new Set((asked ?? []).map((r) => r.plate_no as string));
+  let sent = 0;
+  for (const a of approved.filter((x) => !done.has(x.plate_no as string)).slice(0, 10)) {
+    const late = now.getTime() - Date.parse(String(a.approved_at)) > WAIT_FOR_SALE_DAYS * 86_400_000;
+    const r = await autoSoldSheet(String(a.plate_no), "new_sale", null, undefined, { sendWithoutSale: late }).catch(() => ({ sent: false }));
+    if (r.sent) sent++;
+  }
+  return { checked: approved.length - done.size, sent };
+}
+
 /** Never let the sheet stop the work that triggered it: a failure is logged, not thrown. */
 export const autoSoldSheetQuietly = (...args: Parameters<typeof autoSoldSheet>) =>
-  autoSoldSheet(...args).then((r) => { if (!r.sent && r.reason !== "already sent") console.info(`[soldinfo] ${args[1]} for ${args[0]} not sent: ${r.reason}`); }, (e) => console.warn(`[soldinfo] ${args[1]} for ${args[0]} failed: ${e instanceof Error ? e.message : "unknown"}`));
+  autoSoldSheet(...args).then((r) => { if (!r.sent && r.reason !== "already sent" && r.reason !== WAITING) console.info(`[soldinfo] ${args[1]} for ${args[0]} not sent: ${r.reason}`); }, (e) => console.warn(`[soldinfo] ${args[1]} for ${args[0]} failed: ${e instanceof Error ? e.message : "unknown"}`));

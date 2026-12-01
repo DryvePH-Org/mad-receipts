@@ -133,18 +133,20 @@ export async function setHandoffChecked(plate: string, keys: string[], actor: st
 }
 
 /** The staff reviewed the papers of a sold car and handed them over. From now on they are reminded every 3 days until they come back. */
-export async function handoffUnit(plate: string, note: string, actor: string, confirmIncomplete: boolean, deps: WorkflowDeps = defaultWorkflowDeps()): Promise<StepResult> {
+/** `checkedNow`: the papers ticked on the page, sent with "Handed off" (a car with no sale record yet keeps its ticks on the page until then). */
+export async function handoffUnit(plate: string, note: string, actor: string, confirmIncomplete: boolean, deps: WorkflowDeps = defaultWorkflowDeps(), checkedNow?: string[]): Promise<StepResult> {
   const key = normalizePlate(plate);
   const car = await loadCar(key, deps);   // null for a sold car that has no folder in Drive: its originals can still go to the liaison
   if (car ? car.folder.location !== "sold" && !(await isSoldCar(key)) : !(await isSoldCar(key))) return { ok: false, error: car ? "Move the folder to Sold first." : "Mark the car as Sold first." };
   const { workflow } = await loadWorkflow(key, deps.admin);
   if (workflow.handoffAt && !workflow.handoffReturnedAt) return { ok: false, error: "These documents are already handed off." };
+  const ticked = checkedNow ? [...new Set(checkedNow.filter((k) => typeof k === "string" && k.length < 60))].slice(0, 40) : workflow.handoffChecked;
   const list = car?.checklist.items ?? [];
-  const unchecked = list.filter((i) => !workflow.handoffChecked.includes(i.key)).map((i) => `Not ticked: ${i.label}`);
+  const unchecked = list.filter((i) => !i.optional && !ticked.includes(i.key)).map((i) => `Not ticked: ${i.label}`);
   const missing = [...list.filter((i) => !i.present && !i.optional).map((i) => `Missing: ${i.label}`), ...unchecked.filter((u) => !list.some((i) => !i.optional && !i.present && u.endsWith(i.label)))];
   if (missing.length && !confirmIncomplete) return { ok: false, needsConfirm: true, missing };
   const receiver = (await getSettings().catch(() => null))?.print.transmittalReceiver ?? "";
-  await sendOut(key, note, workflow.handoffChecked, actor, receiver);
+  await sendOut(key, note, ticked, actor, receiver);
   await log(deps.admin, actor, "docs.handoff", key, { complete: missing.length === 0, missing });
   return { ok: true };
 }
@@ -190,8 +192,9 @@ export interface HandoffRow { plate: string; name: string; since: string }
 export function buildHandoffReminder(rows: HandoffRow[], today: string, to: string): string | null {
   if (!rows.length) return null;
   const days = (iso: string) => Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${iso.slice(0, 10)}T00:00:00Z`)) / 86_400_000));
-  const lines = rows.slice(0, 40).map((r) => `• ${r.name} · handed off ${formatDate(r.since.slice(0, 10))} (${days(r.since)} days)`);
-  return [`📋 Documents still with ${to}`, "Not yet returned. Press “Mark as done” in the app once they are back at MAD.", lines.join("\n"), rows.length > 40 ? `…and ${rows.length - 40} more.` : ""].filter(Boolean).join("\n\n");
+  // each car with its link, straight to its handoff steps
+  const lines = rows.slice(0, 40).map((r) => `• ${r.name} · handed off ${formatDate(r.since.slice(0, 10))} (${days(r.since)} days)\n  ${appUrl(`/documents/${r.plate}?tab=sale#handoff`)}`);
+  return [`📋 Documents still with ${to}`, "Not yet returned. Open the car and press “Papers are back at MAD” once they are.", lines.join("\n"), rows.length > 40 ? `…and ${rows.length - 40} more.` : ""].filter(Boolean).join("\n\n");
 }
 
 /** Run once a day: one message listing every handed-off car whose last reminder (or handoff) was 3 or more days ago. */

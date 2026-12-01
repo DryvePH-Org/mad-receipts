@@ -4,6 +4,7 @@ import { manilaToday } from "@/lib/dates";
 import { plateKey } from "./normalize";
 import { checkNewUnit, REQUIRED_DETAILS, type UnitDetailsInput } from "./add-unit";
 import { docsDb } from "./review-server";
+import { allRows } from "@/lib/supabase/select-all";
 
 export type UnitStatus = { exists: false } | { exists: true; id: string; name: string; arrival: string | null };
 
@@ -17,7 +18,7 @@ export async function unitStatus(plate: string): Promise<UnitStatus> {
 
 /** The values staff type most, for the form's suggestions (makes, colors, body types), most used first. */
 export async function loadSuggestions(): Promise<{ makes: string[]; colors: string[]; models: string[] }> {
-  const { data } = await docsDb().from("docs_units_current").select("make, color, model_variant").limit(5000);
+  const { data } = await allRows((from, to) => docsDb().from("docs_units_current").select("make, color, model_variant").order("id").range(from, to));
   const top = (key: "make" | "color" | "model_variant", n: number) => {
     const c = new Map<string, number>();
     for (const r of data ?? []) { const v = (r[key] as string | null)?.trim(); if (v) c.set(v, (c.get(v) ?? 0) + 1); }

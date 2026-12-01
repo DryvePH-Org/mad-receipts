@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { handoffMap, type HandoffInfo } from "@/lib/transfers/handoff";
+import { allRows } from "@/lib/supabase/select-all";
 
 export type DocsTone = "zinc" | "blue" | "amber" | "emerald" | "purple";
 export interface DocsSummary { label: string; tone: DocsTone; case: string | null }
@@ -8,8 +9,8 @@ export interface DocsSummary { label: string; tone: DocsTone; case: string | nul
 /** Where each car's documents stand, in words every role can read (nothing about the papers themselves). Keyed by plate. */
 export async function loadDocsSummaries(admin = createAdminClient()): Promise<Map<string, DocsSummary>> {
   const [{ data: folders }, { data: flows }, hand] = await Promise.all([
-    admin.from("unit_folders").select("plate_no, location, match_status, case_type, case_source, folder_id").limit(5000),
-    admin.from("unit_workflow").select("plate_no, docs_approved_at").limit(5000),
+    allRows((from, to) => admin.from("unit_folders").select("plate_no, location, match_status, case_type, case_source, folder_id").order("plate_no").range(from, to)),
+    allRows((from, to) => admin.from("unit_workflow").select("plate_no, docs_approved_at").order("plate_no").range(from, to)),
     handoffMap().catch(() => new Map<string, HandoffInfo>()), // the handoff is kept on the car's sale/transfer record
   ]);
   const flow = new Map((flows ?? []).map((f) => [f.plate_no, f]));

@@ -242,8 +242,7 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   await expect(docs.getByText("Handoff to").first()).toBeVisible();
 
   // Documentation hands the papers off; from here only an Admin can correct things, and every correction asks first
-  await docs.getByRole("button", { name: /^Handed off to/ }).click();
-  await docs.getByRole("dialog").getByRole("button", { name: "Go on anyway" }).click();
+  await docs.getByRole("button", { name: /^Handed off to/ }).click(); // nothing is open: the AR saved in the app is optional, so no "Go on anyway" is asked
   await expect(docs.getByText(/^Handed off on/).first()).toBeVisible({ timeout: 20_000 });
   await expect(docs.getByText("Admin: correct this handoff")).toHaveCount(0);
   await expect(docs.getByRole("button", { name: /Withdraw the approval/ })).toHaveCount(0);
@@ -277,8 +276,7 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
 
   // the transfer goes on after the papers are back: released (to whom, when), then delivered. They are steps of the car's sale record
   await docs.goto("/documents/ZZT7001?tab=sale");
-  await docs.getByRole("button", { name: /^Handed off to/ }).click();
-  await docs.getByRole("dialog").getByRole("button", { name: "Go on anyway" }).click();
+  await docs.getByRole("button", { name: /^Handed off to/ }).click(); // nothing is open: the AR saved in the app is optional, so no "Go on anyway" is asked
   await expect(docs.getByText(/^Handed off on/).first()).toBeVisible({ timeout: 20_000 });
   const rec = async () => (await adminClient().from("car_sales").select("stage, handed_off_at, back_at, released_on, delivered_on, done_on, originals_at, next_step").eq("plate_no", "ZZT7001").neq("stage", "cancelled")).data ?? [];
   expect((await rec()).length).toBe(1);
@@ -287,7 +285,7 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   await list.goto("/documents/handoff");
   await expect(list.getByRole("link", { name: /ZZT.?7001/ }).first()).toBeVisible({ timeout: 20_000 });
   await list.close();
-  await docs.getByRole("button", { name: "Mark as done: documents are back" }).click();
+  await docs.getByRole("button", { name: "Papers are back at MAD" }).click();
   await expect(docs.getByText("The originals are back at MAD.")).toBeVisible({ timeout: 20_000 });
   expect((await rec())[0]).toMatchObject({ stage: "transferred", originals_at: "on hand at MAD" });
   await docs.getByLabel("Given to").fill("GDFI");

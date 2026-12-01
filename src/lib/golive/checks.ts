@@ -7,6 +7,7 @@ import { plateOfFolderName } from "@/lib/docs/bridge";
 import { normalizePlate } from "@/lib/rules/plate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sheetChangesSinceMove, type MovedRow } from "./cutover";
+import { allRows } from "@/lib/supabase/select-all";
 
 const docsTab = () => process.env.DOCS_BIBLE_DOCS_TAB?.trim() || "DOCS 2026";
 
@@ -127,7 +128,7 @@ async function oldSheetChanges(): Promise<Check[]> {
   if (!csv.ok) return [csv.locked ? info(A, "Old sheet is not readable by link any more", "It was locked, which is what the cut-over wants.") : warn(A, "Old sheet could not be read", csv.why, "Try again in a minute.")];
   const rows = parseCsv(csv.text);
   const db = createAdminClient() as unknown as { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
-  const { data } = await db.from("docs_units").select("plate_no, source_row, raw").eq("source", "import").not("source_row", "is", null).limit(5000);
+  const { data } = await allRows<{ plate_no: string; source_row: number; raw: Record<string, string> | null }>((from, to) => db.from("docs_units").select("plate_no, source_row, raw").eq("source", "import").not("source_row", "is", null).order("id").range(from, to));
   const moved: MovedRow[] = (data ?? []).map((u: { plate_no: string; source_row: number; raw: Record<string, string> | null }) => ({ plate: u.plate_no, sourceRow: u.source_row, raw: u.raw ?? {} }));
   const r = sheetChangesSinceMove(rows, moved, (v) => normalizePlate(v));
   const out: Check[] = [];

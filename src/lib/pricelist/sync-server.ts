@@ -4,13 +4,14 @@ import type { SyncField } from "./import";
 import { manilaToday } from "@/lib/dates";
 import { newUnitFromList, stockPatch, type StockInput } from "./import";
 import { planSettle, type Choice } from "./sync";
+import { allRows } from "@/lib/supabase/select-all";
 
 export interface SyncRow { id: string; plate: string; car: string; field: SyncField; listValue: string | null; docsValue: string | null; message: string; status: "open" | "settled"; decision: string | null; settledAt: string | null; sourceRow: number | null }
 
 /** The data check, with each car's name. Open ones first. */
 export async function loadSyncItems(): Promise<SyncRow[]> {
   const db = docsDb();
-  const { data, error } = await db.from("car_sync_items").select("id, unit_id, plate_no, field, list_value, docs_value, message, status, decision, settled_at, source_row").order("created_at").limit(3000);
+  const { data, error } = await allRows((from, to) => db.from("car_sync_items").select("id, unit_id, plate_no, field, list_value, docs_value, message, status, decision, settled_at, source_row").order("created_at").order("id").range(from, to));
   if (error) throw new Error(`Could not read the data check: ${error.message}`);
   const ids = [...new Set((data ?? []).map((i) => i.unit_id as string | null).filter((x): x is string => !!x))];
   const { data: units } = ids.length ? await db.from("docs_units").select("id, plate_display, year_model, make, model_variant, color").in("id", ids).limit(3000) : { data: [] };

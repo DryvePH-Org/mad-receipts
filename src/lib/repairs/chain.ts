@@ -1,4 +1,5 @@
 // The escalation chain for repair approvals: who is asked, when the next person is asked, and what the Telegram message says. Pure code (tested); the sending is in approval-chain.ts.
+import { isQuiet } from "@/lib/notify/quiet";
 
 export const REPAIR_TOPIC = "repair_approval";
 export const DEFAULT_WAIT_MINUTES = 120;
@@ -21,7 +22,15 @@ export function pickNext(chain: readonly ChainPerson[], lastUserId: string | nul
 /** The time to wait before the next person: the one the last person was given (2 hours when they left the chain). */
 export const waitFor = (chain: readonly ChainPerson[], lastUserId: string): number => chain.find((p) => p.userId === lastUserId)?.waitMinutes ?? DEFAULT_WAIT_MINUTES;
 
-export const isDue = (sentAt: Date, waitMinutes: number, now: Date): boolean => now.getTime() - sentAt.getTime() >= waitMinutes * 60_000;
+/** Minutes from `from` to `to` outside quiet hours (21:00 to 07:00 Manila): an ask sent at 20:50 has used 10 minutes by 07:00 the next day. */
+export function wakingMinutes(from: Date, to: Date): number {
+  let n = 0;
+  for (let t = from.getTime(); t < to.getTime() && n < 100_000; t += 60_000) if (!isQuiet(new Date(t))) n++;
+  return n;
+}
+
+/** The person's time is up: their wait has passed, counting only the hours outside quiet hours (nobody is expected to answer at night). */
+export const isDue = (sentAt: Date, waitMinutes: number, now: Date): boolean => wakingMinutes(sentAt, now) >= waitMinutes;
 
 export interface AskReport { plate: string; vehicle: string | null; problems: string[]; reportedBy: string | null }
 
