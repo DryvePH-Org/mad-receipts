@@ -40,6 +40,7 @@ export async function syncPaymentSheets(opts: { maxTabs?: number; force?: boolea
       if (before?.cells_hash === hash && !before.error) { // nothing changed in the sheet since the last copy
         unchanged++;
         await client.from("sheet_sync_tabs").update({ synced_at: stamp }).eq("tab", w.tab);
+        if (w.kind === "sales" && opts.since !== undefined) salesTabs.push(w.tab); // a manual refresh also rebuilds the sale records of an unchanged tab (Transactions reads them)
         return;
       }
       let rows: Record<string, unknown>[];

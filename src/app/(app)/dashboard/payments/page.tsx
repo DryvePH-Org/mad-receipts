@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { PageSkeleton } from "@/components/shared/page-skeleton";
 import { requireModule } from "@/lib/auth";
+import { isAdmin } from "@/lib/roles";
 import { loadPaymentsData } from "@/lib/payments/sync";
 import { PASSBOOK_SHEET_ID, sheetUrl } from "@/lib/dashboard/sheets";
 import { STAGE_LABEL } from "@/lib/payments/parse";
@@ -19,14 +20,15 @@ const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("e
 const ago = (iso: string | null) => { if (!iso) return "never"; const m = Math.round((Date.now() - Date.parse(iso)) / 60_000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 
 async function Content({ searchParams }: { searchParams: Promise<{ month?: string | string[] }> }) {
-  await requireModule("dash_payments"); // bank balances and account numbers: whoever the Super Admin gave Dashboard: Payments to
+  const user = await requireModule("dash_payments"); // bank balances and account numbers: whoever the Super Admin gave Dashboard: Payments to
   const want = (await searchParams).month;
   const data = await loadPaymentsData().catch(() => null);
+  const canCopy = isAdmin(user.role); // the copy is the Super Admin's and the Admins' job
   if (!data || data.lines.length === 0) {
     return (
       <div className="space-y-4">
-        <Empty>Nothing has been copied from the payments sheet yet. {data ? `${data.synced.tabs} tabs are known${data.synced.failing ? `, ${data.synced.failing} with a problem` : ""}.` : "MAD could not read its copy (has migration 78 been applied?)."} Press the button to copy the newest months; the older ones follow by themselves. The sheet must be reachable through the Google Apps Script bridge (its ALLOWED_SHEET_IDS), and the script&apos;s Google account must be able to open it.</Empty>
-        <RefreshPayments />
+        <Empty>Nothing has been copied from the payments sheet yet. {data ? `${data.synced.tabs} tabs are known${data.synced.failing ? `, ${data.synced.failing} with a problem` : ""}.` : "MAD could not read its copy (has migration 78 been applied?)."} {canCopy ? "Press the button to copy the newest months; the older ones follow by themselves." : "It copies itself in the background; check back in a few minutes."} The sheet must be reachable through the Google Apps Script bridge (its ALLOWED_SHEET_IDS), and the script&apos;s Google account must be able to open it.</Empty>
+        {canCopy && <RefreshPayments />}
       </div>
     );
   }
@@ -44,7 +46,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ month?: strin
         <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           Copied from the sheet {ago(data.synced.latest)}{data.synced.failing > 0 && <span className="text-destructive"> · {data.synced.failing} tab{data.synced.failing === 1 ? "" : "s"} with a problem</span>}
           <a className="underline underline-offset-2" href={sheetUrl(PASSBOOK_SHEET_ID)} target="_blank" rel="noreferrer">Open the sheet</a>
-          <RefreshPayments />
+          {canCopy && <RefreshPayments />}
         </div>
       </div>
 

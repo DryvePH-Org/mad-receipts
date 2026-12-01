@@ -38,7 +38,7 @@ async function Content() {
   const rows: (BoardDeal & { loan: number })[] = sales.map((d) => ({
     id: d.id, href: `/documents/${d.plate}?tab=sale`, dealNo: d.arNos.length ? `AR ${d.arNos.join(", ")}` : "No AR yet", unitName: d.carName, plates: d.plate, buyerName: d.buyer || "No buyer", createdByName: d.sales,
     saleType: d.financed ? "financing" : "cash", institution: d.lender, price: d.price, received: d.received, balance: d.balance, dueDate: d.dueDate, dueText: null,
-    status: saleStatus(d, today), receiptCount: d.paymentCount, loan: d.loan,
+    status: saleStatus(d, today), receiptCount: d.paymentCount, loan: d.loan, month: d.firstPaid ? d.firstPaid.slice(0, 7) : null,
     searchText: `${d.carName} ${d.plate} ${d.buyer} ${d.sales} ${d.lender ?? ""} ${d.arNos.join(" ")}`.toLowerCase(),
   }));
   const owe = rows.filter((r) => r.status !== "cancelled" && r.balance > 0);

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireModule } from "@/lib/auth";
+import { isAdmin } from "@/lib/roles";
 import { syncPaymentSheets } from "@/lib/payments/sync";
 
 export interface RefreshStep { ok: boolean; since: number; copied: number; rows: number; unchanged: number; /** rows kept with something to check */ problems: number; remaining: number; /** cars whose status followed the sheet in this step */ cars: string[]; failed: { tab: string; error: string }[]; message?: string }
@@ -11,7 +12,8 @@ export interface RefreshStep { ok: boolean; since: number; copied: number; rows:
  * `since` (null on the first call, then the one returned) is when the refresh began: every tab not copied since then is still to do; `skip` are the tabs that already failed in this refresh.
  */
 export async function refreshPaymentsAction(sinceIn: number | null, skip: string[]): Promise<RefreshStep> {
-  await requireModule("dash_payments");
+  const user = await requireModule("dash_payments");
+  if (!isAdmin(user.role)) return { ok: false, since: Date.now(), copied: 0, rows: 0, unchanged: 0, problems: 0, remaining: 0, cars: [], failed: [], message: "Only the Super Admin and the Admins copy the sheet." };
   const since = sinceIn ?? Date.now(); // the server's clock starts the refresh, so a different clock on the phone or laptop cannot confuse it
   try {
     const r = await syncPaymentSheets({ since, skip, maxTabs: 4 });

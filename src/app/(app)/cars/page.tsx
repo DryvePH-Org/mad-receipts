@@ -72,7 +72,7 @@ async function Content() {
           <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/cars/tidy" />}>Tidy up</Button>
         </div>
       )}
-      {canCheck && (
+      {isAdmin(user.role) && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3 text-sm">
           <p className="min-w-0 flex-1">MAD PRICE LIST (INVENTORY 2026): {copied?.at ? `copied ${new Date(copied.at).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" })}, ${copied.rows} cars.` : "not copied yet."} Copying changes no car: what differs goes to the Data check.</p>
           <CopyPriceListButton />

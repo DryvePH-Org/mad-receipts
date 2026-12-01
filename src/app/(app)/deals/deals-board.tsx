@@ -29,6 +29,8 @@ export interface BoardDeal {
   status: DealStatusKey;
   receiptCount: number;
   searchText: string;
+  /** YYYY-MM of the first payment (or the sale date); null when the sheet has neither */
+  month?: string | null;
 }
 
 const FILTERS: ("all" | DealStatusKey)[] = ["all", "open", "soon", "overdue", "lender", "settled", "cancelled"];
@@ -36,13 +38,16 @@ const FILTERS: ("all" | DealStatusKey)[] = ["all", "open", "soon", "overdue", "l
 export function DealsBoard({ deals, today }: { deals: BoardDeal[]; today: string }) {
   const [filter, setFilter] = useState<"all" | DealStatusKey>("all");
   const [q, setQ] = useState("");
-  const count = (f: "all" | DealStatusKey) => (f === "all" ? deals.length : deals.filter((d) => d.status === f).length);
+  const [month, setMonth] = useState("all");
+  const months = useMemo(() => [...new Set(deals.map((d) => d.month).filter((m): m is string => !!m))].sort().reverse(), [deals]);
+  const inMonth = useMemo(() => (month === "all" ? deals : deals.filter((d) => (d.month ?? "none") === month)), [deals, month]);
+  const count = (f: "all" | DealStatusKey) => (f === "all" ? inMonth.length : inMonth.filter((d) => d.status === f).length);
   const rows = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return deals
+    return inMonth
       .filter((d) => (filter === "all" || d.status === filter) && words.every((w) => d.searchText.includes(w)))
       .sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status));
-  }, [deals, filter, q]);
+  }, [inMonth, filter, q]);
 
   return (
     <div className="space-y-4">
@@ -51,6 +56,11 @@ export function DealsBoard({ deals, today }: { deals: BoardDeal[]; today: string
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search buyer, plate, car, receipt no. or salesperson" className="pl-8" aria-label="Search deals" />
         </div>
+        <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Filter by month" className="h-9 rounded-lg border bg-background px-2.5 text-sm">
+          <option value="all">All months</option>
+          {months.map((m) => <option key={m} value={m}>{new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-PH", { month: "long", year: "numeric", timeZone: "UTC" })}</option>)}
+          {deals.some((d) => !d.month) && <option value="none">No date</option>}
+        </select>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
           {FILTERS.map((f) => (
             <button key={f} type="button" onClick={() => setFilter(f)} aria-pressed={filter === f}

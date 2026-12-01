@@ -207,6 +207,7 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   const outList = docs.locator("#stage-out");
   await expect(outList).toContainText("Buyer's ID"); // ... they are on the OUT documents tab, with the AR line (the receipt saved in the app)
   await expect(outList).toContainText("AR: photo of the physical copy");
+  await expect(outList.getByText("Notarization not clear")).toBeVisible(); // the deed line says whether the deed is notarized (the stand-in reader cannot tell)
   await expect(outList.getByText("In", { exact: true }).first()).toBeVisible();
   // the activity history: who did what, with the date and time; each tab has its own (the OUT uploads are on the OUT tab, not on the IN documents)
   await docs.goto("/documents/ZZT7001?tab=payments");

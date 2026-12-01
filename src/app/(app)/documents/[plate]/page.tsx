@@ -18,6 +18,7 @@ import { stageApprovalRule } from "@/lib/docs/stage";
 import { getSettings } from "@/lib/data";
 import { normalizePlate } from "@/lib/rules/plate";
 import { isScanning, readerMode } from "@/lib/docs/bot-scan";
+import { deedTag } from "@/lib/docs/notarized";
 import { readingNotes, reviewedOf, rotationOf, detectionsOf, wasEdited } from "@/lib/docs/car";
 import { getCarDetail } from "@/lib/docs/data";
 import { cleanDetails, missingDetails } from "@/lib/docs/details";
@@ -159,7 +160,11 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   const buyerName = data.deal?.buyerName ?? sale?.buyer ?? null;
   // the OUT documents and the papers back from the transfer, for the shared panel
   const flagsOf = new Map(car.analysis.files.map((r) => [r.id, r.flags]));
-  const outStageItems: StageItem[] = items.filter((i) => i.stage === "sold" && i.key !== "ack").map((i) => ({ key: i.key, label: i.label, present: i.present, files: i.fileIds.map((id) => fileOf.get(id)).filter((f): f is NonNullable<typeof f> => !!f).map(fileView) }));
+  const outStageItems: StageItem[] = items.filter((i) => i.stage === "sold" && i.key !== "ack").map((i) => ({
+    key: i.key, label: i.label, present: i.present, files: i.fileIds.map((id) => fileOf.get(id)).filter((f): f is NonNullable<typeof f> => !!f).map(fileView),
+    // the deed line says whether the deed is notarized
+    tag: i.key === "deed_to_buyer" && i.present ? deedTag(i.fileIds.flatMap((id) => detectionsOf(fileOf.get(id)?.details ?? null) ?? []).filter((d) => d.type === "deed_of_sale")) : undefined,
+  }));
   const placedOut = new Set(outStageItems.flatMap((i) => i.files.map((f) => f.id)));
   const outLoose = car.files.filter((f) => f.stage === "out" && !placedOut.has(f.id)).map(fileView);
   const outFiles = car.files.filter((f) => f.stage === "out");

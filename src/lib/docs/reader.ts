@@ -28,6 +28,7 @@ const doc = z.object({
   document_date: z.preprocess((v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : null), z.string().nullable()).default(null),
   or_kind: z.preprocess((v) => (v === "registration" || v === "last" ? v : null), z.enum(["registration", "last"]).nullable()).default(null),
   deed_kind: z.preprocess((v) => (v === "open" || v === "closed" ? v : null), z.enum(["open", "closed"]).nullable()).default(null),
+  notarized: z.preprocess((v) => (v === true || v === "true" || v === "yes" ? true : v === false || v === "false" || v === "no" ? false : null), z.boolean().nullable()).default(null),
   owner_name: text, holder_name: text, seller_name: text, buyer_name: text, secretary_name: text, representative_name: text, id_type: text,
 });
 const rotation = z.preprocess((v) => { const n = Number(v); return [0, 90, 180, 270].includes(n) ? n : 0; }, z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)])).default(0);
@@ -41,7 +42,7 @@ Return ONLY a JSON object:
   "rotation": 0,
   "documents": [
     { "type": "...", "confidence": 0.0-1.0, "copy": "original", "defects": [], "document_number": null, "plate": null, "motor_no": null, "chassis_no": null,
-      "owner_name": null, "holder_name": null, "seller_name": null, "buyer_name": null, "secretary_name": null, "representative_name": null, "id_type": null, "valid_until": null, "lender_name": null, "or_kind": null, "deed_kind": null, "amount": null, "document_date": null }
+      "owner_name": null, "holder_name": null, "seller_name": null, "buyer_name": null, "secretary_name": null, "representative_name": null, "id_type": null, "valid_until": null, "lender_name": null, "or_kind": null, "deed_kind": null, "notarized": null, "amount": null, "document_date": null }
   ],
   "notes": "one short sentence if something is unusual, else null"
 }
@@ -81,6 +82,7 @@ Rules:
 - "document_date": ONLY for an "acknowledgement_receipt": the date written on it as YYYY-MM-DD. null if you cannot read it in full, and null on every other document.
 - "or_kind": ONLY for an "official_receipt". "registration" for the big Official Receipt of the registration (a full-page or large receipt, with the amounts of the registration fees and the vehicle details). "last" for the last OR: the small receipt (a slip or half page) of the latest renewal payment. null if you cannot tell, and null on every other document.
 - "deed_kind": ONLY for a "deed_of_sale". "open" when the buyer's line is blank (only the seller signed). "closed" when the buyer is named and the deed is notarized (a notary's seal and details are on it). null if you cannot tell, and null on every other document.
+- "notarized": ONLY for a "deed_of_sale": true when the deed is notarized, meaning the notary's acknowledgement is filled in (a notary public's name, signature and stamp or seal, with the doc no., page no., book no., series of the year, commission or roll details); false when the page that should carry the notarial acknowledgement shows none of these, or has the notary block blank; null when you cannot tell (only the first page is shown, or it is too blurry), and null on every other document.
 - "lender_name": ONLY for a chattel mortgage, a release or cancellation of chattel mortgage, or a promissory note: the bank or financing company named as mortgagee or lender, as printed (for example "EASTWEST BANK", "JACCS FINANCE PHILIPPINES"). null otherwise.
 - Copy names as printed (any order, any capitals). Do not complete or correct them.
 - "confidence" is how sure you are about the TYPE: 0.9 or more when the title is clearly readable, lower when you are inferring it from the layout.
@@ -129,7 +131,7 @@ export function readingFromReply(raw: unknown): Reading | null {
     detections: mergeRepeats(r.documents.map((d) => ({
       type: d.type, confidence: d.confidence, documentNumber: d.document_number, plate: cleanPlate(d.plate), motorNo: d.motor_no, chassisNo: d.chassis_no,
       copy: d.copy, defects: d.defects.length ? d.defects : null, ownerName: d.owner_name, holderName: d.holder_name, sellerName: d.seller_name, buyerName: d.buyer_name,
-      secretaryName: d.secretary_name, representativeName: d.representative_name, idType: d.id_type, validUntil: d.valid_until, lender: d.lender_name, orKind: d.type === "official_receipt" ? d.or_kind : null, deedKind: d.type === "deed_of_sale" ? d.deed_kind : null,
+      secretaryName: d.secretary_name, representativeName: d.representative_name, idType: d.id_type, validUntil: d.valid_until, lender: d.lender_name, orKind: d.type === "official_receipt" ? d.or_kind : null, deedKind: d.type === "deed_of_sale" ? d.deed_kind : null, notarized: d.type === "deed_of_sale" ? d.notarized : null,
       amount: d.type === "acknowledgement_receipt" ? d.amount : null, documentDate: d.type === "acknowledgement_receipt" ? d.document_date : null,
     }))),
   };
@@ -162,7 +164,7 @@ export function fakeReading(filename: string, plate: string): Reading {
   if (id) detections.push({ type: "government_id", confidence: 0.9, holderName: id[1].replace(/_/g, " "), idType: "Driver's license" });
   if (n.includes("deed-dealer")) detections.push(d("deed_of_sale", { sellerName: "LIM, MARIA LEONILA", buyerName: "Manila Auto Display" }));
   const buyer = /deed-buyer-([^.]+)/.exec(filename);
-  if (buyer) detections.push(d("deed_of_sale", { sellerName: "LIM, MARIA LEONILA", buyerName: buyer[1].replace(/_/g, " ") }));
+  if (buyer) detections.push(d("deed_of_sale", { sellerName: "LIM, MARIA LEONILA", buyerName: buyer[1].replace(/_/g, " "), notarized: n.includes("unnotarized") ? false : n.includes("notarized") ? true : null }));
   const ar = /(^|[^a-z])ar-([^.]+)/.exec(n);
   if (ar) detections.push(d("acknowledgement_receipt", { buyerName: filename.slice(filename.toLowerCase().indexOf("ar-") + 3).replace(/\.[^.]+$/, "").replace(/_/g, " "), documentNumber: "2516", amount: 50000, documentDate: "2026-11-20" }));
   if (n.includes("promissory")) detections.push(d("promissory_note"));

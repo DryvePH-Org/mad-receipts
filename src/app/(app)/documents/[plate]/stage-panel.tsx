@@ -16,7 +16,7 @@ import { PaperViewer } from "./paper-viewer";
 import type { FileView } from "./types";
 import { useStep } from "./use-step";
 
-export interface StageItem { key: string; label: string; present: boolean; optional?: boolean; files: FileView[] }
+export interface StageItem { key: string; label: string; present: boolean; optional?: boolean; files: FileView[]; /** a status beside the line (the deed: notarized or not) */ tag?: { label: string; tone: "emerald" | "amber" | "zinc" } }
 
 const stamp = (iso: string) => new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" });
 
@@ -74,13 +74,14 @@ export function StagePanel(p: StagePanelProps) {
     return setStageFileTypeAction(id, "transfer", paper);
   });
 
-  const row = (key: string, title: string, present: boolean | null, files: FileView[], state: string) => {
+  const row = (key: string, title: string, present: boolean | null, files: FileView[], state: string, tag?: StageItem["tag"]) => {
     const warn = files.reduce((n, f) => n + f.flags.length, 0);
     return (
       <li key={key}>
         <button type="button" onClick={() => setOpen(key)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left text-sm hover:bg-muted/50 focus-visible:bg-muted/50">
           <span className={present === null ? "text-muted-foreground" : present ? "text-emerald-700" : unchecked ? "text-muted-foreground" : "text-amber-700"} aria-hidden>{present ? <Check className="size-4" /> : present === null ? <CircleAlert className="size-4" /> : <X className="size-4" />}</span>
           <span className="min-w-[9rem] flex-1 break-words">{title}</span>
+          {tag && <Pill tone={tag.tone}>{tag.label}</Pill>}
           {warn > 0 && <Pill tone="amber">{warn} to check</Pill>}
           <span className="hidden gap-1 sm:flex">{files.slice(0, 2).map((f) => (
             <span key={f.id} className="grid size-7 place-items-center overflow-hidden rounded border bg-muted">
@@ -112,7 +113,7 @@ export function StagePanel(p: StagePanelProps) {
         {p.approval && <p className="font-medium">Approved by {p.approval.byName ?? "someone"} on {stamp(p.approval.at)} (Manila time).</p>}
         {p.scanning && <p className="rounded-lg bg-muted p-3 text-muted-foreground" role="status">{p.botName} is reading the photos. They fill into the list by themselves; you do not need to wait here.</p>}
         <ul className="divide-y rounded-lg ring-1 ring-foreground/10" aria-label={p.title}>
-          {p.items.map((i) => row(i.key, i.label, i.present, i.files, i.present ? "In" : unchecked ? "Not checked yet" : i.optional ? "Optional" : "Still needed"))}
+          {p.items.map((i) => row(i.key, i.label, i.present, i.files, i.present ? "In" : unchecked ? "Not checked yet" : i.optional ? "Optional" : "Still needed", i.tag))}
         </ul>
         {p.loose.length > 0 && (
           <div className="space-y-1.5">

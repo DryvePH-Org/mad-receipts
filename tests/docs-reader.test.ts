@@ -37,6 +37,10 @@ describe("the two kinds of official receipt, the deeds and the new papers", () =
     expect(await one({ type: "certificate_of_registration", or_kind: "last" })).toMatchObject({ orKind: null });
     expect(await one({ type: "deed_of_sale", deed_kind: "closed", or_kind: "last" })).toMatchObject({ deedKind: "closed", orKind: null });
     expect(await one({ type: "deed_of_sale", deed_kind: "nonsense" })).toMatchObject({ deedKind: null });
+    expect(await one({ type: "deed_of_sale", notarized: true })).toMatchObject({ notarized: true });
+    expect(await one({ type: "deed_of_sale", notarized: "no" })).toMatchObject({ notarized: false });
+    expect(await one({ type: "deed_of_sale", notarized: "maybe" })).toMatchObject({ notarized: null });
+    expect(await one({ type: "official_receipt", notarized: true })).toMatchObject({ notarized: null });
   });
   it("knows the SPA and the other new papers", async () => {
     const read = async (types: string[]) => (await readDocument(image, async () => JSON.stringify({ legible: true, rotation: 0, documents: types.map((type) => ({ type, confidence: 0.9 })) }))).detections.map((d) => d.type);

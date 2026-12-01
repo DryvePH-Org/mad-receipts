@@ -118,6 +118,8 @@ export interface Detection {
   orKind?: "registration" | "last" | null;
   /** deed of sale: open (buyer line blank) or closed (buyer named and notarized) */
   deedKind?: "open" | "closed" | null;
+  /** deed of sale: a notary's seal, name and registry details are on it (true), or the page has none (false); null when it cannot be told */
+  notarized?: boolean | null;
   /** original paper or a photocopy (xerox) */
   copy?: "original" | "photocopy" | null;
   /** problems seen on this document: torn, cut off, blurry, altered, missing signature or stamp... */

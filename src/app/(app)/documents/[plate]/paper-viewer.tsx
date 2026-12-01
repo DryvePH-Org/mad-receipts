@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, CircleAlert, Download, ExternalLink, Trash2 } from "lucide-react";
 import { ImageStage } from "@/components/shared/image-viewer";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
+import { notarizedOf } from "@/lib/docs/notarized";
 import { Pill } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -202,6 +203,7 @@ function Seen({ f, busy, run, readOnly }: { f: FileView; busy: boolean; run: Run
                 <div className="flex flex-wrap items-center gap-1.5">
                   {d.orKind && <Pill tone="blue">{OR_KIND[d.orKind]}</Pill>}
                   {d.deedKind && <Pill tone="blue">{DEED_KIND[d.deedKind]}</Pill>}
+                  {d.type === "deed_of_sale" && <Pill tone={notarizedOf(d) === true ? "emerald" : notarizedOf(d) === false ? "amber" : "zinc"}>{notarizedOf(d) === true ? "Notarized" : notarizedOf(d) === false ? "Not notarized" : "Notarization not clear"}</Pill>}
                   {d.copy && <Pill tone={d.copy === "original" ? "emerald" : "amber"}>{d.copy === "original" ? "Original" : "Photocopy"}</Pill>}
                   {d.defects?.length ? d.defects.map((x) => <Pill key={x} tone="red">{x}</Pill>) : <span className="text-xs text-emerald-800 dark:text-emerald-300">No damage seen</span>}
                 </div>
@@ -229,6 +231,7 @@ function EditReading({ d, busy, onSave, onCancel }: { d: Detection; busy: boolea
   const [copy, setCopy] = useState<string>(d.copy ?? "");
   const [orKind, setOrKind] = useState<string>(d.orKind ?? "");
   const [deedKind, setDeedKind] = useState<string>(d.deedKind ?? "");
+  const [notarized, setNotarized] = useState<string>(d.notarized === true ? "yes" : d.notarized === false ? "no" : "");
   const [noDamage, setNoDamage] = useState(false);
   const show = DETAIL_ROWS.filter(([k]) => k !== "validUntil" || d.type === "official_receipt");
   return (
@@ -240,12 +243,14 @@ function EditReading({ d, busy, onSave, onCancel }: { d: Detection; busy: boolea
           <NativeSelect value={orKind} onChange={(e) => setOrKind(e.target.value)}><option value="">Not sure</option><option value="registration">{OR_KIND.registration}</option><option value="last">{OR_KIND.last}</option></NativeSelect></label>}
         {d.type === "deed_of_sale" && <label className="space-y-1 text-sm">Open or closed deed
           <NativeSelect value={deedKind} onChange={(e) => setDeedKind(e.target.value)}><option value="">Not sure</option><option value="open">{DEED_KIND.open}</option><option value="closed">{DEED_KIND.closed}</option></NativeSelect></label>}
+        {d.type === "deed_of_sale" && <label className="space-y-1 text-sm">Notarized
+          <NativeSelect value={notarized} onChange={(e) => setNotarized(e.target.value)}><option value="">Not sure</option><option value="yes">Notarized</option><option value="no">Not notarized</option></NativeSelect></label>}
         <label className="space-y-1 text-sm">Original or photocopy
           <NativeSelect value={copy} onChange={(e) => setCopy(e.target.value)}><option value="">Not sure</option><option value="original">Original</option><option value="photocopy">Photocopy</option></NativeSelect></label>
       </div>
       {d.defects?.length ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={noDamage} onChange={(e) => setNoDamage(e.target.checked)} /> No damage: clear “{d.defects.join(", ")}”</label> : null}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={busy} onClick={() => onSave({ ...Object.fromEntries(show.map(([k]) => [k, v[k]])), copy: copy || null, ...(d.type === "official_receipt" ? { orKind: orKind || null } : {}), ...(d.type === "deed_of_sale" ? { deedKind: deedKind || null } : {}), ...(noDamage ? { noDamage: true } : {}) })}>Save the correction</Button>
+        <Button disabled={busy} onClick={() => onSave({ ...Object.fromEntries(show.map(([k]) => [k, v[k]])), copy: copy || null, ...(d.type === "official_receipt" ? { orKind: orKind || null } : {}), ...(d.type === "deed_of_sale" ? { deedKind: deedKind || null, notarized: notarized === "yes" ? true : notarized === "no" ? false : null } : {}), ...(noDamage ? { noDamage: true } : {}) })}>Save the correction</Button>
         <Button variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </div>
