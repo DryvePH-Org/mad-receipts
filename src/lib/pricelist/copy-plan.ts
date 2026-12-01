@@ -1,5 +1,6 @@
 import { rawRow } from "@/lib/dashboard/parse";
 import { compareWithDocs, FIELD_LABELS, normalizeCar, type SnapshotRow, type StockInput, type SyncField, type SyncItem, type UnitIdentity } from "./import";
+import { pesoAmount } from "@/lib/rules/money";
 
 // The copy of the MAD PRICE LIST's INVENTORY 2026 tab, and what it says about the car records: pure. copy-server.ts reads the sheet and saves.
 // Nothing here changes a car: every difference, every plate only one side has and every value that cannot be read becomes an item of the Data check.
@@ -34,7 +35,7 @@ export function inventoryRows(cells: string[][]): { rows: SnapshotRow[]; header:
 }
 
 const num = (v: number | null | undefined) => (v === null || v === undefined ? null : Number(v));
-const money = (v: number | null) => (v === null ? "" : `₱${v.toLocaleString("en-PH")}`);
+const money = (v: number | null) => (v === null ? "" : pesoAmount(v));
 const same = (a: unknown, b: unknown) => clean(a).toUpperCase().replace(/[^A-Z0-9]/g, "") === clean(b).toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 /** What MAD's car record holds for the stock details the price list also has. */

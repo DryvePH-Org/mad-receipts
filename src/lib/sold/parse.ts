@@ -1,7 +1,8 @@
 // Reading the SOLD INFORMATION workbook (2026): the small rules that turn what staff typed into clean values.
 // Pure functions, no network, so every rule is tested. The import script and, later, the app use the same ones.
+import { normalizePlate } from "@/lib/rules/plate";
 
-export const normPlate = (s: unknown): string => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const normPlate = normalizePlate;
 
 /** Null when the plate looks like a plate; otherwise what is wrong with it. */
 export function plateProblem(raw: unknown): string | null {

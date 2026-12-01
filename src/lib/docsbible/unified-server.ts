@@ -7,6 +7,7 @@ import { manilaToday } from "@/lib/dates";
 import { orStatus } from "./or-expiry";
 import { paperProgress, stageOf, type StageFacts, type UnifiedRow } from "./unified";
 import { handoffMap, type HandoffInfo } from "@/lib/transfers/handoff";
+import { normalizePlate } from "@/lib/rules/plate";
 
 const FOLDER_KEY: Record<string, StageFacts["folderStatus"]> = { unlinked: "unlinked", unread: "unread", review: "review", missing: "missing", complete: "complete" };
 
@@ -37,7 +38,7 @@ export async function loadUnified(): Promise<{ rows: UnifiedRow[]; grid: GridRow
       searchText: `${(v.plate_display as string | null) ?? plate} ${car} ${v.reg_owner_name ?? ""} ${f?.buyer ?? ""} ${f?.deal?.dealNo ?? ""}`.toLowerCase(),
     };
   };
-  for (const g of grid) { const plate = String(g.values.plate_display ?? "").toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!plate || seen.has(plate)) continue; seen.add(plate); out.push(make(plate, g)); }
+  for (const g of grid) { const plate = normalizePlate(g.values.plate_display); if (!plate || seen.has(plate)) continue; seen.add(plate); out.push(make(plate, g)); }
   for (const f of folders) if (!seen.has(f.plate)) { seen.add(f.plate); out.push(make(f.plate, null)); }
   return { rows: out, grid };
 }

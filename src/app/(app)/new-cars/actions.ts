@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireModule } from "@/lib/auth";
 import { docsDb } from "@/lib/docsbible/review-server";
 import { forgetAwaitingCount } from "@/lib/cars/read";
+import { normalizePlate } from "@/lib/rules/plate";
 
 export type PriceResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -16,7 +17,7 @@ export async function setFirstPriceAction(raw: z.input<typeof input>): Promise<P
   const user = await requireModule("pricing");
   const p = input.safeParse(raw);
   if (!p.success) return { ok: false, error: "Type the price as whole pesos, like 458,000." };
-  const v = p.data, plate = v.plate.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const v = p.data, plate = normalizePlate(v.plate);
   if (v.targetPrice !== null && v.targetPrice > v.listPrice) return { ok: false, error: "The lowest price we would take cannot be higher than the price." };
   const db = docsDb();
   const { data: row } = await db.from("docs_units").select("id, list_price, reprice, stock_state").eq("plate_no", plate).eq("in_stock", true).is("archived_at", null).maybeSingle();

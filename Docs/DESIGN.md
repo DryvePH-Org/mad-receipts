@@ -255,7 +255,7 @@ src/
 supabase/migrations/       every database change, in order
 tests/                     Vitest (unit; hosted-database tests with ALLOW_HOSTED_TESTS)
 e2e/                       Playwright (browser)
-Docs/                      guides (this file, TEST_FLOW, WORKFLOWS, GO_LIVE ...)
+Docs/                      guides (this file, FEATURES, GO_LIVE ...)
 scripts/  apps-script/     one-off helpers and the Google Apps Script bridge
 ```
 
@@ -275,7 +275,7 @@ scripts/  apps-script/     one-off helpers and the Google Apps Script bridge
 4. **Build the client part.** Reuse `shared/` blocks; `ResponsiveList` for lists and `ResponsiveDialog` for modals.
 5. **Check responsiveness** at 390 px and 1280 px (`e2e/responsive.spec.ts` opens the pages at both).
 6. **Test it.** Logic in `tests/*.test.ts`; a user flow in a Playwright spec on the hosted test project.
-7. **Document it.** Update `Docs/TEST_FLOW.md` and `Docs/WORKFLOWS.md` when a workflow changes.
+7. **Document it.** Update `Docs/FEATURES.md` when a workflow changes.
 8. **Run** lint, `tsc`, unit tests and the browser tests before pushing.
 
 ## 9. Forms, errors and accessibility

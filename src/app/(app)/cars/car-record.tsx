@@ -17,9 +17,10 @@ import { DETAIL_FIELDS, FIELD_BY_KEY, tidyOf, type Checked, type DetailKey } fro
 import { FIELD_NAME, SECTION_TITLE } from "@/lib/cars/sections";
 import { updateCarDetailsAction } from "./actions";
 import { EditStock } from "./edit-stock";
+import { pesoAmount } from "@/lib/rules/money";
 
 const TONE: Record<Availability, Tone> = { available: "emerald", asis: "amber", reserved: "blue", sold: "zinc", repair: "red", notforsale: "zinc" };
-const peso = (n: number | null) => (n === null ? "No price" : `₱${n.toLocaleString("en-PH")}`);
+export const peso = (n: number | null) => (n === null ? "No price" : pesoAmount(n));
 const nice = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—");
 const title = (c: CarRow) => [c.year, c.brand, c.make].filter(Boolean).join(" ");
 

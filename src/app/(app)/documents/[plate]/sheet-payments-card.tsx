@@ -3,8 +3,9 @@ import { Pill } from "@/components/shared/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { STAGE_LABEL } from "@/lib/payments/parse";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pesoAmount } from "@/lib/rules/money";
 
-const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
+const peso = (n: number) => pesoAmount(n, 2);
 const day = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "no date");
 const STATUS: Record<string, { label: string; tone: "emerald" | "amber" | "zinc" }> = { paid: { label: "Fully paid", tone: "emerald" }, loan_released: { label: "Loan released", tone: "emerald" }, partial: { label: "Partly paid", tone: "amber" }, unpaid: { label: "Unpaid", tone: "zinc" } };
 

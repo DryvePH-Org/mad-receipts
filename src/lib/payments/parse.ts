@@ -1,4 +1,5 @@
 import { cellProblems, findColumn, isPlainMoney, parseMoney, parseSheetDate, rawRow } from "@/lib/dashboard/parse";
+import { normalizePlate } from "@/lib/rules/plate";
 
 // Reading the 2026 Sales Passbook Monitoring sheet: the deposit-slip tabs of each bank account (one per month) and the monthly sales tabs (the payments of each sale, with the bank,
 // the date, the amount and the AR number). Staff type these by hand, so everything here is forgiving and never throws. Pure.
@@ -8,7 +9,7 @@ const monthNo = (word: string) => MONTHS.indexOf(word.trim().slice(0, 3).toLower
 const clean = (v: string | undefined) => (v ?? "").replace(/\s+/g, " ").trim();
 const num = (v: string | undefined) => { const n = parseMoney(clean(v)); return n === null || n === 0 ? null : n; };
 const key = (year: number, month: number) => `${year}-${String(month).padStart(2, "0")}`;
-export const plateOf = (v: string | undefined) => clean(v).toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const plateOf = (v: string | undefined) => normalizePlate(v);
 
 // ---------------- the bank tabs ----------------
 

@@ -2,15 +2,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createDb } from "./harness";
 
-// The owner's real order: the database as it is today (migrations up to 52), then the file run before the push, then the file run after it.
+// The owner's real order: the database as it is today (migrations up to 52), then migration 57 (run before the push), then 53 to 56 and 58 (run after it).
 describe("the 24 Nov clean-up files, applied in the owner's order on a database with data", () => {
   it("keeps every value that matters and removes the old columns", async () => {
     const db = await createDb({ upTo: "20261124000052_zzz" });
     await db.query(`insert into public.docs_units (plate_no, plate_display, make, color, list_color, list_model, sale_status, vehicle_status, renewal, remarks_1, remarks_2)
       values ('AAA1111', 'AAA 1111', 'TOYOTA', 'WHITE', 'WHITE PEARL', 'VIOS E', 'Sold', 'SOLD', '09/01/2027', 'ORIG DOCS AT JEP', 'second note')`);
     await db.query("insert into public.docs_units (plate_no, plate_display, renewal) values ('BBB2222', 'BBB 2222', 'not a date')");
-    await db.exec(readFileSync("Docs/apply-24nov-1-before-push.sql", "utf8"));
-    await db.exec(readFileSync("Docs/apply-24nov-2-after-push.sql", "utf8"));
+    // before the push: 57; after it: 53, 54, 55, 56 and 58, in that order
+    for (const n of ["57_one_remarks", "53_drop_list_copies", "54_one_status_only", "55_one_or_expiry", "56_drop_car_stock", "58_drop_old_remarks"]) await db.exec(readFileSync(`supabase/migrations/202611240000${n}.sql`, "utf8"));
 
     const car = (await db.query<Record<string, unknown>>("select plate_no, stock_state, or_expiry::text as or_expiry, remarks, color from public.docs_units_current where plate_no = 'AAA1111'")).rows[0];
     expect(car).toEqual({ plate_no: "AAA1111", stock_state: "Sold", or_expiry: "2027-09-01", remarks: "ORIG DOCS AT JEP\n\nsecond note", color: "WHITE" });

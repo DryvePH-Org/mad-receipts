@@ -3,6 +3,7 @@ import { missingRequired, type Draft } from "./draft";
 import type { Ports, Person } from "./ports";
 import { isLang, LANG_NAMES, LANGS, tr, type Lang } from "./texts";
 import { ground, understand } from "./understand";
+import { normalizePlate } from "@/lib/rules/plate";
 
 // The bot's behaviour, the same the repairmen know: a voice note or text in the group becomes a draft card (Submit, Edit, Read again, Cancel);
 // a submitted report waits for an Approver, who approves or rejects it here or on the Repairs page; a rejected report can be fixed and sent again.
@@ -137,7 +138,7 @@ export function createFlow(ports: Ports) {
   // ---------------------------------------------------------------- open jobs
   async function showOpen(chatId: number, p: Person, plateText: string, replyTo?: number | null): Promise<void> {
     const L = p.lang ?? ports.defaultLang;
-    const plate = plateText.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const plate = normalizePlate(plateText);
     let jobs;
     try { jobs = await ports.openJobs(plate || undefined); } catch (e) { await tg.send(chatId, `❌ ${tr(L, "open.failed", { why: esc(e instanceof Error ? e.message.slice(0, 80) : "error") })}`, { replyTo }); return; }
     const out = renderOpen(jobs, L, plateText.trim().toUpperCase());

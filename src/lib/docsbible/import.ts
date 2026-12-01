@@ -1,5 +1,5 @@
-// Plans the Docs Bible import from a frozen snapshot (see scripts/docs-bible-snapshot.py): the units, the staff's review items, the
-// handoff events and a column-by-column balance. Pure: it reads the snapshot and returns plans; scripts/docs-bible-import.ts writes them.
+// Plans the Docs Bible import from a frozen snapshot (the one-time snapshot and import scripts are removed; the plans are still used): the units, the staff's review items, the
+// handoff events and a column-by-column balance. Pure: it reads the snapshot and returns plans.
 import { stateFromLegacy } from "@/lib/cars/state";
 import { classification, dateOf, handoffEvent, LEGACY_CLASS, paper, plateKey, plateLooksUsual, plateShown, spareKey, statusesDisagree, text, type HandoffEvent } from "./normalize";
 

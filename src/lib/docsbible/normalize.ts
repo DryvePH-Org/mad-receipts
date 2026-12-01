@@ -1,6 +1,7 @@
-// Turns what people typed in MAD into clean values for the database. Pure functions, no network, no "@/" imports
-// (the import script runs this file directly). The original text is always kept next to the clean value by the caller:
+// Turns what people typed in MAD into clean values for the database. Pure functions, no network.
+// The original text is always kept next to the clean value by the caller:
 // a value that cannot be understood is NEVER guessed, it becomes null and an issue for the staff to look at.
+import { normalizePlate } from "@/lib/rules/plate";
 
 export const PAPER_VALUES = ["Yes", "No", "To follow", "N/A"] as const;
 export type Paper = (typeof PAPER_VALUES)[number];
@@ -19,7 +20,7 @@ export function text(raw: unknown): string | null {
 }
 
 /** "ngr 7902", "NGR-7902" → "NGR7902". */
-export const plateKey = (raw: unknown): string => String(raw ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const plateKey = normalizePlate;
 
 /** The way a plate is shown: as the sheet had it, trimmed. */
 export const plateShown = (raw: unknown): string => squash(String(raw ?? "")).toUpperCase();

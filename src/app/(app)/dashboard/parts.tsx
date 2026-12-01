@@ -3,8 +3,9 @@ import type { DataNotes } from "@/lib/dashboard/parse";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { pesoAmount } from "@/lib/rules/money";
 
-export const peso = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `₱${Math.round(n).toLocaleString("en-US")}`);
+export const peso = (n: number | null | undefined) => (n === null || n === undefined ? "—" : pesoAmount(n));
 export const names = (list: string[]) => (list.length ? list.map((n) => n.charAt(0) + n.slice(1).toLowerCase()).join(" / ") : "—");
 
 /** A number card. With `href` it jumps to the section that lists what is behind the number. */

@@ -1,6 +1,7 @@
 import { parseSheetDate } from "@/lib/cars/model";
 import { stateFromLegacy, stateFromStockNote } from "@/lib/cars/state";
 import type { SyncField } from "./import";
+import { normalizePlate } from "@/lib/rules/plate";
 
 // Settling one row of the data check: which Docs Bible column a field is, which stock column keeps the Car Inventory's own wording,
 // and what each choice does. Pure; sync-server.ts does the saving.
@@ -25,7 +26,7 @@ export function planSettle(field: SyncField, choice: Choice, item: { listValue: 
   if (choice === "noted") return { decision: field === "unmatched" ? "Left out: not a car of MAD" : "Noted, left as it is" };
   if (choice === "add") return { decision: "The car was added to MAD from Car Inventory", addUnit: true };
   if (choice === "plate") {
-    const plate = (input.plate ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const plate = normalizePlate(input.plate);
     return plate.length >= 5 ? { decision: `Linked to the car with plate ${plate}`, linkPlate: plate } : { error: "Type the whole plate number." };
   }
   if (field === "status") {

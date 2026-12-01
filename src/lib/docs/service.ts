@@ -114,13 +114,12 @@ export function folderNameFor(plateDisplay: string, unit?: Pick<InventoryUnit, "
 }
 
 export const PLATE_INPUT = /^[A-Z0-9]{5,8}$/;
-const cleanPlateInput = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
 type UnitLookup = (plate: string) => Promise<Pick<InventoryUnit, "makeType" | "year"> | null>;
 const noUnit: UnitLookup = async () => null;
 
 /** What adding documents for this plate would do, without changing anything. */
 export async function previewCarFolder(plateInput: string, deps: DocsDeps = defaultDocsDeps(), unitOf: UnitLookup = noUnit): Promise<FolderPreview> {
-  const plate = cleanPlateInput(plateInput);
+  const plate = normalizePlate(plateInput);
   if (!PLATE_INPUT.test(plate)) return { state: "invalid", message: "Type the whole plate number, like NKF 4771." };
   const display = plateInput.trim().toUpperCase().replace(/\s+/g, "");
   const unit = await unitOf(plate).catch(() => null);
@@ -140,7 +139,7 @@ export async function previewCarFolder(plateInput: string, deps: DocsDeps = defa
  * Staff only type the plate; the name is built from the inventory.
  */
 export async function ensureCarFolder(plateInput: string, deps: DocsDeps = defaultDocsDeps(), unitOf: UnitLookup = noUnit): Promise<CarFolder> {
-  const plate = cleanPlateInput(plateInput);
+  const plate = normalizePlate(plateInput);
   if (!PLATE_INPUT.test(plate)) throw new Error("Type the whole plate number, like NKF 4771.");
   const display = plateInput.trim().toUpperCase().replace(/\s+/g, "");
   const unit = await unitOf(plate).catch(() => null);

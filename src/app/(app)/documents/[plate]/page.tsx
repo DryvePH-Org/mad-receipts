@@ -289,7 +289,7 @@ function RepairsCard({ repairs }: { repairs: CarFacts["repairs"] }) {
 
 /** A car that is in MAD's register but has no folder in Car documents yet: the same page, with what MAD knows (its record, its sale, its repairs) and the way to find its folder. */
 async function RegisterOnly({ plate, role, modules, canAct, canUpload, wanted }: { plate: string; role: Role; modules: string[]; canAct: boolean; canUpload: boolean; wanted: string | string[] | undefined }) {
-  const key = plate.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const key = normalizePlate(plate);
   const register = await loadRegisterRow(key).catch(() => null);
   if (!register) notFound();
   const [facts, transfers, hand, settings] = await Promise.all([loadCarFacts(key).catch(() => ({ unit: null, repairs: [] } as CarFacts)), seesSales(role) ? loadTransfers(key) : Promise.resolve(null), handoffOf(key).catch(() => null), getSettings()]);

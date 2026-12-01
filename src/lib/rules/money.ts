@@ -51,6 +51,11 @@ export function formatPeso(centavos: number): string {
   return `${sign}₱${pesos}${cents ? `.${String(cents).padStart(2, "0")}` : ""}`;
 }
 
+/** Pesos (not centavos), as the sheets and the car record keep them → "₱458,000", or with up to `decimals` decimals ("₱1,250.5"). */
+export function pesoAmount(pesos: number, decimals = 0): string {
+  return `${pesos < 0 ? "-" : ""}₱${Math.abs(pesos).toLocaleString("en-PH", { maximumFractionDigits: decimals })}`;
+}
+
 function assertCentavos(centavos: number): void {
   if (!Number.isSafeInteger(centavos)) {
     throw new TypeError(`Expected integer centavos, got ${centavos}`);

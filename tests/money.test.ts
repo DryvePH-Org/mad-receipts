@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPeso, fromCentavos, MAX_CENTAVOS, toCentavos } from "@/lib/rules/money";
+import { formatPeso, fromCentavos, MAX_CENTAVOS, pesoAmount, toCentavos } from "@/lib/rules/money";
 
 describe("toCentavos", () => {
   it.each([
@@ -67,5 +67,15 @@ describe("formatPeso", () => {
     expect(formatPeso(5)).toBe("₱0.05");
     expect(formatPeso(0)).toBe("₱0");
     expect(formatPeso(123_456_789_00)).toBe("₱123,456,789");
+  });
+});
+
+describe("pesoAmount", () => {
+  it("writes pesos (not centavos) with the sign and commas, whole unless decimals are asked for", () => {
+    expect(pesoAmount(458000)).toBe("₱458,000");
+    expect(pesoAmount(1250.5)).toBe("₱1,251");
+    expect(pesoAmount(1250.5, 2)).toBe("₱1,250.5");
+    expect(pesoAmount(-20000)).toBe("-₱20,000");
+    expect(pesoAmount(0)).toBe("₱0");
   });
 });

@@ -2,6 +2,7 @@ import { editDistance } from "@/lib/rules/words";
 import { compactSpoken, digitStringsIn, numbersIn } from "./numbers";
 import type { VoiceExtraction } from "./schema";
 import { normalizeName } from "./text";
+import { pesoAmount } from "@/lib/rules/money";
 
 /**
  * "Only what was really said goes through." The language model that reads a transcript can still
@@ -204,7 +205,7 @@ export function groundInTranscript(transcript: string, data: Fields): { fields: 
   if (!f.sale && (f.loan_amount !== null || f.institution)) f.sale = "financing";
 
   // ---- do the numbers agree with each other? ----
-  const peso = (n: number) => `₱${n.toLocaleString("en-US")}`;
+  const peso = (n: number) => pesoAmount(n);
   if (f.price !== null && f.down_payment !== null && f.down_payment > f.price) {
     conflicts.push(`The down payment ${peso(f.down_payment)} is more than the price ${peso(f.price)}, so I left the down payment blank.`);
     f.down_payment = null;

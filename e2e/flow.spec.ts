@@ -102,12 +102,10 @@ test("the whole flow: Sales fills in and saves, it is final at once, the numbers
   const saved = (await admin.from("receipts").select("status, reviewed_by, submitted_by").eq("receipt_no", NO(1)).single()).data;
   expect(saved?.status).toBe("approved");
   expect(saved?.reviewed_by).toBe(saved?.submitted_by);
-  await sales.goto("/deals");
-  const salesRow = sales.getByRole("row").filter({ hasText: "ZZT E2E Maria Santos" });
-  await expect(salesRow).toContainText("₱40,000");
-  await expect(salesRow).not.toContainText(/waiting approval/i);
-  await expect(sales.getByText("Waiting for approval")).toHaveCount(0);
+  // the Transactions list shows the sales of the passbook sheet (since 28 Nov), so a receipt's own deal is checked on its page
   await sales.goto(`/deals/${after!.id}`);
+  await expect(sales.getByText("ZZT E2E Maria Santos").first()).toBeVisible();
+  await expect(sales.getByText("Waiting for approval")).toHaveCount(0);
   await expect(sales.getByText("Adds up").first()).toBeVisible();
   await expect(sales.getByText("Waiting for lender").first()).not.toBeVisible().catch(() => undefined);
   // the printed receipt is the half page of the booklet, two to an A4 sheet, and fits a phone screen

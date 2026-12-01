@@ -8,11 +8,12 @@ import { soldInfoOf, type SoldInfoView } from "@/lib/soldinfo/copy-server";
 import { SOLD_INFO_TAB_GID } from "@/lib/soldinfo/parse";
 import { SoldSheetRequests } from "../../sold-info/requests-list";
 import { loadSoldSheetRequests } from "@/lib/soldinfo/requests";
+import { pesoAmount } from "@/lib/rules/money";
 
 const STATE: Record<SoldInfoView["state"], { label: string; tone: Tone }> = {
   open: { label: "In process", tone: "zinc" }, transferred: { label: "Transferred CR back", tone: "amber" }, released: { label: "Released to client", tone: "emerald" }, attention: { label: "Needs attention", tone: "red" },
 };
-const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
+const peso = (n: number) => pesoAmount(n, 2);
 
 /**
  * The car's row of the SOLD INFORMATION sheet (SOLD - FOR TRANSFER), as MAD last copied it, and what MAD sent the sheet grokbot for it. Nothing is typed here:

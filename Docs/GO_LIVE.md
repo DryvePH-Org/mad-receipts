@@ -4,13 +4,13 @@ The Docs Bible lives in the database now, so going live no longer means pointing
 
 ## Before the first real day
 1. **Migrations 30, 31 and 32** are applied (Supabase SQL Editor; the files are in `supabase/migrations`). 
-2. **The data was moved from the live sheet** with `scripts/docs-bible-snapshot.py` and `scripts/docs-bible-apply.ts` (see `Docs/archive/docs-bible-migration-plan.md`). If anyone typed in the live sheet since, take a fresh snapshot and run the apply script again with `--replace` (it deletes the earlier imported rows and loads again; changes made in the app to those rows would be lost, so do this only before staff start working in the app).
+2. **The data was moved from the live sheet** with one-time scripts (removed on 1 Dec 2026; see `Docs/archive/docs-bible-migration-plan.md`, and git history for the scripts). If anyone typed in the live sheet since, take a fresh snapshot and run the apply script again with `--replace` (it deletes the earlier imported rows and loads again; changes made in the app to those rows would be lost, so do this only before staff start working in the app).
 3. **The review list is cleared** (Car documents → Review list): duplicate plates, differing statuses, rows with no plate, cars with no classification.
 4. **Settings on the server** (`/opt/mad-receipts/.env`, then recreate the container): `DOCS_READER=grokbot`, `GROKBOT_SCAN_WEBHOOK_URL`, `GROKBOT_SCAN_WEBHOOK_SECRET`, `GROKBOT_CALLBACK_SECRET`, `APP_BASE_URL`, `CRON_SECRET`, the Telegram settings, and for Car Inventory `CARS_SHEET_ID` (the MAD Pricelist, shared "Anyone with the link can view").
 5. **Drive:** the Apps Script properties `DOC_AVAILABLE_ID` and `DOC_SOLD_ID` point at the real Available and Sold folders (the photos are read from and filed in Drive).
 6. **The scanner bot** has the text of `Docs/GROKBOT_SCANNER_ROUTINE.md` saved as its instructions.
 7. **Cloudflare:** if the bot's answer is refused with a 403, add a skip rule for the paths `/api/grokbot/callback` and `/api/docs/scan-file/`.
-8. **Run the test flow** in `Docs/TEST_FLOW.md` with one real car.
+8. **Try one real car** through IN documents, OUT documents and the transfer.
 
 ## Switching from the test Drive to the live Drive
 The app reads and files photos through the Apps Script, which only works inside the folders named in its script properties. To switch:
@@ -18,8 +18,7 @@ The app reads and files photos through the Apps Script, which only works inside 
 2. **Project settings → Script properties:** set `DOC_ROOT_ID` to the id of the live folder that holds the **Available units** and **Sold units** folders (the id is the last part of the folder's address, after `/folders/`). If those two folders are not inside one folder, set `DOC_AVAILABLE_ID` and `DOC_SOLD_ID` instead. Remove the old `DOC_AVAILABLE_ID` / `DOC_SOLD_ID` of the test Drive if you use `DOC_ROOT_ID`, because they take priority.
 3. Run `inspectDocRoot` once in the editor (Run). The Execution log lists the folders it found for Available and Sold and how many car folders each has. Check the numbers look right.
 4. Make sure the Google account that owns the script can open the live folders.
-5. In this project: `npx jiti scripts/reset-test-documents.ts` shows what it would delete (the test cars' folders, photos, scan results, approvals); `--apply` deletes it. It never touches the Docs Bible register.
-6. In the app: **Car documents → Refresh from Drive**. The live car folders appear (cars with a folder in the live Drive); open one and scan.
+5. In the app: **Car documents → Refresh from Drive**. The live car folders appear (cars with a folder in the live Drive); open one and scan.
 
 ## After going live
 - A copy of the whole Docs Bible is saved every day (Car documents → Saved copies, Admin) and can be downloaded as CSV in the old sheet's layout at any time.
@@ -48,9 +47,9 @@ The Docs Bible in the database is the one place to work. The old Google Sheet is
 4. Car Inventory then shows **Download Excel (price list layout)** for the Super Admin and the Admins. Compare it with the sheet before anything else is switched.
 
 ## Car Inventory reads the database (no Google sheet)
-Nothing about the price list is read from or written to Google any more: `CARS_SHEET_ID`, `CARS_SHEET_GID`, `INVENTORY_SHEET_ID` and the related settings are not used (they can be removed from `/opt/mad-receipts/.env`). Before the old workbook is locked: take a fresh export, run `scripts/pricelist-apply.ts` (it also takes cars that left the list off the stock), and check the Excel against the sheet. After that, changes are made in Car Inventory, not in the sheet.
+Nothing about the price list is read from or written to Google any more: `CARS_SHEET_ID`, `CARS_SHEET_GID`, `INVENTORY_SHEET_ID` and the related settings are not used (they can be removed from `/opt/mad-receipts/.env`). Before the old workbook is locked: the one-time copy into the database was done (the script is removed), so check the Excel against the sheet. After that, changes are made in Car Inventory, not in the sheet.
 
 ## Papers with and the registry of deeds (migration 38)
 1. Run `supabase/migrations/20261119000038_papers_registry.sql` in the Supabase SQL Editor **before** pushing the code that uses it.
 2. Push.
-3. Run `scripts/remarks-sync.ts` (dry run, then `--apply`) with a fresh export of the workbook for the REMARKS values; the codes of the price list's DOCS column are already copied to the cars by the migration.
+3. The REMARKS values were copied once with a script (done, the script is removed); the codes of the price list's DOCS column are already copied to the cars by the migration.

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { pesoAmount } from "@/lib/rules/money";
 
 // Charts for the Payments tab, drawn as plain SVG on the server (no chart library, no client code). Thin marks, rounded data-ends, a 2px gap between stacked segments, one axis,
 // a legend for more than one series, a hover title on every mark and a table behind each chart (the "table view"). Colors are the data-viz palette's categorical slots in order.
@@ -10,7 +11,7 @@ export const VIZ_STYLE = `
 export const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)", "var(--s7)", "var(--s8)"];
 export const seriesColor = (i: number) => SERIES[i % SERIES.length];
 
-export const peso = (n: number) => `${n < 0 ? "−" : ""}₱${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
+export const peso = (n: number) => pesoAmount(n);
 const compact = (n: number) => { const a = Math.abs(n); const s = a >= 1_000_000 ? `${(a / 1_000_000).toFixed(a >= 10_000_000 ? 0 : 1).replace(/\.0$/, "")}M` : a >= 1_000 ? `${Math.round(a / 1_000)}K` : String(Math.round(a)); return `${n < 0 ? "−" : ""}₱${s}`; };
 
 /** Four-ish round gridline values from 0 up to a little above the biggest value. */

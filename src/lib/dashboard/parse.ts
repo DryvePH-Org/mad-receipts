@@ -1,5 +1,6 @@
 // Reading what staff type into the Google Sheets. People write "₱458,000", "Php20,000", "400K", "230k all in",
 // "290+20k", "October 14", "11/03/2026" and leave cells blank, so everything here is forgiving and never throws.
+import { normalizePlate } from "@/lib/rules/plate";
 
 /** "₱458,000" → 458000, "400K" → 400000, "230k all in" → 230000, "Php20,000" → 20000, "1.2M" → 1200000. Unreadable → null. */
 export function parseMoney(text: string | null | undefined): number | null {
@@ -106,7 +107,7 @@ export function cellProblems(checks: { label: string; text: string; value: unkno
 }
 
 /** Plate without spaces or dashes, in capitals. */
-export const plateKey = (text: string | null | undefined) => (text ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const plateKey = normalizePlate;
 
 /** Collapses spaces, trims. */
 export const clean = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();

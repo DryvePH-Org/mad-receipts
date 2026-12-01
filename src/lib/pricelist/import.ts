@@ -23,7 +23,6 @@ export interface StockInput {
 
 const norm = (v: unknown) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const text = (v: unknown): string | null => { const s = String(v ?? "").replace(/\s+/g, " ").trim(); return s ? s : null; };
-export const plateKeyOf = (v: unknown) => norm(v);
 const usualPlate = (p: string) => /^[A-Z]{3}\d{3,4}$/.test(p);
 
 /** The rows of the sheet that are not cars: left out, and said so. */

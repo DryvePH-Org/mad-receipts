@@ -6,6 +6,7 @@ import { requireAdmin, requireRole } from "@/lib/auth";
 import { DETAIL_FIELDS, FIELD_BY_KEY, type DetailKey as FieldKey } from "@/lib/cars/standards";
 import { docsDb } from "@/lib/docsbible/review-server";
 import { manilaToday } from "@/lib/dates";
+import { normalizePlate } from "@/lib/rules/plate";
 
 export type StockResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -27,7 +28,7 @@ export async function updateStockAction(raw: StockInput): Promise<StockResult> {
   const user = await requireRole("super_admin", "admin", "sales");
   const p = input.safeParse(raw);
   if (!p.success) return { ok: false, error: "Some of the values are not valid. Prices are whole pesos." };
-  const v = p.data, plate = v.plate.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const v = p.data, plate = normalizePlate(v.plate);
   const db = docsDb();
   const { data: row } = await db.from("docs_units").select("id, stock_state, state_on").eq("plate_no", plate).eq("in_stock", true).is("archived_at", null).maybeSingle();
   if (!row) return { ok: false, error: "That car is not on the stock list." };
@@ -51,7 +52,7 @@ export async function updateStockAction(raw: StockInput): Promise<StockResult> {
 /** The car leaves the price list (sold and handed over, or not for sale any more). Its row and history are kept. */
 export async function takeOffStockAction(plateRaw: string): Promise<StockResult> {
   const user = await requireRole("super_admin", "admin", "sales");
-  const plate = plateRaw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const plate = normalizePlate(plateRaw);
   const { error } = await docsDb().from("docs_units").update({ in_stock: false, updated_by: user.id, last_change_source: "app" }).eq("plate_no", plate).eq("in_stock", true);
   if (error) return { ok: false, error: `Could not take it off: ${error.message}` };
   revalidatePath("/cars");
@@ -76,7 +77,7 @@ function checkDetails(raw: Partial<Record<FieldKey, string>>): { values: Partial
 /** The Admins change the details of a car (year, make, model, color, body type, transmission, fuel, mileage, spare key). Each value follows its standard format. */
 export async function updateCarDetailsAction(plateRaw: string, raw: Partial<Record<FieldKey, string>>): Promise<DetailsResult> {
   const user = await requireAdmin();
-  const plate = plateRaw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const plate = normalizePlate(plateRaw);
   if (plate.length < 5) return { ok: false, error: "That car was not found." };
   const { values, errors } = checkDetails(raw);
   if (Object.keys(errors).length) return { ok: false, error: Object.values(errors)[0]!, fields: errors };
