@@ -8,6 +8,7 @@ import { processDueJobs } from "@/lib/sync/process";
 import { getBuyDashboard, getSellDashboard } from "@/lib/dashboard";
 import { parseSettings } from "@/lib/deal/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isQuiet } from "@/lib/notify/quiet";
 
 // Called by the scheduler every 5 minutes with CRON_SECRET.
 export async function POST(request: Request) {
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     // personal Telegram messages: the held ones, the morning digests, the problem alerts
     const notices = await part("notifications", () => runScheduled());
     // the Buy and Sell dashboards read Google Sheets: reading them here keeps their copy fresh in memory, so nobody waits for Google (a deploy empties it)
-    const dashboards = await part("dashboard warm-up", async () => {
+    const dashboards = isQuiet(new Date()) ? "quiet hours" : await part("dashboard warm-up", async () => {
       // with the goals the pages use, so the very copy a person opens is the warm one
       const { data } = await createAdminClient().from("app_settings").select("config").eq("id", 1).maybeSingle();
       const goals = parseSettings(data?.config).dashboard;

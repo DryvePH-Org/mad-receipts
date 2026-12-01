@@ -15,6 +15,8 @@ import { carsOut } from "@/lib/transfers/handoff";
 import { allRows } from "@/lib/supabase/select-all";
 
 const manila = (now: Date) => new Date(now.getTime() + 8 * 3_600_000);
+/** Whether this server process has followed the sheets once since it started (after a deploy, the first run follows them even when nothing changed). */
+const followed = { sold: false, soldInfo: false };
 
 /**
  * Everything that is scheduled, run every 5 minutes by the sync job. Each message carries a "once per day" key, so running it often
@@ -30,13 +32,25 @@ export async function runScheduled(now = new Date()): Promise<Record<string, unk
   await part("repairApprovals", async () => (await import("@/lib/repairs/approval-chain")).escalateRepairApprovals(now));
   await part("paymentSheets", async () => { const r = await (await import("@/lib/payments/sync")).syncPaymentSheets({ maxTabs: 3 }); if (r.failed.length) throw new Error(`${r.failed.length} payment tabs failed: ${r.failed[0].error}`); }); // the Dashboard's Payments tab: a few tabs of the payments sheet each run
   await part("repairsBot", async () => (await import("@/lib/repairs/bot/tick")).repairsBotTick(now));
-  // SOLD INFORMATION: MAD's copy of the sheet stays current (a copy whose cells did not change writes nothing), and new sales waiting for their passbook details go out
-  // the AR bot in Telegram writes new sales in this month's Sold tab: copied every 5 minutes, and Car Inventory and the sale records follow it
-  await part("soldTabs", async () => { await (await import("@/lib/dashboard/copy")).copyRecentSold(now); return (await (await import("@/lib/sales/sold-follow-server")).followSoldTabs({ apply: true })).length; });
-  await part("soldInfoCopy", async () => (await import("@/lib/soldinfo/copy-server")).copySoldInfo());
-  await part("soldInfoSteps", async () => (await (await import("@/lib/soldinfo/steps-sync")).followSheetSteps({ apply: true })).length); // yellow and green rows move MAD's transfer steps forward
   await part("soldInfoRows", async () => (await import("@/lib/soldinfo/auto")).sendWaitingSoldRows(now));
   if (isQuiet(now)) return out; // the morning messages wait for 7:00; they go at their own hour
+
+  // The sheets staff and the bots write, followed during the day. A copy compares the sheet's cells with the last copy first (cheap), and MAD's tables are
+  // read only when something changed, or once after each start of the server: most runs read nothing from the database.
+  //   the AR bot writes new sales in this month's Sold tab: Car Inventory and the sale records follow it
+  await part("soldTabs", async () => {
+    const r = await (await import("@/lib/dashboard/copy")).copyRecentSold(now);
+    if (!r.copied.length && followed.sold) return "unchanged";
+    followed.sold = true;
+    return (await (await import("@/lib/sales/sold-follow-server")).followSoldTabs({ apply: true })).length;
+  });
+  //   SOLD INFORMATION: its yellow and green rows move MAD's transfer steps forward
+  await part("soldInfo", async () => {
+    const r = await (await import("@/lib/soldinfo/copy-server")).copySoldInfo();
+    if (r.unchanged && followed.soldInfo) return "unchanged";
+    followed.soldInfo = true;
+    return (await (await import("@/lib/soldinfo/steps-sync")).followSheetSteps({ apply: true })).length;
+  });
 
   if (hour >= 8) {
     await part("money", () => moneyDigests(today));
