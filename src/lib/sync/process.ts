@@ -15,6 +15,9 @@ import { dealStatusOf, SyncConflict, syncTargets, TARGET_ORDER, unitStatusFor, t
 export const BACKOFF_MINUTES = [1, 5, 15, 60, 360];
 export const MAX_ATTEMPTS = 5;
 
+/** A receipt made by the browser tests ("ZZT-E2E…"). */
+export const isTestReceipt = (receiptNo: string | null | undefined): boolean => /^ZZT-/i.test(receiptNo ?? "");
+
 type Job = Tables<"sync_jobs">;
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -59,6 +62,12 @@ export async function processDueJobs(options: { receiptId?: string; limit?: numb
     } catch (err) {
       for (const job of receiptJobs) await markFailed(admin, job, err);
       summary.failed += receiptJobs.length;
+      continue;
+    }
+    // The browser tests share the hosted database: the live server must never post or file their receipts (real Telegram and Drive keys).
+    if (isTestReceipt(ctx.receipt.receipt_no) && process.env.E2E_SERVER !== "1") {
+      for (const job of receiptJobs) await markDone(admin, job);
+      summary.done += receiptJobs.length;
       continue;
     }
     for (const job of receiptJobs) {

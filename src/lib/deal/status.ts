@@ -61,18 +61,6 @@ export interface NotifyDeal extends StatusInput {
   created_by: string;
   unit_name: string;
 }
-export interface NotifyReceipt {
-  id: string;
-  receipt_no: string;
-  deal_id: string;
-  buyer_name: string;
-  unit_name: string;
-  amount: number | string;
-  status: string;
-  submitted_by: string;
-  submitted_at: string;
-  reject_reason: string | null;
-}
 export type NotifyLevel = "red" | "amber" | "blue" | "purple";
 export interface Notification {
   key: string;

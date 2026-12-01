@@ -62,9 +62,10 @@ export async function escalateRepairApprovals(now = new Date()): Promise<Record<
   const db = notifyDb();
   let asked = 0;
   for (const rep of (await pendingReports()).slice(0, 25)) {
-    const { data: asks } = await db.from("repair_approval_asks").select("level, user_id, sent_at").eq("report_id", rep.reportId).order("level", { ascending: false }).limit(1);
+    const { data: asks } = await db.from("repair_approval_asks").select("level, user_id, sent_at, message_id, closed_at").eq("report_id", rep.reportId).order("level", { ascending: false }).limit(1);
     const last = asks?.[0];
-    if (last && (Number(last.level) >= MAX_ASKS || !isDue(new Date(String(last.sent_at)), waitFor(chain, String(last.user_id)), now))) continue;
+    const neverReached = !!last && !!last.closed_at && last.message_id === null; // the message could not be sent: the next person is asked now, not after this person's wait
+    if (last && (Number(last.level) >= MAX_ASKS || (!neverReached && !isDue(new Date(String(last.sent_at)), waitFor(chain, String(last.user_id)), now)))) continue;
     const level = last ? Number(last.level) + 1 : 1;
     const next = pickNext(chain, last ? String(last.user_id) : null);
     if (!next || next.chatId === null) continue;

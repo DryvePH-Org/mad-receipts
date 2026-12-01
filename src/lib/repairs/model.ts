@@ -64,8 +64,6 @@ export function appendNote(solution: string | null, note: string, today: string)
   return out;
 }
 
-export interface CarRepairState { openCount: number; state: string | null }
-
 /** What the car's one status should become from its open jobs. Only a car that is Onhand goes to For repair, and only For repair comes back; a car that is reserved, sold or not for sale keeps its state. */
 export function stateAfterRepairs(current: string | null, openCount: number): string | null {
   if (openCount > 0 && (current === "Onhand" || current === null)) return "For repair";

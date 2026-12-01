@@ -5,7 +5,7 @@ The details of every feature, moved out of the README so the README stays short.
 - [Inventory](#inventory)
 - [Car documents (the Documentation role, now Buying)](#car-documents-the-documentation-role-now-buying)
 - [Vehicle details and layout](#vehicle-details-and-layout)
-- [Dashboard (Approver and Admin)](#dashboard-approver-and-admin)
+- [Dashboard (Super Admin, and the people given it)](#dashboard-super-admin-and-the-people-given-it)
 - [How a receipt works](#how-a-receipt-works)
 - [Background sync](#background-sync)
 - [The grokbot scanner](#the-grokbot-scanner)
@@ -132,7 +132,7 @@ A fourth role, **Documentation**, watches each car's papers. Every car has a Dri
   Company = OR, CR, representative's ID, deed, secretary's certificate, secretary's ID, board resolution. For every case, before
   moving to Sold: the AR (the receipt the app already has), the buyer's ID and the deed signed with the buyer.
 - **Move to Sold** always asks first and lists whatever is missing; it moves the whole folder.
-- **Sold papers** (on the car's page in Car documents; Sales, Approver and Admin, and Documentation): the buyer's ID, the signed deed and the signed AR are added from the car's own page (the "Sold papers" card, which shows the buyer and what is still needed), not from a separate page. Only a plate that has an AR is accepted, so a photo is never filed under a car nobody sold; each photo is filed in the car's folder and read. Sales see the whole car page (photos, what the bot saw, the checklist, the Docs Bible row) and have no other button. `/upload-documents` now leads to Car documents.
+- **Sold papers** (on the car's page in Car documents; Sales, Online Marketing, Documentation and the Admins): the buyer's ID, the signed deed and the signed AR are added from the car's own page (the "Sold papers" card, which shows the buyer and what is still needed), not from a separate page. Only a plate that has an AR is accepted, so a photo is never filed under a car nobody sold; each photo is filed in the car's folder and read. Sales see the whole car page (photos, what the bot saw, the checklist, the Docs Bible row) and have no other button. `/upload-documents` now leads to Car documents.
   accepted. Each photo is filed in that car's folder and read at once. This is optional: it never blocks printing an AR.
 - Needs the updated Apps Script (above), `GROQ_VISION_MODEL`, and migration 17. `DOCS_MOCK=1` and `DOCS_FAKE_READER=1` switch
   to a stand-in Drive and a file-name reader for development and the browser tests.
@@ -195,7 +195,7 @@ Two dashboards, **Buy** and **Sell / Online marketing**, read live from the team
   removed on 30 Nov 2026: Sold information is the list, and the old address opens it.
 - Staff type these sheets by hand, so reading is forgiving: "₱458,000", "Php20,000", "400K", "290+20k", "October 14", "11/03/2026" all work, and a car price typed
   without its K ("460") or with a typo ("1,030M") is read as thousands.
-- Only the Approver and Admin see it. `npm run test:live` reads the real sheets and prints counts.
+- Only the Super Admin, and the people given a tab on the Users page, see it. `npm run test:live` reads the real sheets and prints counts.
 
 ## How a receipt works
 
@@ -225,7 +225,7 @@ for the screen; `tests/deal-math.test.ts` and `tests/db/manual-entry.test.ts` ch
 - **Online Marketing**: Car Inventory, Car documents and Repairs, view only; no prices behind the quoted one, no sale or transfer records.
 - **Sales**: change the car papers, the price list in Car Inventory and the repairs.
 - **New receipt and Transactions are hidden for now: only the Super Admin sees them.** The dashboard is for the two Admin roles.
-- An old Approver is an Admin, an old Documentation is Buying (migration 49 converts them; until it is applied the app reads the old names the same way). The migration makes one account Super Admin, by the email written at the top of the file.
+- An old Approver is an Admin (migration 49 converted them; the app still reads the old name the same way). Documentation is its own role again since migration 74. The migration makes one account Super Admin, by the email written at the top of the file.
 - A person's modules can still be added or hidden one by one on the Users page (Super Admin only).
 
 **Pages:** Transactions (`/deals`), New receipt, Reminders, Activity, Settings, Users, Sync.

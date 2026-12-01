@@ -7,12 +7,12 @@ export interface DocsSummary { label: string; tone: DocsTone; case: string | nul
 
 /** Where each car's documents stand, in words every role can read (nothing about the papers themselves). Keyed by plate. */
 export async function loadDocsSummaries(admin = createAdminClient()): Promise<Map<string, DocsSummary>> {
-  const [{ data: folders }, { data: flows }] = await Promise.all([
+  const [{ data: folders }, { data: flows }, hand] = await Promise.all([
     admin.from("unit_folders").select("plate_no, location, match_status, case_type, case_source, folder_id").limit(5000),
     admin.from("unit_workflow").select("plate_no, docs_approved_at").limit(5000),
+    handoffMap().catch(() => new Map<string, HandoffInfo>()), // the handoff is kept on the car's sale/transfer record
   ]);
   const flow = new Map((flows ?? []).map((f) => [f.plate_no, f]));
-  const hand = await handoffMap().catch(() => new Map<string, HandoffInfo>()); // the handoff is kept on the car's sale/transfer record
   const out = new Map<string, DocsSummary>();
   for (const f of folders ?? []) {
     const w = flow.get(f.plate_no), h = hand.get(f.plate_no);

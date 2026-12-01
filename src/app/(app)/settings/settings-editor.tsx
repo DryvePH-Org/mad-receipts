@@ -152,7 +152,7 @@ export function SettingsEditor({ initial, canDelete = false, today }: { initial:
 
       {tab === "fields" && (
         <div className="grid gap-5 xl:grid-cols-2">
-          <Card><CardHeader><CardTitle>Required fields</CardTitle><p className="text-sm text-muted-foreground">Staff cannot send a receipt for approval until these are filled in. Receipt number, buyer, plate, price and payment are always required.</p></CardHeader>
+          <Card><CardHeader><CardTitle>Required fields</CardTitle><p className="text-sm text-muted-foreground">Staff cannot save a receipt until these are filled in. Receipt number, buyer, plate, price and payment are always required.</p></CardHeader>
             <CardContent>
               <Switch checked={cfg.required.contact} onChange={(v) => set("required", { ...cfg.required, contact: v })} label="Contact number" hint="11 digits starting with 09" />
               <Switch checked={cfg.required.address} onChange={(v) => set("required", { ...cfg.required, address: v })} label="Postal address" />

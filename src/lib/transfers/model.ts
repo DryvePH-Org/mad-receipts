@@ -5,7 +5,6 @@ import { STAGE_LABEL, type TransferStage } from "@/lib/sold/parse";
 export { STAGE_LABEL, type TransferStage };
 export const STAGES: TransferStage[] = ["in_process", "transferred", "released", "delivered", "unknown", "cancelled"];
 export type Route = "mad" | "client" | "unknown";
-export const ROUTE_LABEL: Record<Route, string> = { mad: "MAD does the transfer", client: "The client does it", unknown: "Not known" };
 
 export interface Transfer {
   id: string; unitId: string | null; plate: string; carText: string | null; particular: string | null; financing: string | null; buyer: string | null; address: string | null;

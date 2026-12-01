@@ -1,4 +1,4 @@
-// Read-only check that the Google gateway answers the way Docs/bridge-contract.md says. It writes nothing.
+// Read-only check that the Google gateway answers the way the app expects (src/lib/google/apps-script.ts). It writes nothing.
 // Usage: node scripts/bridge-check.mjs   (reads .env.local, or the environment: BRIDGE_URL/BRIDGE_SECRET, else APPS_SCRIPT_URL/APPS_SCRIPT_SECRET)
 import { readFileSync, existsSync } from "node:fs";
 

@@ -1,7 +1,5 @@
 "use client";
 
-import imageCompression from "browser-image-compression";
-
 /**
  * What the "choose files" box accepts. These are named types on purpose: with the general "image/*" a phone (Android) opens the camera straight away,
  * with the named ones it opens the gallery and the files, where many photos can be picked at once. The camera has its own button.
@@ -25,5 +23,6 @@ export async function prepareImage(original: File): Promise<File> {
   if (original.type === "application/pdf") return original;
   const heic = isHeic(original);
   if (!heic && !original.type.startsWith("image/")) throw new Error("Send a photo (JPEG or PNG).");
+  const { default: imageCompression } = await import("browser-image-compression"); // loaded on the first upload, not with every car page
   return imageCompression(heic ? await toJpeg(original) : original, { maxWidthOrHeight: 2400, initialQuality: 0.85, maxSizeMB: 3, fileType: "image/jpeg", useWebWorker: true });
 }

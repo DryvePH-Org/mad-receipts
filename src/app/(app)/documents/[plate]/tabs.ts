@@ -5,7 +5,7 @@ export const TAB_LABEL: Record<CarTab, string> = { overview: "Overview", documen
 
 /** Which tab holds each part of the page. */
 export const TAB_OF_ANCHOR: Record<string, CarTab> = {
-  folder: "documents", files: "documents", papers: "documents", approval: "documents", sold: "documents", "sold-upload": "payments", about: "details", register: "details", "remove-car": "details",
+  folder: "documents", files: "documents", papers: "documents", approval: "documents", sold: "payments", "sold-upload": "payments", about: "details", register: "details", "remove-car": "details",
   handoff: "sale", transfer: "sale", "sold-info": "sale", receipts: "receipts", payments: "payments", "add-sale": "payments",
 };
 

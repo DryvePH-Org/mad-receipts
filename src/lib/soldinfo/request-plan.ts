@@ -11,9 +11,6 @@ export const KIND_LABEL: Record<SoldSheetKind, string> = {
 
 export const DOCS = ["cr", "or", "buyer_id", "deed", "secretary_certificate", "release_note", "other"] as const;
 export type SoldSheetDoc = (typeof DOCS)[number];
-export const DOC_LABEL: Record<SoldSheetDoc, string> = {
-  cr: "CR", or: "OR", buyer_id: "Buyer's ID", deed: "Deed of sale", secretary_certificate: "Secretary's Certificate", release_note: "Release note", other: "Other",
-};
 
 export interface SoldSheetDetails {
   sales_agent: string | null; date_sold: string | null; transmission: string | null; agreed_price: number | null; buyer_address: string | null;

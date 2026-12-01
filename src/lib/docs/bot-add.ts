@@ -33,7 +33,6 @@ import { unitForFolder } from "@/lib/docsbible/unit-lookup";
 
 /** The profile id document uploads from DocsBot are filed under. Must match the migration. */
 export const DOCSBOT_ACTOR_ID = "00000000-0000-4000-8000-00000000d0c5";
-export const DOCSBOT_ACTOR_NAME = "DocsBot";
 
 /** One photo per request on the page, and the page queue holds 60. One request here carries the batch, so the cap is lower: the container has 1 GB. */
 export const MAX_PHOTOS = 20;

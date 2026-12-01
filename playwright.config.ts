@@ -34,6 +34,7 @@ export default defineConfig({
         DOCS_BIBLE_SHEET_ID: "1wxJhP3LHAFd2LsPUcJjs7wPxwPzgiBjLJA8iVRtJ-hs", // the Docs Bible copy (read only here)
         DOCS_MOCK: "1", // a stand-in Drive with a few car folders
         DOCS_FAKE_READER: "1", // the picture reader decides from the file name: nothing is sent to Groq
+        E2E_SERVER: "1", // only this test server runs the sync jobs of test receipts; the live server skips them
       },
     },
   ],

@@ -28,7 +28,7 @@ async function Content() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3 text-sm">
-        <p className="min-w-0 flex-1">{data === null ? "MAD could not read its copy of the sheet (has migration 83 been applied?)." : data.copiedAt ? `Copied ${when(data.copiedAt)}: ${data.rows.length} rows.` : "Not copied yet: press the button."}</p>
+        <p className="min-w-0 flex-1">{data === null ? "MAD could not read its copy of the sheet (has migration 83 been applied?)." : data.copiedAt ? `Copied ${when(data.copiedAt)}: ${data.rows.length} rows.` : `Not copied yet: ${isAdmin(user.role) ? "press the button" : "ask an Admin to copy it"}.`}</p>
         <Button type="button" size="sm" variant="ghost" nativeButton={false} render={<a href={sheetUrl(SOLD_INFO_SHEET_ID)} target="_blank" rel="noreferrer" />}><ExternalLink /> Open the sheet</Button>
         {isAdmin(user.role) && <CopySoldInfoButton />}
       </div>

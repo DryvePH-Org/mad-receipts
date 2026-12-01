@@ -5,10 +5,8 @@ import { after } from "next/server";
 import { autoSoldSheetQuietly } from "@/lib/soldinfo/auto";
 import { z } from "zod";
 import { requireModule, requireAdmin, requireAnyModule, requireRole } from "@/lib/auth";
-import { isAdmin, seesSales } from "@/lib/roles";
-import { deleteArchiveFile, setPaymentStatus } from "@/lib/docs/archive";
-import { isPaymentStatus } from "@/lib/docs/payments";
-import { addTransfer } from "@/lib/transfers/server";
+import { isAdmin } from "@/lib/roles";
+import { deleteArchiveFile } from "@/lib/docs/archive";
 import { removeFile, resetFile, editReading, reviewFlag, chooseFolder, defaultDocsDeps, docsErrorText, linkFolder, previewCarFolder, type FolderPreview, moveToSold, readPending, refreshFolders, scanFolder, setCase, setFileTypes, type MoveResult, type ReadProgress } from "@/lib/docs/service";
 import { CASES, CHOOSABLE, type CaseType, type DocType } from "@/lib/docs/types";
 import { readerMode, scheduleScan, startBotScan } from "@/lib/docs/bot-scan";
@@ -90,6 +88,9 @@ export async function syncFolderAction(plate: string): Promise<{ changed: boolea
   const p = plateSchema.safeParse(plate);
   if (!p.success) return { changed: false };
   try {
+    // every open page of this car asks once a minute: one look at the Drive folder every 2 minutes is enough, whoever is watching
+    const { data: last } = await createAdminClient().from("unit_folders").select("scanned_at").eq("plate_no", normalizePlate(p.data)).maybeSingle();
+    if (last?.scanned_at && Date.now() - new Date(last.scanned_at as string).getTime() < 120_000) return { changed: false };
     const { added, removed } = await scanFolder(p.data);
     if (added > 0 && readerMode() === "grokbot") scheduleScan(normalizePlate(p.data), 20_000);
     if (added || removed) revalidatePath(`/documents/${normalizePlate(p.data)}`);
@@ -460,20 +461,7 @@ export async function deliverTransferAction(plate: string, on: string): Promise<
   }, (message) => ({ ok: false as const, message }));
 }
 
-// ---------------- payments and the sale of a car ----------------
-
-/** Sales, Buying and the Admins say how the sale is being paid. */
-export async function setPaymentStatusAction(plate: string, status: string): Promise<Done> {
-  const user = await requireModule("upload");
-  const p = plateSchema.safeParse(plate);
-  if (!p.success || !seesSales(user.role) || !(status === "" || isPaymentStatus(status))) return { ok: false, message: "Bad request." };
-  return guard<Done>(async () => {
-    const r = await setPaymentStatus(p.data, status === "" ? null : (status as never), user.id);
-    if (!r.ok) return r;
-    revalidatePath("/documents", "layout");
-    return { ok: true as const, message: "Payment status saved." };
-  }, (message) => ({ ok: false as const, message }));
-}
+// ---------------- payment papers ----------------
 
 /** An Admin removes a payment paper from the archive. */
 export async function deleteArchiveFileAction(fileId: string): Promise<Done> {
@@ -487,28 +475,6 @@ export async function deleteArchiveFileAction(fileId: string): Promise<Done> {
     return { ok: true as const, message: "Removed. It stays in the Drive trash for 30 days." };
   }, (message) => ({ ok: false as const, message }));
 }
-
-const saleSchema = z.object({ buyer: z.string().trim().min(2, "Type the buyer's name.").max(120), agreedPrice: z.string().max(20), soldOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the date of the sale."), sales: z.string().trim().max(60), payment: z.enum(["", "unpaid", "partial", "paid", "loan_released"]) });
-
-/** Sales, Buying and the Admins add the sale of a car (no digital receipt makes it any more): buyer, agreed price, date and salesperson. */
-export async function addSaleAction(plate: string, raw: z.input<typeof saleSchema>): Promise<Done> {
-  const user = await requireModule("upload");
-  const p = plateSchema.safeParse(plate), v = saleSchema.safeParse(raw);
-  if (!p.success || !seesSales(user.role)) return { ok: false, message: "Bad request." };
-  if (!v.success) return { ok: false, message: v.error.issues[0]?.message ?? "Some values are not valid." };
-  return guard<Done>(async () => {
-    const key = normalizePlate(p.data);
-    const { saleOfPlate } = await import("@/lib/docs/service");
-    if (await saleOfPlate(createAdminClient(), key)) return { ok: false as const, message: "This car already has a sale recorded. Change it under Sale and transfer." };
-    const error = await addTransfer(key, { particular: "", financing: "", buyer: v.data.buyer, address: "", contact: "", crDate: "", transactionDate: "", liaison: "", sales: v.data.sales, balance: "", note: "", doneOn: "", soldOn: v.data.soldOn, agreedPrice: v.data.agreedPrice, route: "unknown", stage: "in_process", originalsAt: "", nextStep: "" }, user.id);
-    if (error) return { ok: false as const, message: `Could not add the sale: ${error}` };
-    await createAdminClient().from("audit_logs").insert({ actor_id: user.id, action: "docs.sale_add", entity: "unit_folder", entity_id: null, after: { plate: key, buyer: v.data.buyer.toUpperCase() } });
-    if (v.data.payment) await setPaymentStatus(key, v.data.payment, user.id);
-    revalidatePath("/documents", "layout");
-    return { ok: true as const, message: "The sale is added." };
-  }, (message) => ({ ok: false as const, message }));
-}
-
 
 // ---------------- approving the OUT documents and the papers back from the transfer ----------------
 
@@ -527,7 +493,9 @@ export async function approveOutAction(plate: string, confirmIncomplete: boolean
     if (!r.ok) return { ok: false as const, message: r.error };
     after(() => autoSoldSheetQuietly(p.data, "new_sale", { id: user.id, name: user.fullName })); // the SOLD INFORMATION sheet: the grokbot adds the car's row
     let message = "The OUT documents are approved.";
-    if (moveToSoldToo) {
+    const soldRule = moveToSoldToo ? (await rulesFor(p.data)).moveToSold : null;
+    if (soldRule && !soldRule.allowed && !isAdmin(user.role)) message = `Approved. The car is not moved to Sold yet: ${soldRule.reason ?? "it is not ready"}`;
+    else if (moveToSoldToo) {
       const m = await moveToSold(p.data, user.id, true);
       message = m.ok ? "Approved, and the car is moved to Sold." : `Approved. The car could not be moved to Sold yet: ${"error" in m ? m.error : "something is missing"}`;
       if (m.ok) await markRegisterSold(p.data, user.id).catch(() => undefined);

@@ -29,15 +29,16 @@ export async function updateStockAction(raw: StockInput): Promise<StockResult> {
   if (!p.success) return { ok: false, error: "Some of the values are not valid. Prices are whole pesos." };
   const v = p.data, plate = v.plate.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const db = docsDb();
-  const { data: row } = await db.from("docs_units").select("id").eq("plate_no", plate).eq("in_stock", true).is("archived_at", null).maybeSingle();
+  const { data: row } = await db.from("docs_units").select("id, stock_state, state_on").eq("plate_no", plate).eq("in_stock", true).is("archived_at", null).maybeSingle();
   if (!row) return { ok: false, error: "That car is not on the stock list." };
   const note = clean(v.note) || null;
   const reservedOrSold = v.state === "Reserved" || v.state === "Sold";
   if (reservedOrSold && !clean(v.person)) return { ok: false, error: `Type who the car is ${v.state === "Sold" ? "sold" : "reserved"} for.` };
   // one record: prices, place, tools, note and the one status are all fields of the car (the two old status columns follow the state)
+  // state_on is the day it became Reserved or Sold: a later edit of the price or the note keeps it
   const patch = {
     list_price: v.listPrice, target_price: v.targetPrice, reprice: v.reprice, retarget: v.retarget, agreed_price: clean(v.agreedPrice) || null, location: clean(v.location) || null, tools: clean(v.tools) || null, stock_note: note,
-    stock_state: v.state, state_for: reservedOrSold ? clean(v.person).toUpperCase() : null, state_on: reservedOrSold ? manilaToday() : null, updated_by: user.id, last_change_source: "app",
+    stock_state: v.state, state_for: reservedOrSold ? clean(v.person).toUpperCase() : null, state_on: reservedOrSold ? (row.stock_state === v.state && row.state_on ? (row.state_on as string) : manilaToday()) : null, updated_by: user.id, last_change_source: "app",
   };
   let { error } = await db.from("docs_units").update(patch).eq("id", row.id as string);
   // before migration 77 is applied there is no agreed_price column: everything else is still saved

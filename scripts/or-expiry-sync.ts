@@ -1,4 +1,4 @@
-// Brings every OR expiry date together: the Docs Bible's own (the text column `renewal`), the price list's OR EXP, the FOR RENEWAL tab and the older
+// Brings every OR expiry date together: the Docs Bible's own (now the date column `or_expiry`), the price list's OR EXP, the FOR RENEWAL tab and the older
 // REMARKS register. A blank Docs Bible date is filled when every sheet that has one agrees; any different date becomes a row of the Price list
 // check (never swapped in silently). Needs the snapshot (scripts/pricelist-snapshot.py) and, to write, migration 37.
 //   JITI_ALIAS='{"@/":"<project folder>/src/"}' npx jiti scripts/or-expiry-sync.ts            dry run: shows what it would do

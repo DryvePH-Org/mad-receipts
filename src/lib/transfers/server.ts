@@ -1,6 +1,6 @@
 import "server-only";
 import { docsDb } from "@/lib/docsbible/review-server";
-import { transferColumns, type Route, type Transfer, type TransferInput, type TransferStage } from "./model";
+import type { Route, Transfer, TransferStage } from "./model";
 
 const COLS = "id, unit_id, plate_no, car_text, particular, financing, buyer, address, contact, cr_date, transaction_date, liaison, sales, balance, note, done_on, sold_on, agreed_price, route, stage, liaison_status, originals_at, next_step, chassis_no, engine_no, is_reference, flags, plate_original, deal_id, payment_status";
 
@@ -33,26 +33,6 @@ export async function loadTransfers(plate?: string): Promise<{ transfers: Transf
   const { data: units } = ids.length ? await db.from("docs_units").select("id, year_model, make, model_variant").in("id", ids).limit(3000) : { data: [] };
   const cars = new Map((units ?? []).map((u) => [u.id as string, [u.year_model, u.make, u.model_variant].filter(Boolean).join(" ")]));
   return { transfers, cars };
-}
-
-export async function saveTransfer(id: string, input: TransferInput, actor: string): Promise<string | null> {
-  // once a person changed a record here, a later import of the sold list never overwrites it
-  const { error } = await docsDb().from("car_sales").update({ ...transferColumns(input), edited_in_app: true, updated_by: actor, updated_at: new Date().toISOString() }).eq("id", id);
-  return error ? error.message : null;
-}
-
-/** "Checked": a person looked at what was flagged on this record. */
-export async function markChecked(id: string, actor: string): Promise<string | null> {
-  const { error } = await docsDb().from("car_sales").update({ flags: [], edited_in_app: true, updated_by: actor, updated_at: new Date().toISOString() }).eq("id", id);
-  return error ? error.message : null;
-}
-
-/** A new transfer for a car of the record (or a plate that has none yet). */
-export async function addTransfer(plate: string, input: TransferInput, actor: string): Promise<string | null> {
-  const db = docsDb();
-  const { data: unit } = await db.from("docs_units").select("id").eq("plate_no", plate).is("archived_at", null).order("arrival_date", { ascending: false }).limit(1).maybeSingle();
-  const { error } = await db.from("car_sales").insert({ ...transferColumns(input), plate_no: plate, unit_id: unit?.id ?? null, source: "app", created_by: actor || null, updated_by: actor || null });
-  return error ? error.message : null;
 }
 
 /** The sale records a deal made, for the deal page (the stage of the transfer, and where to open it). */

@@ -20,6 +20,7 @@ export async function loadCars(): Promise<CarsData> {
   const db = docsDb();
   const read = (stock: string) => db.from("docs_units_current").select(`${CAR_COLS}, ${stock}`).order("in_stock", { ascending: false }).order("stock_order").limit(5000);
   // every car of the register (the latest arrival of each plate), the ones on the sale list first; cars that were sold stay for reference
+  const salesRead = db.from("car_sales").select("plate_no, agreed_price, sold_on").neq("stage", "cancelled").eq("is_reference", false).not("agreed_price", "is", null).order("sold_on", { ascending: false, nullsFirst: false }).limit(8000).then((r) => r); // started now (a query only runs once it is awaited), so it runs at the same time as the cars
   let { data, error } = await read(STOCK_COLS);
   // before migration 77 is applied there is no agreed_price column: the list is read without it, so the page works either way
   if (error && /agreed_price/.test(error.message)) ({ data, error } = await read(STOCK_COLS.replace("agreed_price, ", "")));
@@ -27,7 +28,7 @@ export async function loadCars(): Promise<CarsData> {
   // a car with no price yet is not in the inventory: it waits in "New cars to price" until an Admin sets its price
   const rows = ((data ?? []) as unknown as (CarFacts & StockFacts & { id: string; stock_note: string | null })[]).filter((r) => !awaitsPrice(r));
   // the price agreed with the buyer, from the car's latest sale record, for a car that is reserved or sold
-  const { data: sales } = await db.from("car_sales").select("plate_no, agreed_price, sold_on").neq("stage", "cancelled").eq("is_reference", false).not("agreed_price", "is", null).order("sold_on", { ascending: false, nullsFirst: false }).limit(8000);
+  const { data: sales } = await salesRead;
   const agreed = new Map<string, number>();
   for (const x of sales ?? []) if (!agreed.has(x.plate_no as string)) agreed.set(x.plate_no as string, Number(x.agreed_price));
   const today = manilaToday();
