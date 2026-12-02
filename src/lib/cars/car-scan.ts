@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { OcrUnavailable, readLines, type OcrLine } from "@/lib/docs/ocr/client";
 import { readOrcr } from "@/lib/docs/ocr/orcr";
 import { type ScanKey } from "@/lib/cars/scan-keys";
@@ -7,13 +6,11 @@ import { checkBody, checkFuel, checkMileage, checkWords, checkYear, formatPlate,
 /** Boxes the staff are told about when the photo did not give them. The others are only filled when the paper has them. */
 const EXPECTED: ScanKey[] = ["plate", "make", "model_variant", "year_model", "color"];
 
-const Reply = z.object({
-  legible: z.boolean().default(true),
-  plate: z.string().nullish(), make_brand: z.string().nullish(), series: z.string().nullish(), year_model: z.union([z.string(), z.number()]).nullish(),
-  color: z.string().nullish(), body_type: z.string().nullish(), fuel: z.string().nullish(), odometer: z.union([z.string(), z.number()]).nullish(),
-  owner_name: z.string().nullish(), encumbered_to: z.string().nullish(),
-});
-export type ScanReply = z.infer<typeof Reply>;
+/** What a photo says about the car, before it goes through the form's standards. */
+export interface ScanReply {
+  legible: boolean; plate?: string | null; make_brand?: string | null; series?: string | null; year_model?: string | number | null; color?: string | null;
+  body_type?: string | null; fuel?: string | null; odometer?: string | number | null; owner_name?: string | null; encumbered_to?: string | null;
+}
 
 export interface CarScan { values: Partial<Record<ScanKey, string>>; unread: ScanKey[] }
 
