@@ -20,6 +20,8 @@ services:
     env_file: .env
     environment:
       TZ: Asia/Manila
+      # the OCR service below; OCR_URL in .env wins, and an empty one turns OCR off (the OR/CR check form then opens empty)
+      OCR_URL: ${OCR_URL-http://ocr:8000}
     expose:
       - "3000"
     networks:
@@ -39,6 +41,30 @@ services:
       resources:
         limits:
           memory: 1g
+    security_opt:
+      - no-new-privileges:true
+
+  # PaddleOCR for the OR and CR photos (ocr/server.py). Only the app reaches it, on this project's own network: not on the proxy network,
+  # no published port. Capped to one CPU and 1.5 GB so the other projects on the server keep the rest; it reads one photo at a time.
+  ocr:
+    build: ./ocr
+    image: mad-receipts/ocr:latest
+    container_name: mad-receipts-ocr
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Manila
+    expose:
+      - "8000"
+    networks:
+      default: {}
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1.5g
     security_opt:
       - no-new-privileges:true
 
