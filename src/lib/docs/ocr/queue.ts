@@ -48,8 +48,15 @@ async function loop(deps: OcrDeps): Promise<{ read: number }> {
   let read = 0;
   const skipped = new Set<string>();
   for (;;) {
-    const { data } = await deps.admin.from("folder_files").select("id, plate_no, drive_file_id, doc_types, doc_types_source, archive, archive_tag, uploaded_by").eq("read_status", "pending").order("created_at").limit(100);
-    const next = ((data ?? []) as Waiting[]).find((f) => !skipped.has(f.id) && kindOf(f));
+    // only OR and CR photos are looked for: photos nobody has named yet (DocsBot, Drive) also wait as 'pending' and must never hide them
+    const cols = "id, plate_no, drive_file_id, doc_types, doc_types_source, archive, archive_tag, uploaded_by, created_at";
+    const lists = await Promise.all([
+      deps.admin.from("folder_files").select(cols).eq("read_status", "pending").eq("doc_types_source", "manual").contains("doc_types", ["official_receipt"]).order("created_at").limit(20),
+      deps.admin.from("folder_files").select(cols).eq("read_status", "pending").eq("doc_types_source", "manual").contains("doc_types", ["certificate_of_registration"]).order("created_at").limit(20),
+      deps.admin.from("folder_files").select(cols).eq("read_status", "pending").eq("archive", "transfer").in("archive_tag", ["OR", "CR"]).order("created_at").limit(20),
+    ]);
+    const found = lists.flatMap((l) => (l.data ?? []) as (Waiting & { created_at: string })[]).sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const next = found.find((f) => !skipped.has(f.id) && kindOf(f));
     if (!next) return { read };
     skipped.add(next.id);
     // claim it: another run (or another server) that got here first wins, and this one goes on to the next photo
@@ -65,7 +72,9 @@ async function loop(deps: OcrDeps): Promise<{ read: number }> {
       ocr = { layout: "unknown", values: {}, unsure: [], unavailable: true };
       if (!(err instanceof OcrUnavailable)) console.info(`[ocr] file=${next.id} could not be read: ${err instanceof Error ? err.message : "unknown"}`);
     }
-    await deps.admin.from("folder_files").update({ read_status: "to_check", read_by: "ocr", read_at: now().toISOString(), details: { detections: [], ocr } as never }).eq("id", next.id);
+    // only if it is still this run's: a person may have changed what the paper is while it was read
+    const { data: done } = await deps.admin.from("folder_files").update({ read_status: "to_check", read_by: "ocr", read_at: now().toISOString(), details: { detections: [], ocr } as never }).eq("id", next.id).eq("read_status", "reading").select("id");
+    if (!done?.length) continue;
     read++;
     const filled = Object.keys(ocr.values).length;
     const toLook = new Set([...ocr.unsure, ...REQUIRED[kind].filter((f) => !ocr.values[f])]).size;

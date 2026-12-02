@@ -50,6 +50,19 @@ describe("the OCR queue", () => {
     expect(row(db, "t-1").read_status).toBe("to_check");
   });
 
+  it("finds a CR behind many photos nobody named yet", async () => {
+    const unnamed = Array.from({ length: 150 }, (_, i) => fileRow({ id: `u-${i}`, source: "drive", created_at: `2026-11-01T00:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}Z` }));
+    const { db, deps } = setup([...unnamed, crPending({ created_at: "2026-12-02T00:00:00Z" })]);
+    expect(await runOcrQueue(deps)).toEqual({ read: 1 });
+    expect(row(db, "cr-1").read_status).toBe("to_check");
+  });
+
+  it("does not overwrite a paper whose type changed while it was read", async () => {
+    const { db, deps } = setup([crPending()], async () => { Object.assign(row(db, "cr-1"), { read_status: "done", doc_types: ["owner_id"] }); return crOld as OcrLine[]; });
+    await runOcrQueue(deps);
+    expect(row(db, "cr-1").read_status).toBe("done");
+  });
+
   it("does not read a photo another run already claimed", async () => {
     const { db, deps, lines } = setup([crPending()]);
     const from = (deps.admin as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> }).from;
