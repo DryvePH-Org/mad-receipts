@@ -11,6 +11,7 @@ import { fullYear } from "@/lib/inventory/year";
 import type { InventoryUnit } from "@/lib/inventory/types";
 import { fakeReading, readDocument, ReaderError, type Reading } from "./reader";
 import { DOC_TYPES, type CaseType, type DocType } from "./types";
+import { carRecordOf } from "./ocr/car-record";
 import { hasWarning } from "./stage";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -67,7 +68,8 @@ export async function loadCar(plate: string, deps: Pick<DocsDeps, "admin"> = { a
   const { data: folder } = await deps.admin.from("unit_folders").select("*").eq("plate_no", key).maybeSingle();
   if (!folder) return null;
   const { data: files } = await deps.admin.from("folder_files").select("*").eq("plate_no", key).order("created_at").order("filename");
-  return buildCar(folder, files ?? [], await dealInfo(deps.admin, folder.deal_id, key));
+  const unit = await carRecordOf(deps.admin, key).catch(() => null); // the car's Car Inventory boxes, to compare a checked OR/CR with
+  return buildCar(folder, files ?? [], await dealInfo(deps.admin, folder.deal_id, key), unit?.values ?? null);
 }
 
 const folderFields = (f: DriveFolder) => ({ folder_id: f.id, folder_name: f.name, folder_url: f.url, location: f.root });

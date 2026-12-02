@@ -1,6 +1,8 @@
 import { editDistance } from "@/lib/rules/words";
 import { looksLikeBank, looksLikeCompany, normName, sameName } from "./names";
 import { AR_PHOTO_LABEL, CASE_LABELS, DOC_LABELS, EXTRA_DOCS, OPTIONAL_DOCS, REQUIRED_BY_CASE, SOLD_EXTRAS, type CaseType, type Detection, type DocType } from "./types";
+import { CAR_COLUMN, carValueOf } from "./ocr/car-fields";
+import { orcrLabel, type OrcrField, type OrcrKind } from "./ocr/fields";
 
 /*
  * Turns what the reader saw on each photo into what each document is FOR, and says what is wrong.
@@ -19,7 +21,9 @@ export interface FileInput {
   createdAt: string;
   /** null until the photo has been read */
   detections: Detection[] | null;
-  readStatus: "pending" | "done" | "failed" | "unreadable";
+  readStatus: "pending" | "reading" | "to_check" | "done" | "failed" | "unreadable";
+  /** an OR or CR whose details a person checked and confirmed: only these are compared with Car Inventory */
+  checked?: boolean;
   /** warnings a person looked at and accepted for this file: they are not raised again */
   reviewedFlags?: string[];
   /** another car's plate whose photo this reading repeats exactly */
@@ -28,7 +32,9 @@ export interface FileInput {
   manualTypes: DocType[] | null;
 }
 
-export interface FileResult { id: string; types: DocType[]; flags: string[]; duplicateOf: string | null }
+/** `differences`: a checked OR/CR value that is not what Car Inventory has (settled with "Use the paper's value" or "Keep Car Inventory's"). */
+export interface Difference { field: OrcrField; paper: string; record: string }
+export interface FileResult { id: string; types: DocType[]; flags: string[]; duplicateOf: string | null; differences: Difference[] }
 /** Why the bot suggests a case, in words the staff can check against the papers. */
 export function caseReason(detections: Detection[], types: DocType[]): string {
   const suggested = detectCase(detections, types);
@@ -42,7 +48,8 @@ export function caseReason(detections: Detection[], types: DocType[]): string {
 
 export interface Analysis { files: FileResult[]; suggestedCase: CaseType; caseReason: string }
 
-export interface FolderContext { plate: string; caseType: CaseType | null }
+/** `unit`: the car's Car Inventory boxes by column (null: the car has no record yet). */
+export interface FolderContext { plate: string; caseType: CaseType | null; unit?: Record<string, string | null> | null }
 /** `linked`: an AR (deal) is attached to this car. Without one, the buyer is taken from a signed deed and the AR line is left out. */
 export interface DealContext { buyerName: string | null; hasReceipt: boolean; linked?: boolean }
 
@@ -119,8 +126,11 @@ export function analyze(files: FileInput[], folder: FolderContext, deal: DealCon
     if (f.lookalike) flags.push(`The names or numbers on this photo are exactly the same as on a photo in ${f.lookalike}'s folder. The paper may belong to that car, or the bot may have mixed the photos up. Scan this photo again, or check it yourself.`);
     if (f.readStatus === "failed") flags.push("Could not read this file. Try reading it again, or choose what it is.");
     if (f.readStatus === "unreadable") flags.push("The picture is too unclear to read. Retake it, or choose what it is.");
-    return { id: f.id, types: types.length ? types : f.readStatus === "done" ? ["other"] : [], flags: flags.filter((x) => !f.reviewedFlags?.includes(x)), duplicateOf: null };
+    if (f.readStatus === "to_check") flags.push("Waiting for someone to check the details read from this paper.");
+    return { id: f.id, types: types.length ? types : f.readStatus === "done" ? ["other"] : [], flags: flags.filter((x) => !f.reviewedFlags?.includes(x)), duplicateOf: null, differences: [] };
   });
+
+  compareOrcr(files, results, folder.unit ?? null);
 
   // Motor and chassis numbers should be the same wherever they appear (OR, CR, deeds).
   const byFile = new Map(files.map((f) => [f.id, f]));
@@ -155,6 +165,30 @@ export function analyze(files: FileInput[], folder: FolderContext, deal: DealCon
 
   const allTypes = results.flatMap((r) => r.types);
   return { files: results.map((r) => ({ ...r, flags: [...new Set(r.flags)] })), suggestedCase: detectCase(all, allTypes), caseReason: caseReason(all, allTypes) };
+}
+
+// ---------------- the checked OR and CR ----------------
+
+const KIND: Partial<Record<string, OrcrKind>> = { official_receipt: "or", certificate_of_registration: "cr" };
+const plain = (v: unknown) => String(v ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+/** Two spellings of one value: the car record's own form (the year as 2 digits...), case and spacing aside; names as people. */
+const sameValue = (field: OrcrField, a: string, b: string) => field === "ownerName" ? sameName(a, b) : field === "fileNo" ? a.replace(/\D/g, "") === b.replace(/\D/g, "") : plain(carValueOf(field, a) ?? a) === plain(carValueOf(field, b) ?? b);
+
+/** A checked OR or CR against Car Inventory, and the checked OR against the checked CR (Docs/OCR_READER_DESIGN.md). Unchecked readings are never compared. */
+function compareOrcr(files: FileInput[], results: FileResult[], unit: Record<string, string | null> | null) {
+  const papers = files.filter((f) => f.checked).flatMap((f) => (f.detections ?? []).filter((d) => KIND[d.type]).map((d) => ({ f, d, kind: KIND[d.type]!, r: results.find((x) => x.id === f.id)! })));
+  const raise = (p: (typeof papers)[number], msg: string) => { if (!p.f.reviewedFlags?.includes(msg)) { p.r.flags.push(msg); return true; } return false; };
+  if (unit) for (const p of papers) for (const [field, column] of Object.entries(CAR_COLUMN) as [OrcrField, string][]) {
+    const paper = p.d[field as keyof Detection], record = unit[column];
+    if (typeof paper !== "string" || !paper.trim() || !record?.trim() || sameValue(field, paper, record)) continue;
+    if (raise(p, `The ${p.kind.toUpperCase()} says ${orcrLabel(p.kind, field)} ${plain(paper)}, Car Inventory says ${plain(record)}.`)) p.r.differences.push({ field, paper: plain(paper), record: plain(record) });
+  }
+  for (const or of papers.filter((p) => p.kind === "or")) for (const cr of papers.filter((p) => p.kind === "cr")) for (const field of ["plate", "fileNo", "yearModel", "fuel", "ownerName"] as OrcrField[]) {
+    const a = or.d[field as keyof Detection], b = cr.d[field as keyof Detection];
+    if (typeof a !== "string" || typeof b !== "string" || !a.trim() || !b.trim() || sameValue(field, a, b)) continue;
+    const msg = `The OR and the CR do not agree on the ${orcrLabel("cr", field)} (${plain(a)} and ${plain(b)}).`;
+    raise(or, msg); raise(cr, msg);
+  }
 }
 
 // ---------------- the checklist ----------------

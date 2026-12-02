@@ -355,3 +355,48 @@ describe("the stencil", () => {
     expect(a.files[1].flags.some((x) => /chassis number does not match/.test(x))).toBe(true);
   });
 });
+
+describe("the checked OR and CR against Car Inventory", () => {
+  const unit = { make: "FORD", model_variant: "RANGER DBL 2.2L", year_model: "17", color: "SILVER", body_type: "PICK-UP", fuel: "DIESEL", chassis_no: null, engine_no: null, reg_owner_name: "JUAN P DELA CRUZ", or_expiry: null };
+  const at = { ...folder, unit };
+  const checkedOr = (over: Partial<Detection> = {}) => file([det("official_receipt", { confidence: 1, plate: "WMO752", color: "COOL WHITE", yearModel: "2017", fuel: "DIESEL", ownerName: "DELA CRUZ, JUAN P", ...over })], { checked: true });
+  const checkedCr = (over: Partial<Detection> = {}) => file([det("certificate_of_registration", { confidence: 1, make: "FORD", series: "RANGER DBL 2.2L", yearModel: "2017", ownerName: "JUAN P DELA CRUZ", ...over })], { checked: true });
+
+  it("flags a paper waiting to be checked", () => {
+    const a = analyze([file(null, { readStatus: "to_check", manualTypes: ["certificate_of_registration"] })], at, deal);
+    expect(a.files[0].flags).toContain("Waiting for someone to check the details read from this paper.");
+  });
+  it("flags a difference with Car Inventory", () => {
+    const a = analyze([checkedOr()], at, deal);
+    expect(a.files[0].flags).toContain("The OR says Colour COOL WHITE, Car Inventory says SILVER.");
+    expect(a.files[0].differences).toEqual([{ field: "color", paper: "COOL WHITE", record: "SILVER" }]);
+  });
+  it("ignores case and spacing, and the year written two ways", () => {
+    const a = analyze([checkedOr({ color: "silver  " })], at, deal);
+    expect(a.files[0].differences).toEqual([]);
+  });
+  it("matches the owner by name", () => {
+    expect(analyze([checkedOr({ color: "SILVER" })], at, deal).files[0].flags.filter((f) => f.includes("Car Inventory"))).toEqual([]);
+  });
+  it("flags an OR and CR that disagree", () => {
+    const a = analyze([checkedOr({ color: "SILVER" }), checkedCr({ yearModel: "2018" })], at, deal);
+    const msg = "The OR and the CR do not agree on the Year model (2017 and 2018).";
+    expect(a.files[0].flags).toContain(msg);
+    expect(a.files[1].flags).toContain(msg);
+  });
+  it("compares nothing without a record", () => {
+    const a = analyze([checkedOr()], { ...folder, unit: null }, deal);
+    expect(a.files[0].differences).toEqual([]);
+    expect(a.files[0].flags.filter((f) => f.includes("Car Inventory"))).toEqual([]);
+  });
+  it("hides a difference someone kept", () => {
+    const kept = "The OR says Colour COOL WHITE, Car Inventory says SILVER.";
+    const a = analyze([{ ...checkedOr(), reviewedFlags: [kept] }], at, deal);
+    expect(a.files[0].flags).not.toContain(kept);
+    expect(a.files[0].differences).toEqual([]);
+  });
+  it("does not compare a paper nobody checked yet", () => {
+    const a = analyze([file([det("official_receipt", { color: "COOL WHITE" })])], at, deal);
+    expect(a.files[0].differences).toEqual([]);
+  });
+});

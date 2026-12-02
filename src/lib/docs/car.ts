@@ -45,6 +45,7 @@ export const toInput = (f: FileRow): FileInput => ({
   readStatus: f.read_status as FileInput["readStatus"],
   reviewedFlags: reviewedOf(f.details), lookalike: lookalikeOf(f.details),
   manualTypes: f.doc_types_source === "manual" ? f.doc_types.filter(isDocType) : null,
+  checked: f.read_by === "person",
 });
 
 export interface Car {
@@ -68,16 +69,16 @@ export interface Car {
 }
 
 /** Everything about one car, worked out from its folder row, its files and its deal. */
-export function buildCar(folder: FolderRow, allFiles: FileRow[], deal: DealContext): Car {
+export function buildCar(folder: FolderRow, allFiles: FileRow[], deal: DealContext, unit: Record<string, string | null> | null = null): Car {
   const archive = allFiles.filter((f) => !!f.archive);
   const files = allFiles.filter((f) => !f.archive); // the payment archive is not part of the papers
   const inputs = files.map(toInput);
   deal = { ...deal, linked: !!folder.deal_id || deal.linked === true }; // a sale recorded by hand counts like an AR
-  const analysis = analyze(inputs, { plate: folder.plate_no, caseType: (CASES as readonly string[]).includes(folder.case_type ?? "") ? (folder.case_type as CaseType) : null }, deal);
+  const analysis = analyze(inputs, { plate: folder.plate_no, caseType: (CASES as readonly string[]).includes(folder.case_type ?? "") ? (folder.case_type as CaseType) : null, unit }, deal);
   const chosen = folder.case_source === "manual" && folder.case_type && (CASES as readonly string[]).includes(folder.case_type) ? (folder.case_type as CaseType) : null;
   const caseType = chosen ?? analysis.suggestedCase;
   const list = checklist(caseType, analysis.files);
-  const pending = files.filter((f) => f.read_status === "pending" && (f.stage ?? "in") === "in").length;
+  const pending = files.filter((f) => (f.read_status === "pending" || f.read_status === "reading") && (f.stage ?? "in") === "in").length;
   const pendingOut = files.filter((f) => f.read_status === "pending" && f.stage === "out").length;
   return { folder, files, analysis, caseType, suggestedCase: analysis.suggestedCase, caseReason: analysis.caseReason, checklist: list, archive, status: folderStatus(list, analysis.files, pending, folder.match_status === "linked" && !!folder.folder_id), pending, pendingOut, hasSale: deal.linked === true };
 }
