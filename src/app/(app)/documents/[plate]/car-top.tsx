@@ -61,7 +61,7 @@ export function FolderBox({ data, readOnly = false }: { data: CarViewData; readO
           </div>
         ))}
         <div className="flex flex-wrap items-start gap-2">
-          {data.match === "none" && <UploadButton plate={data.plate} botScans={data.botMode} />}
+          {data.match === "none" && <UploadButton plate={data.plate} />}
           <Button variant="outline" disabled={busy} onClick={() => run(() => relinkAction(data.plate))}><RefreshCw /> Search Drive again</Button>
         </div>
       </CardContent>

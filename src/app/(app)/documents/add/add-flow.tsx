@@ -16,12 +16,12 @@ import type { UnitStatus } from "@/lib/docsbible/add-unit-server";
 import { NativeSelect } from "@/components/ui/native-select";
 import { addUnitAction, finishAddAction, previewAddAction, unitStatusAction } from "../actions";
 import { IMAGE_ACCEPT, PAPER_ACCEPT, prepareImage } from "../upload-photos";
-import { UploadDropzone, useUploadQueue } from "../[plate]/bulk-upload";
+import { photoNoteOf, UploadDropzone, useUploadQueue } from "../[plate]/bulk-upload";
 
 let photoNo = 0;
 
 /** The new car: its plate and details in one form, then the documents. Each photo is filed and read; when the batch ends the team is told once. */
-export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { suggestions: { makes: string[]; colors: string[]; models: string[] }; initialPlate?: string; botScans?: boolean }) {
+export function AddFlow({ suggestions, initialPlate = "" }: { suggestions: { makes: string[]; colors: string[]; models: string[] }; initialPlate?: string }) {
   const [plate, setPlate] = useState(initialPlate);
   const [preview, setPreview] = useState<FolderPreview | null>(null);
   const [looking, setLooking] = useState(false);
@@ -73,13 +73,16 @@ export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { 
   const batchPlate = useRef(plate);
   /** The photos go into the car's Drive folder (made if needed), two at a time, and the scan starts when the last one is in. */
   const queue = useUploadQueue({
-    concurrency: 2,
-    process: async (original) => {
-      const file = await prepareImage(original);
+    concurrency: 2, screen: "in",
+    process: async (file, item) => {
       const body = new FormData();
       body.set("plate", batchPlate.current);
       body.set("file", file, "photo.jpg");
       body.set("label", `doc${++photoNo}`);
+      body.set("type", item.pick!);
+      if (item.copy) body.set("copy", item.copy);
+      const note = photoNoteOf(item);
+      if (note) body.set("photo_note", note);
       const res = await fetch("/api/docs/add", { method: "POST", body });
       const json = (await res.json().catch(() => ({}))) as { result?: { types: string[]; flags: string[]; readStatus: string }; error?: string };
       if (!res.ok || !json.result) throw new Error(json.error ?? `The upload failed (error ${res.status}). Try again.`);
@@ -214,14 +217,14 @@ export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { 
           <CardHeader><CardTitle>2. The documents</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <UploadDropzone queue={queue} label="photos of the documents" inputId="add-photos" lines={(i) => (
-              <p className="text-muted-foreground">{i.types?.some((t) => t !== "other") ? `Read as: ${i.types.filter((t) => t !== "other").map((t) => DOC_LABELS[t as DocType] ?? t).join(", ")}` : "Not recognised. It is in the folder; you can say what it is on the car's page."}</p>
+              <p className="text-muted-foreground">Saved as: {i.pick ? (DOC_LABELS[i.pick as DocType] ?? i.pick) : "?"}{i.pick === "official_receipt" || i.pick === "certificate_of_registration" ? ". Its details are read next; you will be asked to check them on the car's page." : "."}</p>
             )} />
             <div className="space-y-1 rounded-lg bg-muted p-3 text-xs text-muted-foreground">
               <p className="font-medium text-foreground">Add every paper you have, so the car is ready to scan:</p>
               <p>Every car: the official receipt (OR), the certificate of registration (CR), the seller&apos;s ID, the deed of sale from the owner, and the stencil. A bank or financed car: also the chattel mortgage cancellation or the promissory note. A company: also the secretary&apos;s certificate and the IDs.</p>
-              <p>One photo for each paper, or the OR and CR together. Keep each page whole, flat and well lit. You can add more later.</p>
+              <p>One photo for each paper, and say what each one is. Keep each page whole, flat and well lit. You can add more later.</p>
             </div>
-            {finished && <p className="flex flex-wrap items-center gap-3 text-sm">{botScans ? "The bot is scanning these documents now; open the car to follow it." : "The team has been told that these photos were scanned."} <Button size="sm" nativeButton={false} render={<Link href={`/documents/${finished}`} />}>Open this car</Button></p>}
+            {finished && <p className="flex flex-wrap items-center gap-3 text-sm">Saved. Open the car to check the OR and CR details when they have been read. <Button size="sm" nativeButton={false} render={<Link href={`/documents/${finished}`} />}>Open this car</Button></p>}
           </CardContent>
         </Card>
       )}

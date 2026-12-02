@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageSkeleton } from "@/components/shared/page-skeleton";
 import { requireModule } from "@/lib/auth";
-import { readerMode } from "@/lib/docs/bot-scan";
 import { loadSuggestions } from "@/lib/docsbible/add-unit-server";
 import { AddFlow } from "./add-flow";
 
@@ -19,5 +18,5 @@ async function Content({ searchParams }: { searchParams: PageProps<"/documents/a
   await requireModule("documents");
   const q = await searchParams;
   const initialPlate = typeof q.plate === "string" ? q.plate.toUpperCase().replace(/[^A-Z0-9 ]/g, "").slice(0, 12) : "";
-  return <AddFlow initialPlate={initialPlate} botScans={readerMode() === "grokbot"} suggestions={await loadSuggestions().catch(() => ({ makes: [], colors: [], models: [] }))} />;
+  return <AddFlow initialPlate={initialPlate} suggestions={await loadSuggestions().catch(() => ({ makes: [], colors: [], models: [] }))} />;
 }

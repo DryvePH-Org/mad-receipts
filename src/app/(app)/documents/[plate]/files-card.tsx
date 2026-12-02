@@ -108,7 +108,7 @@ export function PapersCard({ approved = false, data, rules, readOnly = false, lo
           <span className="ml-auto flex flex-wrap gap-2">
           {data.files.length > 0 && <DownloadAll files={data.files.map((f) => ({ id: f.id }))} />}
           {!readOnly && <>
-            <UploadButton plate={data.plate} botScans={data.botMode} />
+            <UploadButton plate={data.plate} />
             <Button size="sm" variant="outline" disabled={busy || !!reading || data.scanning} onClick={() => run(() => rescanAction(data.plate))}><RefreshCw /> Look for new files</Button>
             <Button size="sm" disabled={busy || !!reading || !rules.scan.allowed} onClick={() => scan(data.pending === 0)}>{reading || data.scanning ? <Loader2 className="animate-spin" /> : <ScanText />}{label}</Button>
           </>}
