@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { isPick } from "@/lib/docs/picks";
+import { runOcrQueue } from "@/lib/docs/ocr/queue";
 import { getCurrentUser } from "@/lib/auth";
 import { uploadArchive } from "@/lib/docs/archive";
 import { docsErrorText } from "@/lib/docs/service";
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
   const photoNote = String(form.get("photo_note") ?? "").trim().slice(0, 200) || null;
   try {
     const r = await uploadArchive({ plate, actor: user.id, bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, name: file.name, tag: String(form.get("tag") ?? ""), kind: form.get("kind") === "transfer" ? "transfer" : "payment", amount: form.get("amount"), on: form.get("on"), note: form.get("note"), copy, photoNote });
+    if (transfer && /^(OR|CR)$/.test(String(form.get("tag")))) after(() => runOcrQueue()); // the new OR or CR is read now; the uploader is asked to check it
     return Response.json({ ok: true, ...r });
   } catch (err) {
     const text = docsErrorText(err);

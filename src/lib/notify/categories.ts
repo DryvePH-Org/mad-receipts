@@ -18,6 +18,7 @@ export const NOTIFY_CATEGORIES: readonly NotifyCategory[] = [
   { id: "repair_waiting", label: "A repair report is waiting for my approval", detail: "The car, the problems and who reported them. When a chain is set on the Repairs page, only the person whose turn it is gets it, with Approve and Reject buttons.", when: "right away", roles: ["super_admin", "admin", "sales"] },
   // Buying and Documentation
   { id: "sold_papers_added", label: "Sales added sold papers on a car", detail: "", when: "right away", roles: ["buying", "documentation"] },
+  { id: "paper_to_check", label: "An OR or CR is waiting for me to check", detail: "Its details were read: check them against the paper. Also: new photos (from DocsBot or Drive) that need someone to say what they are.", when: "right away", roles: ["buying", "documentation"] },
   { id: "scan_result", label: "A scan finished with warnings, or failed", detail: "One message per car.", when: "right away", roles: ["buying", "documentation"] },
   { id: "ready_to_sold", label: "A car's documents are complete: move it to Sold", detail: "", when: "right away", roles: ["buying", "documentation"] },
   { id: "handoff_reminder", label: "Papers still with the receiver", detail: "The cars handed off and not yet back, with the days out.", when: "every 3 days", roles: ["documentation"] },

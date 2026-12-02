@@ -9,6 +9,7 @@ import { approvesOut, isAdmin, movesToSold, type Role } from "@/lib/roles";
 import { deleteArchiveFile } from "@/lib/docs/archive";
 import { removeFile, resetFile, editReading, reviewFlag, chooseFolder, defaultDocsDeps, docsErrorText, linkFolder, previewCarFolder, type FolderPreview, moveToSold, readPending, refreshFolders, scanFolder, setCase, setFileTypes, type MoveResult, type ReadProgress } from "@/lib/docs/service";
 import { CASES, CHOOSABLE, type CaseType, type DocType } from "@/lib/docs/types";
+import { runOcrQueue, tellUntyped } from "@/lib/docs/ocr/queue";
 import { approveStage, loadStageApprovals, withdrawStage } from "@/lib/docs/stage-approval";
 import { isTransferTag } from "@/lib/docs/transfer-papers";
 import { outCheck, transferCheck } from "@/lib/docs/stage-checks";
@@ -25,6 +26,7 @@ import { handoffOf, isSoldCar } from "@/lib/transfers/handoff";
 import type { Rule } from "@/lib/docs/stage";
 import { adminFix, afterReading, approveUnit, handoffUnit, returnUnit, saveDetails, setHandoffChecked, type StepResult } from "@/lib/docs/workflow";
 import { normalizePlate } from "@/lib/rules/plate";
+import { manilaToday } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type Done = { ok: true; message: string } | { ok: false; message: string };
@@ -91,6 +93,7 @@ export async function syncFolderAction(plate: string): Promise<{ changed: boolea
     const { data: last } = await createAdminClient().from("unit_folders").select("scanned_at").eq("plate_no", normalizePlate(p.data)).maybeSingle();
     if (last?.scanned_at && Date.now() - new Date(last.scanned_at as string).getTime() < 120_000) return { changed: false };
     const { added, removed } = await scanFolder(p.data);
+    if (added > 0) after(() => tellUntyped(createAdminClient(), normalizePlate(p.data), undefined, manilaToday())); // new photos in Drive wait for someone to say what they are
     if (added || removed) revalidatePath(`/documents/${normalizePlate(p.data)}`);
     return { changed: added + removed > 0 };
   } catch { return { changed: false }; }
@@ -105,6 +108,7 @@ export async function readNextAction(plate: string, retryFailed = false): Promis
     const rule = (await rulesFor(p.data)).scan;
     if (!rule.allowed) return { read: 0, remaining: 0, waitSeconds: null, error: rule.reason };
     const r = await readPending(p.data, { retryFailed });
+    if (r.remaining) after(() => runOcrQueue());
     revalidatePath(`/documents/${normalizePlate(p.data)}`);
     return r;
   }, (error) => ({ read: 0, remaining: 0, waitSeconds: null, error }));
@@ -136,6 +140,7 @@ export async function setFileTypesAction(fileId: string, types: string[] | null)
   if (types && chosen && chosen.length === 0) return { ok: false, message: "Choose at least one type." };
   return guard<Done>(async () => {
     await setFileTypes(id.data, chosen, user.id);
+    after(() => runOcrQueue()); // an OR or CR just picked is read now
     revalidatePath("/documents", "layout");
     return { ok: true as const, message: chosen ? "Saved." : "Back to what was read." };
   }, (message) => ({ ok: false as const, message }));
@@ -558,6 +563,7 @@ export async function scanStageAction(plate: string, stage: "out" | "transfer"):
   // only a new OR or CR is read (by OCR, then checked by a person): the ones that failed go back in the queue
   await createAdminClient().from("folder_files").update({ read_status: "pending", read_error: null }).eq("plate_no", key).eq("stage", stage).eq("read_status", "failed").in("archive_tag", ["OR", "CR"]);
   revalidatePath(`/documents/${key}`);
+  after(() => runOcrQueue());
   return { ok: true, message: "The OR and CR waiting are read in a moment; you are then asked to check them." };
 }
 
@@ -576,7 +582,11 @@ export async function setStageFileTypeAction(fileId: string, stage: "out" | "tra
       await setFileTypes(fileId, [value as DocType], user.id);
     } else {
       if (!isTransferTag(value)) return { ok: false as const, message: "Choose one of the papers." };
-      await admin.from("folder_files").update({ archive_tag: value }).eq("id", fileId);
+      // a paper now said to be the new OR or CR is read (unless someone already checked it); anything else is filed as it is
+      const { data: cur } = await admin.from("folder_files").select("archive_tag, read_status, read_by").eq("id", fileId).maybeSingle();
+      const read = (value === "OR" || value === "CR") && cur?.archive_tag !== value && cur?.read_by !== "person";
+      await admin.from("folder_files").update({ archive_tag: value, ...(read ? { read_status: "pending", read_by: null, details: {} } : cur?.read_status === "pending" ? { read_status: "done" } : {}) }).eq("id", fileId);
+      if (read) after(() => runOcrQueue());
     }
     revalidatePath(`/documents/${file.plate_no}`);
     return { ok: true as const, message: "Saved." };

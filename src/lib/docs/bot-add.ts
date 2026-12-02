@@ -205,6 +205,7 @@ function defaultBotAddDeps(): BotAddDeps {
       const key = normalizePlate(plate);
       await createAdminClient().from("unit_workflow").update({ scan_notified_at: null }).eq("plate_no", key);
       await afterReading(key).catch(() => undefined); // nothing is scanned any more: the photos wait for someone to say what they are
+      await import("./ocr/queue").then((m) => m.tellUntyped(createAdminClient(), key, undefined, manilaToday())).catch(() => undefined); // imported here: the queue imports this file
       return null;
     },
     notifyNewCar: (plate, name) => { after(() => carAdded(plate, name, DOCSBOT_ACTOR_ID)); },

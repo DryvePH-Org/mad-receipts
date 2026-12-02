@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { driveProblem } from "@/lib/notify/events";
 import { defaultDocsDeps, docsErrorText, ensureCarFolder, staleFolderError, uploadPhoto } from "@/lib/docs/service";
 import { isPick } from "@/lib/docs/picks";
+import { runOcrQueue } from "@/lib/docs/ocr/queue";
 import type { DocType } from "@/lib/docs/types";
 import { unitForFolder } from "@/lib/docsbible/unit-lookup";
 
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
       result = await send(folder);
     }
     console.info(`[docs] add status=${result.readStatus}`);
+    if (result.readStatus === "pending") after(() => runOcrQueue()); // the OR or CR is read now; the uploader is asked to check it
     return Response.json({ result, folder: { name: folder.folderName, created: folder.created, location: folder.location } });
   } catch (err) {
     const text = docsErrorText(err);
