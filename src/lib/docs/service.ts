@@ -28,7 +28,6 @@ export const defaultDocsDeps = (): DocsDeps => ({
 });
 
 /** Big enough to read small print, small enough to be quick and cheap to send. */
-const PREVIEW_SIZE = 1200;
 export const READ_AT_ONCE = 3;
 const READABLE = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/;
 
@@ -85,7 +84,6 @@ export async function linkFolder(plateDisplay: string, dealId: string | null, de
     const { error } = await deps.admin.from("unit_folders").upsert({ ...row, ...folderFields(found[0]), match_status: "linked", candidates: [] }, { onConflict: "plate_no" });
     if (error) throw new Error(`Could not save the folder link: ${error.message}`);
     await scanFolder(plate, deps);
-    await readPending(plate, READ_AT_ONCE * 2, deps).catch(() => undefined); // start reading now; the scheduler finishes the rest
     return "linked";
   }
   const status = found.length === 0 ? "none" : "several";
@@ -270,37 +268,15 @@ export async function recompute(plate: string, deps: Pick<DocsDeps, "admin"> = {
 
 export interface ReadProgress { read: number; remaining: number; waitSeconds: number | null; error: string | null }
 
-/** Reads up to `limit` waiting (or failed) photos of a car. Stops politely when the AI service asks to wait. */
-export async function readPending(plate: string, limit = 2, deps: DocsDeps = defaultDocsDeps(), opts: { retryFailed?: boolean } = {}): Promise<ReadProgress> {
+/**
+ * What is still waiting on a car. Nothing is read here any more (Docs/OCR_READER_DESIGN.md): the OR and CR are read by the OCR queue and
+ * checked by a person, every other paper is filed as the uploader said. `retryFailed` puts the OR/CR photos that failed back in the queue.
+ */
+export async function readPending(plate: string, opts: { retryFailed?: boolean } = {}, deps: Pick<DocsDeps, "admin"> = defaultDocsDeps()): Promise<ReadProgress> {
   const key = normalizePlate(plate);
-  if (process.env.DOCS_READER?.trim().toLowerCase() === "grokbot" && deps.after) {
-    // the grokbot reads a car's photos together, in the background: start it and report what is waiting
-    if (opts.retryFailed) await deps.admin.from("folder_files").update({ read_status: "pending", read_error: null }).eq("plate_no", key).eq("read_status", "failed");
-    const { scheduleScan } = await import("./bot-scan");
-    scheduleScan(key, 0);
-    const { count } = await deps.admin.from("folder_files").select("id", { count: "exact", head: true }).eq("plate_no", key).eq("read_status", "pending");
-    return { read: 0, remaining: count ?? 0, waitSeconds: null, error: null };
-  }
-  const statuses = opts.retryFailed ? ["pending", "failed"] : ["pending"];
-  const { data: todo } = await deps.admin.from("folder_files").select("*").eq("plate_no", key).in("read_status", statuses).order("created_at").order("filename").limit(limit);
-  let read = 0, error: string | null = null, waitSeconds: number | null = null;
-  // A few photos at a time: each is a separate request, so they are read side by side.
-  await Promise.all((todo ?? []).map(async (file) => {
-    try {
-      const preview = await deps.bridge.preview(file.drive_file_id, PREVIEW_SIZE);
-      const reading = await deps.read({ base64: preview.base64, mime: preview.mimeType }, file.filename, key);
-      await saveReading(deps.admin, file, reading);
-      read++;
-    } catch (err) {
-      error = docsErrorText(err);
-      if (err instanceof GroqError) { if (/busy|too many/i.test(err.message)) waitSeconds = 30; return; } // a problem with the AI service, not with the photo: it stays waiting and is tried again later
-      await deps.admin.from("folder_files").update({ read_status: "failed", read_error: error, read_at: new Date().toISOString() }).eq("id", file.id);
-    }
-  }));
-  await recompute(key, deps);
+  if (opts.retryFailed) await deps.admin.from("folder_files").update({ read_status: "pending", read_error: null }).eq("plate_no", key).eq("read_status", "failed").eq("doc_types_source", "manual");
   const { count } = await deps.admin.from("folder_files").select("id", { count: "exact", head: true }).eq("plate_no", key).eq("read_status", "pending");
-  if (read > 0 && (count ?? 0) === 0) await deps.after?.(key).catch(() => undefined);
-  return { read, remaining: count ?? 0, waitSeconds, error };
+  return { read: 0, remaining: count ?? 0, waitSeconds: null, error: null };
 }
 
 export async function saveReading(admin: Admin, file: Pick<FileRow, "id">, reading: Reading) {
@@ -313,28 +289,6 @@ export async function saveReading(admin: Admin, file: Pick<FileRow, "id">, readi
   if (error) throw new Error(`Could not save the reading: ${error.message}`);
 }
 
-/**
- * Reads waiting photos across every car, a few at a time, for the scheduler: new photos get read without anyone pressing a button.
- * Each photo is read once; nothing already read is sent again.
- */
-export async function readSomePending(limit = 6, deps: DocsDeps = defaultDocsDeps()): Promise<{ read: number; remaining: number; capped?: boolean }> {
-  // The free AI plan has a budget per day. The scheduler uses at most DOCS_DAILY_READS (default 60) photos a day and leaves the rest for people pressing "Read".
-  if (process.env.DOCS_READER?.trim().toLowerCase() === "grokbot") return { read: 0, remaining: 0 }; // the grokbot scans when photos are added or when someone presses Scan, never on a timer
-  const cap = Number(process.env.DOCS_DAILY_READS) || 60;
-  const since = new Date(); since.setUTCHours(0, 0, 0, 0);
-  const { count: today } = await deps.admin.from("folder_files").select("id", { count: "exact", head: true }).gte("read_at", since.toISOString());
-  if ((today ?? 0) >= cap) return { read: 0, remaining: 0, capped: true };
-  // With the stand-in reader on (development and the browser tests), only the test cars are touched, never real photos.
-  let waiting = deps.admin.from("folder_files").select("plate_no").eq("read_status", "pending");
-  if (process.env.DOCS_FAKE_READER === "1") waiting = waiting.like("plate_no", "ZZT%");
-  const { data: todo } = await waiting.order("created_at").limit(limit);
-  const plates = [...new Set((todo ?? []).map((t) => t.plate_no))];
-  let read = 0;
-  for (const plate of plates) read += (await readPending(plate, READ_AT_ONCE, deps)).read;
-  const { count } = await deps.admin.from("folder_files").select("id", { count: "exact", head: true }).eq("read_status", "pending");
-  return { read, remaining: count ?? 0 };
-}
-
 // ---------------- what people decide ----------------
 
 const log = (admin: Admin, actor: string, action: string, entityId: string, after: Json) =>
@@ -343,9 +297,13 @@ const log = (admin: Admin, actor: string, action: string, entityId: string, afte
 /** A person says what a file is (or null: go back to the reading). */
 export async function setFileTypes(fileId: string, types: DocType[] | null, actor: string, deps: DocsDeps = defaultDocsDeps()): Promise<void> {
   if (types && !types.every((t) => (DOC_TYPES as readonly string[]).includes(t))) throw new Error("That is not a document type.");
-  const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, stage").eq("id", fileId).single();
+  const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, stage, archive, read_status, doc_types, doc_types_source").eq("id", fileId).single();
   if (!file) throw new Error("File not found.");
-  await deps.admin.from("folder_files").update(types ? { doc_types: types, doc_types_source: "manual" } : { doc_types_source: "auto" }).eq("id", fileId);
+  // a new pick decides whether the photo is read: an OR or CR waits for OCR and a person; anything else is filed as it is. The same pick again changes nothing.
+  const before = file.doc_types_source === "manual" ? file.doc_types : [];
+  const changed = !!types && JSON.stringify(before) !== JSON.stringify(types);
+  const reading = changed && !file.archive ? (isReadPaper(types) ? { read_status: "pending", read_by: null, details: {} } : file.read_status === "pending" ? { read_status: "done" } : {}) : {};
+  await deps.admin.from("folder_files").update(types ? { doc_types: types, doc_types_source: "manual", ...reading } : { doc_types_source: "auto" }).eq("id", fileId);
   await recompute(file.plate_no, deps);
   await log(deps.admin, actor, "docs.set_types", file.plate_no, { file: file.filename, types, area: file.stage });
 }
@@ -448,8 +406,18 @@ export function staleFolderError(err: unknown): boolean {
 
 export interface UploadResult { fileId: string; filename: string; driveFileId: string; types: DocType[]; flags: string[]; readStatus: string }
 
-/** One photo from Sales: into the car's Drive folder, then read, and the checklist updates. */
-export async function uploadPhoto(input: { plate: string; actor: string; bytes: Uint8Array; mime: string; label?: string; /** leave the photo waiting: the grokbot scans the car's photos together later */ deferRead?: boolean; /** IN: the papers the car came with; OUT: after the sale. Kept in the car's activity history. */ area?: "in" | "out" }, deps: DocsDeps = defaultDocsDeps()): Promise<UploadResult> {
+/** The papers that are read (by OCR) and checked by a person; every other paper is filed as the uploader said (Docs/OCR_READER_DESIGN.md). */
+export const READ_PAPERS: readonly string[] = ["official_receipt", "certificate_of_registration"];
+const isReadPaper = (types: readonly string[] | null | undefined) => !!types && types.length === 1 && READ_PAPERS.includes(types[0]);
+
+/** One photo into the car's Drive folder, kept as what the uploader said it is. An OR or CR waits to be read and checked; the checklist updates. */
+export async function uploadPhoto(input: {
+  plate: string; actor: string; bytes: Uint8Array; mime: string; label?: string;
+  /** what the uploader says the paper is; none (DocsBot): it waits on the car page for someone to say */ type?: DocType;
+  /** the uploader's tick for an OR or CR */ copy?: "original" | "photocopy" | null;
+  /** why it was uploaded although the photo check warned */ photoNote?: string | null;
+  /** IN: the papers the car came with; OUT: after the sale. Kept in the car's activity history. */ area?: "in" | "out";
+}, deps: DocsDeps = defaultDocsDeps()): Promise<UploadResult> {
   const key = normalizePlate(input.plate);
   const { data: folder } = await deps.admin.from("unit_folders").select("folder_id, match_status").eq("plate_no", key).maybeSingle();
   if (!folder?.folder_id || folder.match_status !== "linked") throw new Error("This car has no document folder linked yet. Ask Documentation to check it.");
@@ -457,19 +425,17 @@ export async function uploadPhoto(input: { plate: string; actor: string; bytes: 
   const pdf = input.mime === "application/pdf";
   const filename = `${stamp}_${input.label ?? "upload"}.${pdf ? "pdf" : "jpg"}`;
   const uploaded = await deps.bridge.upload(folder.folder_id, filename, input.bytes, input.mime);
-  const record = { plate_no: key, drive_file_id: uploaded.id, filename, mime_type: input.mime, size_bytes: input.bytes.length, drive_url: uploaded.url, source: "upload", uploaded_by: input.actor, stage: input.area === "out" ? "out" : "in" };
+  const read = !!input.type && isReadPaper([input.type]);
+  const record = {
+    plate_no: key, drive_file_id: uploaded.id, filename, mime_type: input.mime, size_bytes: input.bytes.length, drive_url: uploaded.url, source: "upload", uploaded_by: input.actor, stage: input.area === "out" ? "out" : "in",
+    doc_types: input.type ? [input.type] : [], doc_types_source: input.type ? "manual" : "auto", read_status: read || !input.type ? "pending" : "done", copy_chosen: read ? input.copy ?? null : null, photo_note: input.photoNote ?? null,
+  };
   // the folder check may have listed this very file a moment ago: then that row is the one (marked as an upload), never a second one
   let saved = await deps.admin.from("folder_files").upsert(record, { onConflict: "plate_no,drive_file_id" }).select("*").single();
   if (saved.error && /no unique or exclusion constraint/i.test(saved.error.message)) saved = await deps.admin.from("folder_files").insert(record).select("*").single();
   const { data: row, error } = saved;
   if (error || !row) throw new Error(`Uploaded, but could not record the file: ${error?.message ?? "unknown"}`);
-  // a PDF scan is read like the other photos, from Drive's picture of its first page (the background read): not here, from the file itself
-  if (!input.deferRead && !pdf) try {
-    const reading = await deps.read({ base64: Buffer.from(input.bytes).toString("base64"), mime: input.mime }, filename, key);
-    await saveReading(deps.admin, row, reading);
-  } catch (err) {
-    await deps.admin.from("folder_files").update({ read_status: "failed", read_error: docsErrorText(err) }).eq("id", row.id);
-  }
+  // nothing is read here: an OR or CR is read by the OCR queue (src/lib/docs/ocr/queue.ts) from Drive's picture of it, then checked by a person
   const car = await recompute(key, deps);
   const after = car?.files.find((f) => f.id === row.id);
   await Promise.resolve(log(deps.admin, input.actor, "docs.upload", key, { file: filename, area: input.area ?? null, types: (after?.doc_types ?? []).filter((t) => t !== "other") })).catch(() => undefined);

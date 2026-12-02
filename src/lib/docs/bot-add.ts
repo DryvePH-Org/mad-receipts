@@ -10,7 +10,6 @@ import { checkNewUnit, type UnitDetailsInput } from "@/lib/docsbible/add-unit";
 import { addUnit, unitStatus, type AddUnitResult, type UnitStatus } from "@/lib/docsbible/add-unit-server";
 import { CLASSIFICATIONS, classification as classify, LEGACY_CLASS, plateKey, text } from "@/lib/docsbible/normalize";
 import { setRegisterClassification } from "@/lib/docsbible/sync";
-import { readerMode, startBotScan } from "./bot-scan";
 import { aboutChargerErrors, mergeAbout, parseAboutFields, type AboutField, type AboutPatch } from "./bot-about";
 import { type UnitDetails } from "./details";
 import { detailsFromRow, DETAIL_COLUMNS, type DetailColumns } from "./details-record";
@@ -168,8 +167,7 @@ async function uploadStaffPhoto(plate: string, photo: BotPhoto, label: string): 
   const deps = photoDeps();
   let folder = await ensureCarFolder(plate, deps, unitForFolder);
   const send = (f: typeof folder) => uploadPhoto({
-    area: "in", plate: f.plate, actor: DOCSBOT_ACTOR_ID, bytes: photo.bytes, mime: photo.mime, label,
-    deferRead: readerMode() === "grokbot",
+    area: "in", plate: f.plate, actor: DOCSBOT_ACTOR_ID, bytes: photo.bytes, mime: photo.mime, label, // no type: it waits on the car page for someone to say what it is
   }, deps);
   let result;
   try { result = await send(folder); } catch (err) {
@@ -206,8 +204,8 @@ function defaultBotAddDeps(): BotAddDeps {
     finishBatch: async (plate) => {
       const key = normalizePlate(plate);
       await createAdminClient().from("unit_workflow").update({ scan_notified_at: null }).eq("plate_no", key);
-      if (readerMode() !== "grokbot") { await afterReading(key).catch(() => undefined); return null; }
-      return (await startBotScan(key)).jobId;
+      await afterReading(key).catch(() => undefined); // nothing is scanned any more: the photos wait for someone to say what they are
+      return null;
     },
     notifyNewCar: (plate, name) => { after(() => carAdded(plate, name, DOCSBOT_ACTOR_ID)); },
     revalidate: (plate) => {

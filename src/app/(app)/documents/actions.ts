@@ -9,7 +9,6 @@ import { approvesOut, isAdmin, movesToSold, type Role } from "@/lib/roles";
 import { deleteArchiveFile } from "@/lib/docs/archive";
 import { removeFile, resetFile, editReading, reviewFlag, chooseFolder, defaultDocsDeps, docsErrorText, linkFolder, previewCarFolder, type FolderPreview, moveToSold, readPending, refreshFolders, scanFolder, setCase, setFileTypes, type MoveResult, type ReadProgress } from "@/lib/docs/service";
 import { CASES, CHOOSABLE, type CaseType, type DocType } from "@/lib/docs/types";
-import { readerMode, scheduleScan, startBotScan } from "@/lib/docs/bot-scan";
 import { approveStage, loadStageApprovals, withdrawStage } from "@/lib/docs/stage-approval";
 import { isTransferTag } from "@/lib/docs/transfer-papers";
 import { outCheck, transferCheck } from "@/lib/docs/stage-checks";
@@ -92,7 +91,6 @@ export async function syncFolderAction(plate: string): Promise<{ changed: boolea
     const { data: last } = await createAdminClient().from("unit_folders").select("scanned_at").eq("plate_no", normalizePlate(p.data)).maybeSingle();
     if (last?.scanned_at && Date.now() - new Date(last.scanned_at as string).getTime() < 120_000) return { changed: false };
     const { added, removed } = await scanFolder(p.data);
-    if (added > 0 && readerMode() === "grokbot") scheduleScan(normalizePlate(p.data), 20_000);
     if (added || removed) revalidatePath(`/documents/${normalizePlate(p.data)}`);
     return { changed: added + removed > 0 };
   } catch { return { changed: false }; }
@@ -106,7 +104,7 @@ export async function readNextAction(plate: string, retryFailed = false): Promis
   return guard<ReadProgress>(async () => {
     const rule = (await rulesFor(p.data)).scan;
     if (!rule.allowed) return { read: 0, remaining: 0, waitSeconds: null, error: rule.reason };
-    const r = await readPending(p.data, 3, defaultDocsDeps(), { retryFailed });
+    const r = await readPending(p.data, { retryFailed });
     revalidatePath(`/documents/${normalizePlate(p.data)}`);
     return r;
   }, (error) => ({ read: 0, remaining: 0, waitSeconds: null, error }));
@@ -370,8 +368,7 @@ export async function finishAddAction(plate: string): Promise<Done> {
   return guard<Done>(async () => {
     const key = normalizePlate(p.data);
     await createAdminClient().from("unit_workflow").update({ scan_notified_at: null }).eq("plate_no", key); // a new batch is announced again
-    if (readerMode() === "grokbot") scheduleScan(key, 0); // the bot scans the batch now; the team is told when it has read it
-    else await afterReading(key).catch(() => undefined);
+    await afterReading(key).catch(() => undefined);
     revalidatePath(`/documents/${key}`);
     revalidatePath("/documents");
     return { ok: true as const, message: "Done." };
@@ -552,16 +549,16 @@ export async function withdrawStageAction(plate: string, stage: "out" | "transfe
   return { ok: true, message: "The approval was taken back." };
 }
 
-/** Scans the waiting photos of the OUT documents (the OUT scanner) or of the transfer (the transfer scanner). */
+/** Reads again the new OR and CR of the transfer that could not be read (OUT papers are never read). */
 export async function scanStageAction(plate: string, stage: "out" | "transfer"): Promise<{ ok: boolean; message: string }> {
   if (stage === "out") await requireModule("upload"); else await requireModule("transfer");
   const p = plateSchema.safeParse(plate);
   if (!p.success) return { ok: false, message: "Bad plate." };
   const key = normalizePlate(p.data);
-  await createAdminClient().from("folder_files").update({ read_status: "pending", read_error: null }).eq("plate_no", key).eq("stage", stage).eq("read_status", "failed");
-  const r = await startBotScan(key, undefined, undefined, stage);
+  // only a new OR or CR is read (by OCR, then checked by a person): the ones that failed go back in the queue
+  await createAdminClient().from("folder_files").update({ read_status: "pending", read_error: null }).eq("plate_no", key).eq("stage", stage).eq("read_status", "failed").in("archive_tag", ["OR", "CR"]);
   revalidatePath(`/documents/${key}`);
-  return r.started ? { ok: true, message: "The scanner is reading the photos. The result appears here by itself." } : { ok: !!r.message ? false : true, message: r.message ?? "There is nothing waiting to be read." };
+  return { ok: true, message: "The OR and CR waiting are read in a moment; you are then asked to check them." };
 }
 
 

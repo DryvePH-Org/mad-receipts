@@ -28,7 +28,7 @@ describe.skipIf(process.env.SEED_DOCS !== "yes")("seed the car documents", () =>
     for (const p of picked) {
       await scanFolder(p.plate, deps);
       for (let round = 0; round < 12; round++) {
-        const r = await readPending(p.plate, 3, deps, { retryFailed: round === 0 });
+        const r = await readPending(p.plate, { retryFailed: round === 0 }, deps); // reads nothing since the OR/CR check: OCR and a person read them
         if (r.waitSeconds) await new Promise((res) => setTimeout(res, r.waitSeconds! * 1000));
         else if (r.remaining === 0) break;
       }

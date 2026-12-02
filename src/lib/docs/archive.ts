@@ -14,7 +14,7 @@ const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "
 const logCar = async (deps: Pick<DocsDeps, "admin">, actor: string, action: string, plate: string, after: object) => { await deps.admin.from("audit_logs").insert({ actor_id: actor, action, entity: "unit_folder", entity_id: null, after: { plate, ...after } as never }); };
 
 export type ArchiveKind = "payment" | "transfer";
-export interface ArchiveInput { plate: string; actor: string; bytes: Uint8Array; mime: string; name: string; tag: string; /** payment papers (default) or the papers handed to the new owner */ kind?: ArchiveKind; amount?: unknown; on?: unknown; note?: unknown }
+export interface ArchiveInput { plate: string; actor: string; bytes: Uint8Array; mime: string; name: string; tag: string; /** payment papers (default) or the papers handed to the new owner */ kind?: ArchiveKind; amount?: unknown; on?: unknown; note?: unknown; /** a new OR or CR: the uploader's tick */ copy?: "original" | "photocopy" | null; /** why it was uploaded although the photo check warned */ photoNote?: string | null }
 
 /** One paper into the car's folder and the archive: a payment paper, or a paper handed to the new owner (kind "transfer"). The car must have its folder linked (the papers live there). */
 export async function uploadArchive(input: ArchiveInput, deps: DocsDeps = defaultDocsDeps()): Promise<{ id: string; filename: string }> {
@@ -28,8 +28,9 @@ export async function uploadArchive(input: ArchiveInput, deps: DocsDeps = defaul
   const uploaded = await deps.bridge.upload(folder.folder_id, filename, input.bytes, input.mime);
   const row = {
     plate_no: key, drive_file_id: uploaded.id, filename, mime_type: input.mime, size_bytes: input.bytes.length, drive_url: uploaded.url, source: "upload", uploaded_by: input.actor,
-    // the papers back from the transfer are read by the transfer scanner (when the bot is the reader); payment papers are never read
-    read_status: kind === "transfer" && process.env.DOCS_READER?.trim().toLowerCase() === "grokbot" ? "pending" : "done", stage: kind === "transfer" ? "transfer" : "in", doc_types: [] as string[], archive: kind, archive_tag: tag, archive_amount: cleanAmount(input.amount), archive_on: day(input.on),
+    // the new OR and CR back from the transfer are read by OCR and checked by a person; the other papers are never read
+    read_status: kind === "transfer" && (tag === "OR" || tag === "CR") ? "pending" : "done",
+    copy_chosen: kind === "transfer" && (tag === "OR" || tag === "CR") ? input.copy ?? null : null, photo_note: input.photoNote ?? null, stage: kind === "transfer" ? "transfer" : "in", doc_types: [] as string[], archive: kind, archive_tag: tag, archive_amount: cleanAmount(input.amount), archive_on: day(input.on),
     archive_note: typeof input.note === "string" ? input.note.trim().slice(0, 300) || null : null,
   };
   const saved = await deps.admin.from("folder_files").insert(row).select("id").single();

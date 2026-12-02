@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { readerMode, scheduleScan } from "@/lib/docs/bot-scan";
+import { isPick } from "@/lib/docs/picks";
 import { getCurrentUser } from "@/lib/auth";
 import { uploadArchive } from "@/lib/docs/archive";
 import { docsErrorText } from "@/lib/docs/service";
@@ -10,7 +10,7 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const ALLOWED = /^(image\/(jpeg|png|webp)|application\/pdf)$/;
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 
-/** One paper (photo or PDF) for a car's archive: a payment paper, or a paper handed to the new owner (`kind=transfer`). Filed in the car's Drive folder, never read by the scanner. */
+/** One paper (photo or PDF) for a car's archive: a payment paper, or a paper handed to the new owner (`kind=transfer`). Filed in the car's Drive folder; a new OR or CR is read by OCR and checked. */
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail("Not logged in", 401);
@@ -23,9 +23,11 @@ export async function POST(request: Request) {
   if (!form || !plate || !(file instanceof File) || file.size === 0) return fail("Choose a car and a file.", 400);
   if (!ALLOWED.test(file.type)) return fail("Send a photo (JPEG, PNG, WebP) or a PDF.", 415);
   if (file.size > MAX_BYTES) return fail("That file is too large (8 MB at most).", 413);
+  if (transfer && !isPick("transfer", form.get("tag"))) return fail("Say what this paper is.", 400);
+  const copy = form.get("copy") === "original" || form.get("copy") === "photocopy" ? (form.get("copy") as "original" | "photocopy") : null;
+  const photoNote = String(form.get("photo_note") ?? "").trim().slice(0, 200) || null;
   try {
-    const r = await uploadArchive({ plate, actor: user.id, bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, name: file.name, tag: String(form.get("tag") ?? ""), kind: form.get("kind") === "transfer" ? "transfer" : "payment", amount: form.get("amount"), on: form.get("on"), note: form.get("note") });
-    if (transfer && readerMode() === "grokbot") scheduleScan(plate, 25_000, undefined, "transfer"); // the transfer scanner reads the papers together, shortly after the last one
+    const r = await uploadArchive({ plate, actor: user.id, bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, name: file.name, tag: String(form.get("tag") ?? ""), kind: form.get("kind") === "transfer" ? "transfer" : "payment", amount: form.get("amount"), on: form.get("on"), note: form.get("note"), copy, photoNote });
     return Response.json({ ok: true, ...r });
   } catch (err) {
     const text = docsErrorText(err);
