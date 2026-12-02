@@ -29,7 +29,7 @@ const MAX_TRIES = 5;
  * runs (E2E_SERVER=1): the tests share the live database, and the live server sends what they queue. Only the Super Admin gets these (the owner's
  * rule, 1 Dec 2026): the Admins and the staff are never bothered by a test.
  */
-export const isTestMessage = (text: string): boolean => process.env.E2E_SERVER === "1" || /\bZZT[\s-]*E2E\b|\bZZT\d{3,4}\b/i.test(text);
+export const isTestMessage = (text: string): boolean => process.env.E2E_SERVER === "1" || /\bZZT[\s-]*E2E\b|\bZZT[\s-]?\d{3,4}\b/i.test(text);
 
 /** Who gets it: connected people of the right role, who have not muted this category. */
 async function recipients(category: string, roles: readonly Role[], only?: readonly string[], module?: ModuleId, superOnly = false) {

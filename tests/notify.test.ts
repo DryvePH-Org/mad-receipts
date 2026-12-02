@@ -81,6 +81,8 @@ describe("messages about the browser tests", () => {
     const { isTestMessage } = await import("@/lib/notify");
     expect(isTestMessage("🗑 Transaction deleted ZZT-E2E-D93774 · ZZT E2E Docs Buyer")).toBe(true);
     expect(isTestMessage("🚗 New car added: ZZT7001 2020 Toyota Vios")).toBe(true);
+    expect(isTestMessage("✅ IN documents approved: 21 Toyota Vios (ZZT 4821)")).toBe(true);
+    expect(isTestMessage("🚗 New car added: ZZT-7002 2022 Honda City")).toBe(true);
     expect(isTestMessage("🚗 New car added: NIJ6385 2023 Toyota Vios")).toBe(false);
   });
 });
