@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireModule, requireModuleFor, requireAdmin, requireAnyModule } from "@/lib/auth";
 import { approvesOut, editsPapers, editsTransfer, isAdmin, movesToSold, type Role } from "@/lib/roles";
 import { deleteArchiveFile } from "@/lib/docs/archive";
-import { removeFile, resetFile, editReading, reviewFlag, chooseFolder, defaultDocsDeps, docsErrorText, linkFolder, previewCarFolder, type FolderPreview, moveToSold, readPending, refreshFolders, scanFolder, setCase, setFileTypes, type MoveResult, type ReadProgress } from "@/lib/docs/service";
+import { setTransferTag, removeFile, resetFile, editReading, reviewFlag, chooseFolder, defaultDocsDeps, docsErrorText, linkFolder, previewCarFolder, type FolderPreview, moveToSold, readPending, refreshFolders, scanFolder, setCase, setFileTypes, type MoveResult, type ReadProgress } from "@/lib/docs/service";
 import { CASES, CHOOSABLE, type CaseType, type DocType } from "@/lib/docs/types";
 import { runOcrQueue, tellUntyped } from "@/lib/docs/ocr/queue";
 import { confirmOrcr, applyPaperValue } from "@/lib/docs/ocr/confirm";
@@ -627,10 +627,7 @@ export async function setStageFileTypeAction(fileId: string, stage: "out" | "tra
       await setFileTypes(fileId, [value as DocType], user.id);
     } else {
       if (!isTransferTag(value)) return { ok: false as const, message: "Choose one of the papers." };
-      // a paper now said to be the new OR or CR is read (unless someone already checked it); anything else is filed as it is
-      const { data: cur } = await admin.from("folder_files").select("archive_tag, read_status, read_by").eq("id", fileId).maybeSingle();
-      const read = (value === "OR" || value === "CR") && cur?.archive_tag !== value && cur?.read_by !== "person";
-      await admin.from("folder_files").update({ archive_tag: value, ...(read ? { read_status: "pending", read_by: null, details: {} } : cur?.read_status === "pending" ? { read_status: "done" } : {}) }).eq("id", fileId);
+      const { read } = await setTransferTag(fileId, value);
       if (read) after(() => runOcrQueue());
     }
     revalidatePath(`/documents/${file.plate_no}`);

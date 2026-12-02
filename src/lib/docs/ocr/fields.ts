@@ -56,3 +56,10 @@ export function checkOrcrValue(field: OrcrField, raw: string): Check {
       return /[A-Z]/.test(v) && v.length <= 80 ? { ok: true, value: v } : { ok: false, reason: "Letters, 80 at most." };
   }
 }
+
+/** The OR or CR a photo is (from what the uploader said, or the transfer paper's tag), or null: only those are read and checked. */
+export function kindOfFile(f: { archive: string | null; archive_tag: string | null; doc_types: string[]; doc_types_source: string }): OrcrKind | null {
+  if (f.archive === "transfer") return f.archive_tag === "OR" ? "or" : f.archive_tag === "CR" ? "cr" : null;
+  if (f.archive || f.doc_types_source !== "manual" || f.doc_types.length !== 1) return null;
+  return f.doc_types[0] === "official_receipt" ? "or" : f.doc_types[0] === "certificate_of_registration" ? "cr" : null;
+}

@@ -19,3 +19,11 @@ alter table public.folder_files add column if not exists photo_note text;
 -- the OCR queue looks for the next photo to read, and the car page for the papers waiting to be checked
 create index if not exists folder_files_ocr_waiting on public.folder_files (created_at) where read_status in ('pending', 'reading');
 create index if not exists folder_files_to_check on public.folder_files (plate_no) where read_status = 'to_check';
+
+-- Photos the old AI reader left waiting (or failed on) that nothing reads any more: a paper someone named that is not an OR or CR, and a
+-- paper back from the transfer that is not the new OR or CR, are filed as they are. An OR/CR waits for OCR; a photo nobody named waits for a name.
+update public.folder_files set read_status = 'done', read_error = null
+  where read_status in ('pending', 'failed') and archive is null and doc_types_source = 'manual'
+    and doc_types <> array['official_receipt'] and doc_types <> array['certificate_of_registration'];
+update public.folder_files set read_status = 'done', read_error = null
+  where read_status in ('pending', 'failed') and archive = 'transfer' and coalesce(archive_tag, '') not in ('OR', 'CR');

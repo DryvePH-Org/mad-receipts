@@ -61,7 +61,7 @@ import { RemoveCarCard } from "./remove-car-card";
 import { SoldCard } from "./sold-card";
 import { StageCard } from "./stage-card";
 import type { CarViewData, FileView } from "./types";
-import { kindOfFile } from "@/lib/docs/ocr/confirm";
+import { kindOfFile } from "@/lib/docs/ocr/fields";
 
 export default function CarPage({ params, searchParams }: PageProps<"/documents/[plate]">) {
   return <Suspense fallback={<PageSkeleton />}><Content params={params} searchParams={searchParams} /></Suspense>;

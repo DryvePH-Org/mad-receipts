@@ -4,7 +4,7 @@ import { appUrl, notify, type NotifyInput } from "@/lib/notify";
 import { docsBridge, type DocsBridge } from "../bridge";
 import { DOCSBOT_ACTOR_ID } from "../bot-add";
 import { OcrUnavailable, readLines, type OcrLine } from "./client";
-import { REQUIRED, type OrcrKind } from "./fields";
+import { kindOfFile, REQUIRED } from "./fields";
 import { readOrcr, type OrcrReading } from "./orcr";
 
 // The OCR queue (Docs/OCR_READER_DESIGN.md): one OR or CR at a time goes to the OCR container; what it read waits for a person to check
@@ -23,16 +23,10 @@ export const defaultOcrDeps = (): OcrDeps => ({ admin: createAdminClient(), brid
 
 const STUCK_MS = 10 * 60_000;
 const PREVIEW = 1600;
-const READ = new Map<string, OrcrKind>([["official_receipt", "or"], ["certificate_of_registration", "cr"]]);
 
 interface Waiting { id: string; plate_no: string; drive_file_id: string; doc_types: string[]; doc_types_source: string; archive: string | null; archive_tag: string | null; uploaded_by: string | null }
 
-/** The OR or CR a waiting photo is, or null: only those are read. */
-function kindOf(f: Waiting): OrcrKind | null {
-  if (f.archive === "transfer") return f.archive_tag === "OR" ? "or" : f.archive_tag === "CR" ? "cr" : null;
-  if (f.archive || f.doc_types_source !== "manual" || f.doc_types.length !== 1) return null;
-  return READ.get(f.doc_types[0]) ?? null;
-}
+const kindOf = kindOfFile;
 
 let running: Promise<{ read: number }> | null = null;
 

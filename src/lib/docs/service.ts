@@ -12,6 +12,7 @@ import type { InventoryUnit } from "@/lib/inventory/types";
 import { fakeReading, readDocument, ReaderError, type Reading } from "./reader";
 import { DOC_TYPES, type CaseType, type DocType } from "./types";
 import { carRecordOf } from "./ocr/car-record";
+import { kindOfFile } from "./ocr/fields";
 import { hasWarning } from "./stage";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -276,7 +277,12 @@ export interface ReadProgress { read: number; remaining: number; waitSeconds: nu
  */
 export async function readPending(plate: string, opts: { retryFailed?: boolean } = {}, deps: Pick<DocsDeps, "admin"> = defaultDocsDeps()): Promise<ReadProgress> {
   const key = normalizePlate(plate);
-  if (opts.retryFailed) await deps.admin.from("folder_files").update({ read_status: "pending", read_error: null }).eq("plate_no", key).eq("read_status", "failed").eq("doc_types_source", "manual");
+  if (opts.retryFailed) {
+    // only an OR or CR is read: any other paper that failed under the old reader stays as it is until someone names it
+    const { data: failed } = await deps.admin.from("folder_files").select("id, archive, archive_tag, doc_types, doc_types_source").eq("plate_no", key).eq("read_status", "failed");
+    const ids = (failed ?? []).filter((f) => kindOfFile(f)).map((f) => f.id);
+    if (ids.length) await deps.admin.from("folder_files").update({ read_status: "pending", read_error: null }).in("id", ids);
+  }
   const { count } = await deps.admin.from("folder_files").select("id", { count: "exact", head: true }).eq("plate_no", key).eq("read_status", "pending");
   return { read: 0, remaining: count ?? 0, waitSeconds: null, error: null };
 }
@@ -296,15 +302,28 @@ export async function saveReading(admin: Admin, file: Pick<FileRow, "id">, readi
 const log = (admin: Admin, actor: string, action: string, entityId: string, after: Json) =>
   admin.from("audit_logs").insert({ actor_id: actor, action, entity: "unit_folder", entity_id: null, after: { plate: entityId, ...(after as object) } as Json });
 
+const withoutOcr = (details: Json): Json => { const d = details && typeof details === "object" && !Array.isArray(details) ? { ...(details as Record<string, Json>) } : {}; delete d.ocr; return d; };
+
+/** Which of the four papers back from the transfer a photo is. A new OR or CR is read (unless someone already checked it); anything else is filed as it is. */
+export async function setTransferTag(fileId: string, tag: string, deps: Pick<DocsDeps, "admin"> = defaultDocsDeps()): Promise<{ plate: string; read: boolean }> {
+  const { data: cur } = await deps.admin.from("folder_files").select("plate_no, archive_tag, read_status, read_by, details").eq("id", fileId).maybeSingle();
+  if (!cur) throw new Error("That file was not found.");
+  const read = (tag === "OR" || tag === "CR") && cur.archive_tag !== tag && cur.read_by !== "person";
+  const status = read ? { read_status: "pending", read_by: null, details: {} } : !(tag === "OR" || tag === "CR") && cur.read_status !== "done" ? { read_status: "done", read_error: null, details: withoutOcr(cur.details) } : {};
+  await deps.admin.from("folder_files").update({ archive_tag: tag, ...status }).eq("id", fileId);
+  return { plate: cur.plate_no, read };
+}
+
 /** A person says what a file is (or null: go back to the reading). */
 export async function setFileTypes(fileId: string, types: DocType[] | null, actor: string, deps: DocsDeps = defaultDocsDeps()): Promise<void> {
   if (types && !types.every((t) => (DOC_TYPES as readonly string[]).includes(t))) throw new Error("That is not a document type.");
-  const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, stage, archive, read_status, doc_types, doc_types_source").eq("id", fileId).single();
+  const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, stage, archive, read_status, doc_types, doc_types_source, details").eq("id", fileId).single();
   if (!file) throw new Error("File not found.");
-  // a new pick decides whether the photo is read: an OR or CR waits for OCR and a person; anything else is filed as it is. The same pick again changes nothing.
+  // a new pick decides whether the photo is read: an OR or CR waits for OCR and a person; anything else is filed as it is, whatever state it was
+  // in (waiting, being read, waiting to be checked, failed under the old reader). The same pick again changes nothing.
   const before = file.doc_types_source === "manual" ? file.doc_types : [];
   const changed = !!types && JSON.stringify(before) !== JSON.stringify(types);
-  const reading = changed && !file.archive ? (isReadPaper(types) ? { read_status: "pending", read_by: null, details: {} } : file.read_status === "pending" ? { read_status: "done" } : {}) : {};
+  const reading = changed && !file.archive ? (isReadPaper(types) ? { read_status: "pending", read_by: null, details: {} } : file.read_status !== "done" ? { read_status: "done", read_error: null, details: withoutOcr(file.details) } : {}) : {};
   await deps.admin.from("folder_files").update(types ? { doc_types: types, doc_types_source: "manual", ...reading } : { doc_types_source: "auto" }).eq("id", fileId);
   await recompute(file.plate_no, deps);
   await log(deps.admin, actor, "docs.set_types", file.plate_no, { file: file.filename, types, area: file.stage });
@@ -353,8 +372,9 @@ export async function reviewFlag(fileId: string, flag: string, accept: boolean, 
 
 /** Puts one OR or CR photo back to be read again by OCR and checked again (the earlier check and corrections are dropped). */
 export async function resetFile(fileId: string, actor: string, deps: DocsDeps = defaultDocsDeps()): Promise<string> {
-  const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, stage").eq("id", fileId).single();
+  const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, stage, archive, archive_tag, doc_types, doc_types_source").eq("id", fileId).single();
   if (!file) throw new Error("File not found.");
+  if (!kindOfFile(file)) throw new Error("Only an OR or CR is read."); // any other paper would wait forever
   // what the paper is stays as the person said: an OR or CR is read again by OCR and checked again by a person
   await deps.admin.from("folder_files").update({ read_status: "pending", read_error: null, details: {}, confidence: null, read_by: null, checked_by: null, checked_at: null }).eq("id", fileId);
   await recompute(file.plate_no, deps);

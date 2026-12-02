@@ -4,7 +4,9 @@ import { sameName } from "../names";
 import { recompute, saleOfPlate } from "../service";
 import type { Json } from "@/lib/supabase/database.types";
 import { CAR_COLUMN, carRecordOf, carRecords, carValueOf, fillEmptyCarFields } from "./car-record";
-import { checkOrcrValue, FIELDS_OF, orcrLabel, REQUIRED, type OrcrField, type OrcrKind } from "./fields";
+import { checkOrcrValue, FIELDS_OF, kindOfFile, orcrLabel, REQUIRED, type OrcrField, type OrcrKind } from "./fields";
+
+export { kindOfFile };
 
 // A person checks the details OCR read on an OR or CR, against the paper, and confirms them (Docs/OCR_READER_DESIGN.md). Only then do they
 // count: they become the paper's reading, fill the car's empty Car Inventory boxes, and are compared with the rest (analyze.ts).
@@ -24,12 +26,6 @@ interface FileForCheck { id: string; plate_no: string; filename: string; read_st
 
 const TYPE: Record<OrcrKind, "official_receipt" | "certificate_of_registration"> = { or: "official_receipt", cr: "certificate_of_registration" };
 const obj = (v: Json): Record<string, Json> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, Json>) : {});
-
-export function kindOfFile(f: Pick<FileForCheck, "archive" | "archive_tag" | "doc_types" | "doc_types_source">): OrcrKind | null {
-  if (f.archive === "transfer") return f.archive_tag === "OR" ? "or" : f.archive_tag === "CR" ? "cr" : null;
-  if (f.archive || f.doc_types_source !== "manual" || f.doc_types.length !== 1) return null;
-  return f.doc_types[0] === "official_receipt" ? "or" : f.doc_types[0] === "certificate_of_registration" ? "cr" : null;
-}
 
 /** The buyer of the car: the sale recorded for the plate, else the AR's buyer. */
 async function buyerOf(admin: Admin, plate: string): Promise<string | null> {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createMockDocsBridge } from "@/lib/docs/bridge";
-import { resetFile, setFileTypes, uploadPhoto, type DocsDeps } from "@/lib/docs/service";
+import { readPending, resetFile, setFileTypes, setTransferTag, uploadPhoto, type DocsDeps } from "@/lib/docs/service";
 import { fakeDb, fileRow, folderRow } from "./fake-db";
 
 // An upload keeps what the uploader said the paper is. Only the OR and CR wait to be read (by OCR, then a person); nothing calls the AI.
@@ -69,3 +69,40 @@ describe("reading an OR or CR again", () => {
     expect(db.tables.folder_files[0]).toMatchObject({ read_status: "pending", doc_types: ["official_receipt"], doc_types_source: "manual", read_by: null, checked_by: null, checked_at: null });
   });
 });
+
+describe("a paper whose type changes is never stuck", () => {
+  it("files an OR picked by mistake as the ID it is", async () => {
+    const { db, deps } = setup([fileRow({ id: "m1", read_status: "to_check", read_by: "ocr", doc_types: ["official_receipt"], doc_types_source: "manual", details: { detections: [], ocr: { layout: "or_ltms", values: {}, unsure: [] } } })]);
+    await setFileTypes("m1", ["owner_id"], "user-2", deps);
+    const f = db.tables.folder_files[0];
+    expect(f).toMatchObject({ read_status: "done", doc_types: ["owner_id"] });
+    expect((f.details as Record<string, unknown>).ocr).toBeUndefined();
+  });
+  it("files an old photo the AI could not read once someone names it", async () => {
+    const { db, deps } = setup([fileRow({ id: "m2", read_status: "failed", source: "drive" })]);
+    await setFileTypes("m2", ["owner_id"], "user-2", deps);
+    expect(db.tables.folder_files[0].read_status).toBe("done");
+  });
+  it("renames a transfer paper: a new CR is read, anything else is filed", async () => {
+    const t = (id: string, tag: string, status: string) => fileRow({ id, archive: "transfer", archive_tag: tag, stage: "transfer", read_status: status });
+    const { db, deps } = setup([t("t1", "CR", "to_check"), t("t2", "Other", "done")]);
+    await setTransferTag("t1", "PNP clearance", deps);
+    await setTransferTag("t2", "CR", deps);
+    expect(db.tables.folder_files.find((f) => f.id === "t1")).toMatchObject({ archive_tag: "PNP clearance", read_status: "done" });
+    expect(db.tables.folder_files.find((f) => f.id === "t2")).toMatchObject({ archive_tag: "CR", read_status: "pending" });
+  });
+  it("reads again only an OR or CR", async () => {
+    const { deps } = setup([fileRow({ id: "m3", read_status: "done", doc_types: ["owner_id"], doc_types_source: "manual" })]);
+    await expect(resetFile("m3", "user-2", deps)).rejects.toThrow("Only an OR or CR is read.");
+  });
+  it("puts back only the OR and CR that failed", async () => {
+    const { db, deps } = setup([
+      fileRow({ id: "x1", read_status: "failed", doc_types: ["certificate_of_registration"], doc_types_source: "manual" }),
+      fileRow({ id: "x2", read_status: "failed", doc_types: ["owner_id"], doc_types_source: "manual" }),
+    ]);
+    await readPending("ZZT4821", { retryFailed: true }, deps);
+    expect(db.tables.folder_files.find((f) => f.id === "x1")!.read_status).toBe("pending");
+    expect(db.tables.folder_files.find((f) => f.id === "x2")!.read_status).toBe("failed");
+  });
+});
+
