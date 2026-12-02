@@ -53,3 +53,13 @@ Nothing about the price list is read from or written to Google any more: `CARS_S
 1. Run `supabase/migrations/20261119000038_papers_registry.sql` in the Supabase SQL Editor **before** pushing the code that uses it.
 2. Push.
 3. The REMARKS values were copied once with a script (done, the script is removed); the codes of the price list's DOCS column are already copied to the cars by the migration.
+
+## The OR/CR check (migration 97, `Docs/OCR_READER_DESIGN.md`)
+
+1. Apply `supabase/migrations/20261203000097_orcr_check.sql` to the live database **before** the code is deployed (the uploads write its columns).
+2. Check the server's free disk (`df -h`): the OCR image needs about 3 GB. Merge to `main` at a quiet hour: the first build of the `ocr` service takes a few minutes of CPU.
+3. After the deploy: `docker ps` shows `mad-receipts-ocr` as healthy. Upload one OR on a test car (`ZZT…`), check that **Check now** shows the details read, confirm it.
+4. The accuracy gate (`ocr/README.md`): about 30 real OR and CR photos with their true values; tune the photo-check limits and the label words; delete the photos.
+5. Tell the staff: say what each paper is at upload; check the OR and CR details against the paper; photos from DocsBot wait for a type.
+6. A month later, if all is well: remove the AI document reader code (`src/lib/docs/reader.ts`, the scanner routines, `bot-scan.ts`) and its settings (`DOCS_READER`, `GROKBOT_SCAN_*`).
+

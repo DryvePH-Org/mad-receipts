@@ -92,6 +92,9 @@ Caddyfile (backed up first, checked before it is applied, undone automatically i
 5. **Smoke test:** log in, create a receipt with a proof, approve it, check the Drive file, Sheets row, Telegram message and the
    REMARKS cell. On a phone use **Add to Home Screen** (HTTPS is required).
 6. **Updates:** `bash /opt/mad-receipts/deploy/update.sh` (pulls, rebuilds and restarts only this app).
+   The project has two containers: the app (`mad-receipts`) and its OCR service (`mad-receipts-ocr`, `ocr/README.md`), capped to 1 CPU and 1.5 GB and
+   reached only by the app. Its **first build** downloads PaddleOCR and its models (about 2–3 GB of disk, a few minutes of CPU): check the free disk first and
+   deploy at a quiet hour. Later deploys rebuild it only when `ocr/` changes. `OCR_URL=` (empty) in `.env` turns OCR off.
 7. **Undo everything:** `bash deploy/rollback.sh <the Caddyfile backup path printed by the installer>`.
 
 Background jobs run from `/etc/cron.d/mad-receipts` (sync every 5 minutes, reminder daily 8:00 AM Manila).
