@@ -51,6 +51,7 @@ export function realPorts(): Ports {
       if (!d.data) return { ok: false, error: "The report is empty." };
       const r = await reportRepairs({
         plate: d.data.plate, vehicle: d.data.vehicle, ym: d.data.year_model, reportId: `R${d.id}-${d.round}`, reportedBy: d.ownerName, reportedTg: d.ownerId, source: "bot", draftId: d.id,
+        canDisplay: d.data.display === "yes" ? true : d.data.display === "no" ? false : null,
         items: d.data.items.map((it) => ({ problem: it.problem, reportedOn: it.reported_on, solution: it.solution, supplier: it.supplier, company: it.company, estTimeline: it.est_timeline })),
       }, { name: d.ownerName });
       return r.ok ? { ok: true } : r;
@@ -68,11 +69,11 @@ export function realPorts(): Ports {
       return failed;
     },
     async markDone(jobId, by) { return updateRepair(jobId, { status: "DONE" }, by); },
-    async decide(d, approve, by, reason, canDisplay = false) {
+    async decide(d, approve, by, reason) {
       const { data: jobs } = await docsDb().from("car_repairs").select("id").eq("report_id", `R${d.id}-${d.round}`);
       const ids = (jobs ?? []).map((j) => j.id as string);
       if (!ids.length) return { ok: false, error: "The report's jobs were not found." };
-      const r = await decideRepairs(ids, approve, reason, { name: by.name }, canDisplay);
+      const r = await decideRepairs(ids, approve, reason, { name: by.name });
       return r.ok ? { ok: true } : r;
     },
   };
@@ -81,7 +82,7 @@ export function realPorts(): Ports {
 export const realFlow = () => createFlow(realPorts());
 
 /** The Approver decided on the Repairs page: the report's card in Telegram follows (and the group is told). Never throws: the decision is already saved. */
-export async function announceWebDecision(ids: string[], approve: boolean, reason: string, byName: string, canDisplay = false): Promise<void> {
+export async function announceWebDecision(ids: string[], approve: boolean, reason: string, byName: string): Promise<void> {
   try {
     if (!process.env.REPAIRS_TELEGRAM_BOT_TOKEN) return;
     const { data } = await docsDb().from("car_repairs").select("draft_id").in("id", ids).not("draft_id", "is", null);
@@ -90,7 +91,7 @@ export async function announceWebDecision(ids: string[], approve: boolean, reaso
     for (const id of draftIds) {
       const won = await ports.store.claim(id, ["pending"], approve ? "approved" : "rejected");
       if (!won) continue;
-      won.decidedBy = byName; won.decidedAt = ports.nowText(); won.comment = reason.trim().slice(0, 300); won.selfApproved = false; won.display = approve ? canDisplay : undefined;
+      won.decidedBy = byName; won.decidedAt = ports.nowText(); won.comment = reason.trim().slice(0, 300); won.selfApproved = false;
       await ports.store.saveDraft(won);
       await flow.finishDecision(won);
     }

@@ -111,13 +111,13 @@ export function createFlow(ports: Ports) {
   }
 
   /** Approve or reject: the first decision wins. Everyone's card follows. */
-  async function decide(d: Draft, approve: boolean, by: Person, reason: string, canDisplay = false): Promise<void> {
+  async function decide(d: Draft, approve: boolean, by: Person, reason: string): Promise<void> {
     const won = await store.claim(d.id, ["pending"], approve ? "approved" : "rejected");
     const L = await langOf(by.tgId);
     if (!won) { await tell(ports.groupChatId, tr(L, "approval.already_msg", { who: esc((await store.getDraft(d.id))?.decidedBy || "-") }), d.approvalId); return; }
-    const r = await ports.decide(won, approve, { name: by.name, tgId: by.tgId }, reason, canDisplay);
+    const r = await ports.decide(won, approve, { name: by.name, tgId: by.tgId }, reason);
     if (!r.ok) { await store.claim(d.id, ["approved", "rejected"], "pending"); await tell(ports.groupChatId, `❌ ${esc(r.error)}`, d.approvalId); return; }
-    won.decidedBy = by.name; won.decidedById = by.tgId; won.decidedAt = ports.nowText(); won.comment = reason.trim().slice(0, 300); won.selfApproved = approve && by.tgId === won.ownerId; won.display = approve ? canDisplay : undefined;
+    won.decidedBy = by.name; won.decidedById = by.tgId; won.decidedAt = ports.nowText(); won.comment = reason.trim().slice(0, 300); won.selfApproved = approve && by.tgId === won.ownerId;
     await store.saveDraft(won);
     await finishDecision(won);
   }
@@ -132,8 +132,9 @@ export function createFlow(ports: Ports) {
     const text = d.state === "approved"
       ? (d.selfApproved ? `✅ ${tr(GL, "notify.self_approved", { by: esc(d.decidedBy), label: esc(label(d)) })}` : `✅ ${tr(GL, "notify.approved", { owner: ownerMention, label: esc(label(d)), by: esc(d.decidedBy) })}`)
       : `❌ ${tr(GL, "notify.rejected", { owner: ownerMention, label: esc(label(d)), by: esc(d.decidedBy), why: esc(d.comment) })}`;
-    // everyone sees whether the car stays on display (marketing posts it) or is off display until the repair is done
-    await tell(ports.groupChatId, d.state === "approved" ? `${text}\n${tr(GL, d.display ? "notify.display_yes" : "notify.display_no")}` : text, d.cardId);
+    // everyone sees what the repairman said: the car stays on display (marketing posts it), it is off display until done, or he did not say (off display)
+    const shown = d.data?.display === "yes" ? "notify.display_yes" : d.data?.display === "no" ? "notify.display_no" : "notify.display_unstated";
+    await tell(ports.groupChatId, d.state === "approved" ? `${text}\n${tr(GL, shown)}` : text, d.cardId);
   }
 
   // ---------------------------------------------------------------- open jobs
@@ -238,7 +239,7 @@ export function createFlow(ports: Ports) {
     if (kind === "a") {
       if (person.role === "repairman") return ack(tr(L, "approval.only_approvers"), true);
       if (draft.state !== "pending") return ack(tr(L, "approval.already", { who: draft.decidedBy || "-" }), true);
-      if (b === "approve" || b === "show") { await ack(); await decide(draft, true, person, "", b === "show"); return; }
+      if (b === "approve" || b === "show") { await ack(); await decide(draft, true, person, ""); return; } // show: an older card's "Approve · can display"
       if (b === "reject") { await store.setAwaiting("reject", m.chat.id, person.tgId, draft.id); await ack(); await tg.send(m.chat.id, tr(L, "approval.why_reject", { name: esc(person.name.split(" ")[0]) }), { replyTo: m.message_id }); return; }
       return ack();
     }
@@ -260,6 +261,13 @@ export function createFlow(ports: Ports) {
     }
     if (b === "edit" && draft.kind === "update") return ack(tr(L, "msg.edit_update_hint"), true);
     if (b === "edit") { if (draft.state !== "ready") return ack(tr(L, "msg.nothing_edit")); await store.setAwaiting("edit", draft.chatId, draft.ownerId, draft.id); await ack(); await tg.send(draft.chatId, tr(OL, "edit_prompt"), { replyTo: draft.cardId }); return; }
+    if (b === "dy" || b === "dn") { // the repairman says whether the car can be displayed while it is repaired
+      if (draft.state !== "ready" || !draft.data) return ack(tr(L, "msg.not_possible"));
+      draft.data.display = b === "dy" ? "yes" : "no";
+      await store.saveDraft(draft);
+      await safeEdit(draft.chatId, draft.cardId, renderDraft(draft, OL), draftKeyboard(draft, OL));
+      return ack(tr(L, b === "dy" ? "card.display_yes" : "card.display_no"));
+    }
     if (b === "back") { if (draft.state === "ready" && draft.data) await safeEdit(draft.chatId, draft.cardId, renderDraft(draft, OL), draftKeyboard(draft, OL)); return ack(); }
     if (b === "submit") {
       if (draft.state !== "ready" || !draft.data) return ack(tr(L, "msg.not_ready"));

@@ -25,6 +25,7 @@ export function renderDraft(draft: Draft, lang: string, head = "card.draft_head"
   const lines = [`<b>${tr(lang, head)}</b>`, `${tr(lang, "card.reported_by")}: ${esc(draft.ownerName)}`, RULE, `<b>${tr(lang, "card.car")}:</b>  ${car ? esc(car) : nothing(lang)}`];
   const note = d.plate ? (d.inventory_found ? `  (${tr(lang, "card.in_inv")})` : `  ⚠️ ${tr(lang, "card.not_in_inv")}`) : "";
   lines.push(`<b>${tr(lang, "card.plate")}:</b>  ${d.plate ? `<code>${esc(d.plate)}</code>` : nothing(lang)}${note}`);
+  lines.push(`<b>${tr(lang, "card.display")}:</b>  ${d.display === "yes" ? tr(lang, "card.display_yes") : d.display === "no" ? tr(lang, "card.display_no") : `<i>${tr(lang, "card.display_unstated")}</i>`}`);
   d.items.forEach((it, i) => {
     const who = it.supplier ? esc(it.supplier) + (it.company ? ` (${esc(it.company)})` : "") : "-";
     let fix = it.solution ? esc(it.solution) : "-";
@@ -56,9 +57,13 @@ export function renderStatus(draft: Draft, lang: string): string {
   return `${renderDraft(draft, lang, "card.report_head", false)}\n\n${RULE}\n${tail}`;
 }
 
-export const draftKeyboard = (d: Draft, lang: string) => kb([[[tr(lang, "btn.submit"), `d:${d.id}:submit`], [tr(lang, "btn.edit"), `d:${d.id}:edit`]], [[tr(lang, "btn.read_again"), `d:${d.id}:redo`], [tr(lang, "btn.cancel"), `d:${d.id}:cancel`]]]);
+/** The draft's buttons; the repairman says here whether the car can be displayed while it is repaired (he can also say it in his words). */
+export const draftKeyboard = (d: Draft, lang: string) => kb([
+  [[`${d.data?.display === "yes" ? "• " : ""}${tr(lang, "btn.display_yes")}`, `d:${d.id}:dy`], [`${d.data?.display === "no" ? "• " : ""}${tr(lang, "btn.display_no")}`, `d:${d.id}:dn`]],
+  [[tr(lang, "btn.submit"), `d:${d.id}:submit`], [tr(lang, "btn.edit"), `d:${d.id}:edit`]], [[tr(lang, "btn.read_again"), `d:${d.id}:redo`], [tr(lang, "btn.cancel"), `d:${d.id}:cancel`]],
+]);
 export const failedKeyboard = (d: Draft, lang: string) => kb([[[tr(lang, "btn.try_again"), `d:${d.id}:redo`], [tr(lang, "btn.cancel"), `d:${d.id}:cancel`]]]);
-export const approvalKeyboard = (d: Draft, lang: string) => kb([[[tr(lang, "btn.approve"), `a:${d.id}:approve`], [tr(lang, "btn.approve_display"), `a:${d.id}:show`]], [[tr(lang, "btn.reject"), `a:${d.id}:reject`]]]);
+export const approvalKeyboard = (d: Draft, lang: string) => kb([[[tr(lang, "btn.approve"), `a:${d.id}:approve`], [tr(lang, "btn.reject"), `a:${d.id}:reject`]]]);
 export const selfApproveKeyboard = (d: Draft, lang: string) => kb([[[tr(lang, "btn.yes_approve"), `d:${d.id}:selfok`], [tr(lang, "btn.back"), `d:${d.id}:back`]]]);
 export const fixKeyboard = (d: Draft, lang: string) => kb([[[tr(lang, "btn.fix_resubmit"), `d:${d.id}:fix`]]]);
 

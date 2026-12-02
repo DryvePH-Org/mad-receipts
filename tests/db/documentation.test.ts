@@ -43,9 +43,9 @@ describe("the cases and repairs of migration 50", () => {
     await expect(db.query("insert into public.unit_folders (plate_no, plate_display, case_type) values ('ZCASEBAD', 'ZCASEBAD', 'encumbered_other')")).rejects.toThrow();
     await db.query("delete from public.unit_folders where plate_no like 'ZCASE%'");
   });
-  it("an existing repair cannot be displayed until someone says it can", async () => {
+  it("a repair whose display nobody stated is Unstated (migration 95): off display until someone says it can", async () => {
     await db.query("insert into public.car_repairs (plate_no, problem, status) values ('ZZR1', 'Engine', 'IN PROGRESS')");
-    expect((await db.query<{ can_display: boolean }>("select can_display from public.car_repairs where plate_no = 'ZZR1'")).rows[0].can_display).toBe(false);
+    expect((await db.query<{ can_display: boolean | null }>("select can_display from public.car_repairs where plate_no = 'ZZR1'")).rows[0].can_display).toBeNull();
     await db.query("delete from public.car_repairs where plate_no = 'ZZR1'");
   });
 });

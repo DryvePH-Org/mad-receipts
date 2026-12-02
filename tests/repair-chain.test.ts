@@ -46,7 +46,7 @@ describe("the repair approval chain", () => {
     const kb = askButtons(id, "https://x/repairs").inline_keyboard;
     const data = kb.flat().flatMap((b) => ("callback_data" in b ? [b.callback_data] : []));
     expect(data.every((d) => d.length <= 64)).toBe(true);
-    expect(data.map((d) => parseAskCallback(d)?.action)).toEqual(["ok", "okd", "no"]);
+    expect(data.map((d) => parseAskCallback(d)?.action)).toEqual(["ok", "no"]);
     expect(parseAskCallback("ra:nope:ok")).toBeNull();
     expect(parseAskCallback(undefined)).toBeNull();
   });
@@ -65,9 +65,17 @@ describe("rejecting in one tap", () => {
     expect(parseAskCallback(`ra:${id}:rx`)).toEqual({ askId: id, action: "other" });
     expect(parseAskCallback(`ra:${id}:r9`)).toBeNull();
   });
-  it("the closed ask says whether the car stays on display", () => {
-    expect(decidedText("🔧 Report", true, "Ella", "", true)).toContain("can be displayed");
-    expect(decidedText("🔧 Report", true, "Ella", "", false)).toContain("not on display until done");
+  it("the closed ask says who decided; the display is the repairman's answer, not the Approver's", () => {
+    expect(decidedText("🔧 Report", true, "Ella", "")).toBe("🔧 Report\n\n✅ Approved by Ella");
     expect(decidedText("🔧 Report", false, "Ella", "Too costly")).toContain("Rejected by Ella: Too costly");
+  });
+  it("asks with one Approve; an older ask's \"Approve · can display\" is a plain approve", () => {
+    expect(askButtons(id, "https://x").inline_keyboard[0].map((b) => b.text)).toEqual(["✅ Approve", "❌ Reject"]);
+    expect(parseAskCallback(`ra:${id}:okd`)).toEqual({ askId: id, action: "ok" });
+  });
+  it("tells the Approver what the repairman said about the display, or that he did not", () => {
+    const r = { plate: "NAS3571", vehicle: "Mazda 3", problems: ["Flat tire"], reportedBy: "Noel" };
+    expect(askText({ ...r, canDisplay: true }, 1, 60, "Ella")).toContain("While repaired: can be displayed");
+    expect(askText({ ...r, canDisplay: null }, 1, 60, "Ella")).toContain("While repaired: Unstated");
   });
 });

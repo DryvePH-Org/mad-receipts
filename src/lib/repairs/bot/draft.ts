@@ -3,6 +3,8 @@
 export interface DraftItem { problem: string; reported_on: string; solution: string; solution_is_ai: boolean; supplier: string; company: string; est_timeline: string; timeline_text: string }
 export interface DraftData {
   not_a_report: boolean; plate: string; year_model: string; vehicle: string; inventory_found: boolean; items: DraftItem[]; warnings: string[];
+  /** the repairman says whether the car can be displayed while it is repaired: "yes", "no", or "" (not said: Unstated, off display) */
+  display: "yes" | "no" | "";
 }
 
 /** News about jobs that are already open (spoken: "update, NAS 3571, the flat tire is done"). `ref` is the job's short id in the reading (J1, J2...), mapped to the real job by the bot. */
@@ -15,8 +17,6 @@ export interface Draft {
   id: string; ownerId: number; ownerName: string; chatId: number; transcript: string;
   data: DraftData | null; update?: UpdateData | null; cardId: number | null; state: DraftState; kind: "report" | "update";
   approvalId: number | null; decidedBy: string; decidedById: number; decidedAt: string; comment: string; selfApproved: boolean;
-  /** approved: the car can still be displayed while it is repaired (else it is off display until done) */
-  display?: boolean;
   round: number; pendingAt: number; nudgedAt: number; createdAt: number;
 }
 
@@ -33,6 +33,7 @@ export function cleanResult(raw: unknown): DraftData {
   }));
   return {
     not_a_report: r.not_a_report === true, plate: s(r.plate, 20).toUpperCase(), year_model: s(r.year_model, 4), vehicle: s(r.vehicle, 60), inventory_found: false, items,
+    display: (["yes", "no"] as const).find((x) => x === s(r.display, 5).toLowerCase()) ?? "",
     warnings: (Array.isArray(r.warnings) ? r.warnings : []).slice(0, 6).map((w) => s(w, 160)).filter(Boolean),
   };
 }
@@ -70,6 +71,7 @@ export function missingRequired(d: DraftData): Gap[] {
 
 export function missingOptional(d: DraftData): Gap[] {
   const out: Gap[] = [];
+  if (!d.display) out.push(["display", null]); // he can still submit: it is saved as Unstated
   const many = d.items.length > 1;
   d.items.forEach((it, i) => {
     if (!it.solution) out.push(["fix", many ? i + 1 : null]);

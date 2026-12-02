@@ -4,7 +4,7 @@ import { docsDb } from "@/lib/docsbible/review-server";
 import { appUrl, tell } from "@/lib/notify";
 import { normalizePlate } from "@/lib/rules/plate";
 import { closeAsks, escalateRepairApprovals, loadChain } from "./approval-chain";
-import { appendNote, cleanItem, cleanStatus, dueDate, isOpen, PENDING_STATUS, REJECTED_STATUS, stateAfterRepairs, type Approval, type ItemInput, type Repair } from "./model";
+import { appendNote, cleanItem, cleanStatus, displayText, dueDate, isOpen, PENDING_STATUS, REJECTED_STATUS, stateAfterRepairs, type Approval, type ItemInput, type Repair } from "./model";
 import { allRows } from "@/lib/supabase/select-all";
 
 const COLS = "id, key, unit_id, plate_no, ym, brand, vehicle, problem, happened_on, happened_raw, solution, supplier, company, est_timeline, due_on, status, approval, approved_by, approved_at, reject_reason, reported_by, created_at, can_display";
@@ -14,7 +14,7 @@ const rowOf = (r: Record<string, unknown>): Repair => ({
   vehicle: (r.vehicle as string | null) ?? null, problem: (r.problem as string | null) ?? null, happenedOn: (r.happened_on as string | null) ?? null, happenedRaw: (r.happened_raw as string | null) ?? null,
   solution: (r.solution as string | null) ?? null, supplier: (r.supplier as string | null) ?? null, company: (r.company as string | null) ?? null, estTimeline: (r.est_timeline as string | null) ?? null,
   dueOn: (r.due_on as string | null) ?? null, status: (r.status as string | null) ?? null, approval: ((r.approval as Approval | null) ?? "approved"), approvedBy: (r.approved_by as string | null) ?? null,
-  approvedAt: (r.approved_at as string | null) ?? null, rejectReason: (r.reject_reason as string | null) ?? null, reportedBy: (r.reported_by as string | null) ?? null, createdAt: r.created_at as string, canDisplay: r.can_display === true,
+  approvedAt: (r.approved_at as string | null) ?? null, rejectReason: (r.reject_reason as string | null) ?? null, reportedBy: (r.reported_by as string | null) ?? null, createdAt: r.created_at as string, canDisplay: r.can_display === true ? true : r.can_display === false ? false : null,
 });
 
 export interface Actor { name: string; userId?: string | null }
@@ -42,7 +42,7 @@ export async function syncCarRepairState(plate: string): Promise<string | null> 
   const car = await carOf(plate);
   if (!car) return null;
   const { data } = await db.from("car_repairs").select("status, approval, can_display").eq("plate_no", plate).eq("approval", "approved").limit(500);
-  // only a job the car cannot be shown with takes it off the market; a display-OK job leaves it sellable
+  // a job the repairman said the car can be shown with leaves it sellable; "cannot" and Unstated take it off the market
   const open = (data ?? []).filter((r) => r.can_display !== true && isOpen({ status: r.status as string | null, approval: "approved" })).length;
   const next = stateAfterRepairs(car.state, open);
   if (!next) return null;
@@ -50,7 +50,7 @@ export async function syncCarRepairState(plate: string): Promise<string | null> 
   return next;
 }
 
-export interface ReportInput { plate: string; vehicle?: string; ym?: string; items: Partial<Record<keyof ItemInput, unknown>>[]; reportId?: string; reportedBy?: string; reportedTg?: number | null; source?: "bot" | "app"; draftId?: string }
+export interface ReportInput { plate: string; vehicle?: string; ym?: string; /** the repairman's answer: can the car be displayed while it is repaired (null: he did not say) */ canDisplay?: boolean | null; items: Partial<Record<keyof ItemInput, unknown>>[]; reportId?: string; reportedBy?: string; reportedTg?: number | null; source?: "bot" | "app"; draftId?: string }
 
 /** A new report: one pending job per problem, waiting for an Approver. The same key twice is never made twice (the bot may send it again). */
 export async function reportRepairs(input: ReportInput, by: Actor): Promise<{ ok: true; ids: string[]; plate: string; found: boolean } | { ok: false; error: string }> {
@@ -70,7 +70,7 @@ export async function reportRepairs(input: ReportInput, by: Actor): Promise<{ ok
     const { data, error } = await db.from("car_repairs").insert({
       key, report_id: reportId, plate_no: plate, unit_id: car?.id ?? null, ym: (input.ym ?? (info?.year_model as string | undefined) ?? "") || null, brand: (info?.make as string | undefined) ?? null,
       vehicle: input.vehicle || [info?.make, info?.model_variant].filter(Boolean).join(" ") || null, problem: it.problem, happened_on: it.reportedOn ?? manilaToday(), solution: it.solution || null,
-      supplier: it.supplier || null, company: it.company || null, est_timeline: it.estTimeline || null, due_on: dueDate(it.estTimeline), status: PENDING_STATUS, approval: "pending",
+      supplier: it.supplier || null, company: it.company || null, est_timeline: it.estTimeline || null, due_on: dueDate(it.estTimeline), status: PENDING_STATUS, approval: "pending", can_display: input.canDisplay ?? null,
       reported_by: input.reportedBy ?? by.name, reported_tg: input.reportedTg ?? null, draft_id: input.draftId ?? null, source: input.source ?? "app", created_by: by.userId ?? null,
     }).select("id").single();
     if (error || !data) return { ok: false, error: `Could not save the report: ${error?.message ?? "unknown"}` };
@@ -83,8 +83,8 @@ export async function reportRepairs(input: ReportInput, by: Actor): Promise<{ ok
   return { ok: true, ids, plate, found: !!car };
 }
 
-/** An Approver approves or rejects every pending job of a report (or one job). The status of an approved job is the one the reporter chose (open by default). */
-export async function decideRepairs(ids: string[], approve: boolean, reason: string, by: Actor, canDisplay = false): Promise<{ ok: true; changed: number } | { ok: false; error: string }> {
+/** An Approver approves or rejects every pending job of a report (or one job). Whether the car stays on display is the repairman's answer in the report, not the Approver's. */
+export async function decideRepairs(ids: string[], approve: boolean, reason: string, by: Actor): Promise<{ ok: true; changed: number } | { ok: false; error: string }> {
   const db = docsDb();
   if (!approve && !reason.trim()) return { ok: false, error: "Type the reason for rejecting." };
   const { data: jobs } = await db.from("car_repairs").select("id, plate_no, solution").in("id", ids).eq("approval", "pending");
@@ -92,7 +92,7 @@ export async function decideRepairs(ids: string[], approve: boolean, reason: str
   const today = manilaToday(), plates = new Set<string>();
   for (const j of jobs) {
     const patch = approve
-      ? { approval: "approved", status: "IN PROGRESS", can_display: canDisplay, approved_by: by.name, approved_by_user: by.userId ?? null, approved_at: new Date().toISOString() }
+      ? { approval: "approved", status: "IN PROGRESS", approved_by: by.name, approved_by_user: by.userId ?? null, approved_at: new Date().toISOString() }
       : { approval: "rejected", status: REJECTED_STATUS, approved_by: `Rejected by ${by.name}`, approved_by_user: by.userId ?? null, approved_at: new Date().toISOString(), reject_reason: reason.trim(), solution: appendNote(j.solution as string | null, `Rejected: ${reason.trim()}`, today) };
     const { error } = await db.from("car_repairs").update(patch).eq("id", j.id as string).eq("approval", "pending");
     if (error) return { ok: false, error: `Could not save: ${error.message}` };
@@ -100,11 +100,11 @@ export async function decideRepairs(ids: string[], approve: boolean, reason: str
     plates.add(j.plate_no as string);
   }
   if (approve) for (const p of plates) await syncCarRepairState(p);
-  await closeAsks(jobs.map((j) => j.id as string), approve, by.name, reason.trim(), canDisplay); // the Telegram asks of this report show who decided, and whether the car stays on display
+  await closeAsks(jobs.map((j) => j.id as string), approve, by.name, reason.trim()); // the Telegram asks of this report show who decided
   return { ok: true, changed: jobs.length };
 }
 
-export interface RepairUpdate { canDisplay?: boolean; status?: string; estTimeline?: string; supplier?: string; company?: string; note?: string }
+export interface RepairUpdate { /** a correction of the repairman's answer (null: Unstated) */ canDisplay?: boolean | null; status?: string; estTimeline?: string; supplier?: string; company?: string; note?: string }
 
 /** News about an approved job: done, a new date, a name, a note. Only what is given changes; a note goes after the solution, never over it. */
 export async function updateRepair(id: string, u: RepairUpdate, by: Actor): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -126,7 +126,7 @@ export async function updateRepair(id: string, u: RepairUpdate, by: Actor): Prom
   if ("est_timeline" in patch) await event(id, "timeline", String(patch.est_timeline ?? ""), by);
   if (u.note?.trim()) await event(id, "note", u.note.trim(), by);
   if (patch.supplier !== undefined || patch.company !== undefined) await event(id, "edited", [u.supplier && `supplier ${u.supplier}`, u.company && `company ${u.company}`].filter(Boolean).join(", "), by);
-  if ("can_display" in patch) await event(id, "display", u.canDisplay ? "can be displayed" : "cannot be displayed", by);
+  if ("can_display" in patch) await event(id, "display", displayText(u.canDisplay).toLowerCase(), by);
   if (patch.status || "can_display" in patch) await syncCarRepairState(job.plate_no as string);
   return { ok: true };
 }

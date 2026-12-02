@@ -51,10 +51,10 @@ export async function answerButton(data: string | undefined, chatId: number): Pr
     await announceWebDecision(ids, false, cb.reason, me.name);
     return `Rejected: ${cb.reason}.`;
   }
-  const r = await decideRepairs(ids, true, "", { name: me.name, userId: ask.user_id }, cb.action === "okd");
+  const r = await decideRepairs(ids, true, "", { name: me.name, userId: ask.user_id });
   if (!r.ok) return r.error;
-  await announceWebDecision(ids, true, "", me.name, cb.action === "okd");
-  return cb.action === "okd" ? "Approved. The car can still be displayed." : "Approved. The car is off display until the repair is done.";
+  await announceWebDecision(ids, true, "", me.name);
+  return "Approved.";
 }
 
 /** The reply to "why reject": rejects the report with that reason. Returns what to tell the person, or null when the message is not an answer to a question. */

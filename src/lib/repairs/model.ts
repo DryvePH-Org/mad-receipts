@@ -11,8 +11,8 @@ export interface Repair {
   id: string; key: string | null; unitId: string | null; plate: string; ym: string | null; brand: string | null; vehicle: string | null; problem: string | null; happenedOn: string | null; happenedRaw: string | null;
   solution: string | null; supplier: string | null; company: string | null; estTimeline: string | null; dueOn: string | null; status: string | null; approval: Approval;
   approvedBy: string | null; approvedAt: string | null; rejectReason: string | null; reportedBy: string | null; createdAt: string;
-  /** a job the car can be shown with: it stays on sale while the job is open. false: the car cannot be displayed until it is done. */
-  canDisplay: boolean;
+  /** what the repairman said in his report: the car can be shown while the job is open (true), it cannot (false), or he did not say (null, Unstated: off display) */
+  canDisplay: boolean | null;
 }
 
 const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().toUpperCase();
@@ -70,3 +70,6 @@ export function stateAfterRepairs(current: string | null, openCount: number): st
   if (openCount === 0 && current === "For repair") return "Onhand";
   return null;
 }
+
+/** How a job's display answer is told everywhere. */
+export const displayText = (v: boolean | null | undefined): string => (v === true ? "Can be displayed" : v === false ? "Cannot be displayed" : "Unstated");

@@ -3,25 +3,28 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Check, Eye, EyeOff, Loader2, X } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
 import { Pill } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CLOSED_STATUSES, isOverdue, OPEN_STATUSES, stageOf, type Repair } from "@/lib/repairs/model";
+import { CLOSED_STATUSES, displayText, isOverdue, OPEN_STATUSES, stageOf, type Repair } from "@/lib/repairs/model";
 import { REJECT_REASONS } from "@/lib/repairs/chain";
 import { approveRepairsAction, rejectRepairsAction, updateRepairAction } from "./actions";
 
 type Tab = "pending" | "open" | "closed";
 const TABS: [Tab, string][] = [["pending", "Waiting for approval"], ["open", "Open"], ["closed", "Done and closed"]];
+/** The repairman's answer: can the car be shown while it is repaired (Unstated: he did not say, so it is off display) */
+const DISPLAY_TONE = (v: boolean | null) => (v === true ? "emerald" : v === false ? "amber" : "zinc") as "emerald" | "amber" | "zinc";
+const displayValue = (v: boolean | null) => (v === true ? "yes" : v === false ? "no" : "unstated");
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila" }) : "");
 
 function Job({ r, today, canDecide }: { r: Repair; today: string; canDecide: boolean }) {
   const [busy, start] = useTransition();
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ status: r.status ?? "", estTimeline: r.estTimeline ?? "", supplier: r.supplier ?? "", note: "", display: r.canDisplay ? "yes" : "no" });
+  const [f, setF] = useState({ status: r.status ?? "", estTimeline: r.estTimeline ?? "", supplier: r.supplier ?? "", note: "", display: displayValue(r.canDisplay) });
   const late = isOverdue(r, today);
   const save = () => start(async () => {
-    const res = await updateRepairAction(r.id, { canDisplay: (f.display === "yes") !== r.canDisplay ? f.display === "yes" : undefined, status: f.status !== r.status ? f.status : undefined, estTimeline: f.estTimeline !== (r.estTimeline ?? "") ? f.estTimeline : undefined, supplier: f.supplier !== (r.supplier ?? "") ? f.supplier : undefined, note: f.note || undefined });
+    const res = await updateRepairAction(r.id, { canDisplay: f.display !== displayValue(r.canDisplay) ? (f.display === "yes" ? true : f.display === "no" ? false : null) : undefined, status: f.status !== r.status ? f.status : undefined, estTimeline: f.estTimeline !== (r.estTimeline ?? "") ? f.estTimeline : undefined, supplier: f.supplier !== (r.supplier ?? "") ? f.supplier : undefined, note: f.note || undefined });
     if (res.ok) { toast.success(res.message); setOpen(false); } else toast.error(res.error);
   });
   return (
@@ -29,7 +32,7 @@ function Job({ r, today, canDecide }: { r: Repair; today: string; canDecide: boo
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-medium">{r.problem ?? "(no problem written)"}</span>
         {r.status && <Pill tone={stageOf(r) === "open" ? "amber" : stageOf(r) === "pending" ? "zinc" : stageOf(r) === "rejected" ? "red" : "emerald"}>{r.status}</Pill>}
-        {r.approval === "approved" && stageOf(r) === "open" && <Pill tone={r.canDisplay ? "emerald" : "amber"}>{r.canDisplay ? "On display while repaired" : "Off display until done"}</Pill>}
+        {(stageOf(r) === "open" || stageOf(r) === "pending") && <Pill tone={DISPLAY_TONE(r.canDisplay)}>{r.canDisplay === null ? "Display: Unstated" : displayText(r.canDisplay)}</Pill>}
         {late && <Pill tone="red">Late</Pill>}
         <span className="ml-auto text-muted-foreground">{r.supplier ? `${r.supplier}${r.company ? ` · ${r.company}` : ""}` : r.company ?? ""}{r.estTimeline ? ` · due ${/^\d{4}-/.test(r.estTimeline) ? day(r.estTimeline) : r.estTimeline}` : ""}</span>
       </div>
@@ -38,8 +41,8 @@ function Job({ r, today, canDecide }: { r: Repair; today: string; canDecide: boo
       {canDecide && r.approval === "approved" && (
         open ? (
           <div className="mt-3 grid gap-2 sm:grid-cols-5">
-            <select className="h-9 rounded-md border bg-background px-2" aria-label="Display" value={f.display} onChange={(e) => setF({ ...f, display: e.target.value })}>
-              <option value="no">Off display until done</option><option value="yes">On display while repaired</option>
+            <select className="h-9 rounded-md border bg-background px-2" aria-label="Display while repaired (the repairman's answer)" value={f.display} onChange={(e) => setF({ ...f, display: e.target.value })}>
+              <option value="unstated">Display: Unstated</option><option value="no">Cannot be displayed</option><option value="yes">Can be displayed</option>
             </select>
             <select className="h-9 rounded-md border bg-background px-2" aria-label="Status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
               {[...OPEN_STATUSES, ...CLOSED_STATUSES].map((s) => <option key={s}>{s}</option>)}
@@ -59,11 +62,10 @@ function Report({ plate, jobs, today, canDecide, pending }: { plate: string; job
   const [busy, start] = useTransition();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
-  const [show, setShow] = useState<boolean | null>(null); // while it is repaired: on display (true) or off display (false); a person chooses before approving
   const ids = jobs.map((j) => j.id);
   const first = jobs[0];
-  const decide = (approve: boolean, canDisplay = false) => start(async () => {
-    const res = approve ? await approveRepairsAction(ids, canDisplay) : await rejectRepairsAction(ids, reason);
+  const decide = (approve: boolean) => start(async () => {
+    const res = approve ? await approveRepairsAction(ids) : await rejectRepairsAction(ids, reason);
     if (res.ok) toast.success(res.message); else toast.error(res.error);
   });
   const car = [first.ym, first.vehicle ?? first.brand].filter(Boolean).join(" ");
@@ -85,12 +87,7 @@ function Report({ plate, jobs, today, canDecide, pending }: { plate: string; job
               </>
             ) : (
               <>
-                <span className="text-xs text-muted-foreground">While it is repaired:</span>
-                <span className="inline-flex overflow-hidden rounded-md ring-1 ring-foreground/15" role="radiogroup" aria-label="While it is repaired">
-                  <button type="button" role="radio" aria-checked={show === true} className={`flex items-center gap-1 px-2.5 py-1 text-xs ${show === true ? "bg-emerald-600 text-white" : "hover:bg-muted"}`} onClick={() => setShow(true)}><Eye className="size-3.5" aria-hidden />Keep on display</button>
-                  <button type="button" role="radio" aria-checked={show === false} className={`flex items-center gap-1 border-l px-2.5 py-1 text-xs ${show === false ? "bg-amber-600 text-white" : "hover:bg-muted"}`} onClick={() => setShow(false)}><EyeOff className="size-3.5" aria-hidden />Take off display</button>
-                </span>
-                <Button size="sm" disabled={busy || show === null} onClick={() => decide(true, show === true)}>{busy ? <Loader2 className="animate-spin" /> : <Check />}Approve</Button>
+                <Button size="sm" disabled={busy} onClick={() => decide(true)}>{busy ? <Loader2 className="animate-spin" /> : <Check />}Approve</Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => setRejecting(true)}>Reject</Button>
               </>
             )}
@@ -107,8 +104,8 @@ export function RepairsBoard({ repairs, today, canDecide }: { repairs: Repair[];
   const [q, setQ] = useState("");
   const [offOnly, setOffOnly] = useState(false);
   const openJobs = repairs.filter((r) => stageOf(r) === "open");
-  const off = new Set(openJobs.filter((r) => !r.canDisplay).map((r) => r.plate));
-  const onShow = new Set(openJobs.filter((r) => r.canDisplay && !off.has(r.plate)).map((r) => r.plate));
+  const off = new Set(openJobs.filter((r) => r.canDisplay !== true).map((r) => r.plate)); // cannot, or Unstated
+  const onShow = new Set(openJobs.filter((r) => r.canDisplay === true && !off.has(r.plate)).map((r) => r.plate));
   const late = new Set(openJobs.filter((r) => isOverdue(r, today)).map((r) => r.plate));
   const counts = useMemo(() => ({ pending: repairs.filter((r) => stageOf(r) === "pending").length, open: repairs.filter((r) => stageOf(r) === "open").length, closed: repairs.filter((r) => ["closed", "rejected"].includes(stageOf(r))).length }), [repairs]);
   const shown = useMemo(() => {
@@ -127,7 +124,7 @@ export function RepairsBoard({ repairs, today, canDecide }: { repairs: Repair[];
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tile("Waiting for approval", counts.pending, "reports to decide", counts.pending ? "text-amber-700 dark:text-amber-300" : "", () => setTab("pending"))}
-        {tile("Off display", off.size, "cars not shown until repaired", off.size ? "text-amber-700 dark:text-amber-300" : "", () => { setTab("open"); setOffOnly(true); })}
+        {tile("Off display", off.size, "cars not shown until repaired (or Unstated)", off.size ? "text-amber-700 dark:text-amber-300" : "", () => { setTab("open"); setOffOnly(true); })}
         {tile("On display while repaired", onShow.size, "cars still for sale", "text-emerald-700 dark:text-emerald-300", () => { setTab("open"); setOffOnly(false); })}
         {tile("Late", late.size, "cars with a job past its due date", late.size ? "text-red-700 dark:text-red-300" : "")}
       </div>

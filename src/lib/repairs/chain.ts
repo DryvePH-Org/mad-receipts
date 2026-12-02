@@ -32,18 +32,17 @@ export function wakingMinutes(from: Date, to: Date): number {
 /** The person's time is up: their wait has passed, counting only the hours outside quiet hours (nobody is expected to answer at night). */
 export const isDue = (sentAt: Date, waitMinutes: number, now: Date): boolean => wakingMinutes(sentAt, now) >= waitMinutes;
 
-export interface AskReport { plate: string; vehicle: string | null; problems: string[]; reportedBy: string | null }
+export interface AskReport { plate: string; vehicle: string | null; problems: string[]; reportedBy: string | null; /** the repairman's answer (null: he did not say) */ canDisplay?: boolean | null }
 
 export function askText(r: AskReport, level: number, waitMinutes: number, who: string): string {
   const head = level === 1 ? `🔧 Repair report: your approval, ${who}` : `⏰ Still waiting: nobody decided yet, so it is your turn, ${who}`;
   const hours = waitMinutes % 60 === 0 ? `${waitMinutes / 60} hour${waitMinutes === 60 ? "" : "s"}` : `${waitMinutes} minutes`;
-  return [head, `${r.plate}${r.vehicle ? ` · ${r.vehicle}` : ""}`, ...r.problems.slice(0, 8).map((p) => `• ${p}`), r.reportedBy ? `Reported by ${r.reportedBy}` : "", level === 1 ? `If you do not decide in ${hours}, the next person in line is asked.` : ""].filter(Boolean).join("\n");
+  return [head, `${r.plate}${r.vehicle ? ` · ${r.vehicle}` : ""}`, ...r.problems.slice(0, 8).map((p) => `• ${p}`), `While repaired: ${r.canDisplay === true ? "can be displayed" : r.canDisplay === false ? "cannot be displayed" : "Unstated (off display until someone says)"}`, r.reportedBy ? `Reported by ${r.reportedBy}` : "", level === 1 ? `If you do not decide in ${hours}, the next person in line is asked.` : ""].filter(Boolean).join("\n");
 }
 
 export const askButtons = (askId: string, openUrl: string) => ({
   inline_keyboard: [
-    [{ text: "✅ Approve · cannot display", callback_data: `ra:${askId}:ok` }, { text: "✅ Approve · can display", callback_data: `ra:${askId}:okd` }],
-    [{ text: "❌ Reject", callback_data: `ra:${askId}:no` }],
+    [{ text: "✅ Approve", callback_data: `ra:${askId}:ok` }, { text: "❌ Reject", callback_data: `ra:${askId}:no` }],
     [{ text: "Open in MAD", url: openUrl }],
   ],
 });
@@ -58,14 +57,14 @@ export const rejectReasonButtons = (askId: string) => ({
   ],
 });
 
-export type AskAction = "ok" | "okd" | "no" | "reason" | "other";
+export type AskAction = "ok" | "no" | "reason" | "other";
 export function parseAskCallback(data: string | undefined): { askId: string; action: AskAction; reason?: string } | null {
   const m = /^ra:([0-9a-f-]{36}):(ok|okd|no|r[0-3]|rx)$/.exec(data ?? "");
   if (!m) return null;
   if (m[2] === "rx") return { askId: m[1], action: "other" };
   if (m[2].startsWith("r")) return { askId: m[1], action: "reason", reason: REJECT_REASONS[Number(m[2].slice(1))] };
-  return { askId: m[1], action: m[2] as AskAction };
+  return { askId: m[1], action: m[2] === "okd" ? "ok" : (m[2] as AskAction) }; // okd: an older ask's "Approve · can display", now a plain approve
 }
 
-export const decidedText = (original: string, approve: boolean, by: string, reason: string, canDisplay?: boolean): string =>
-  `${original}\n\n${approve ? `✅ Approved by ${by}${canDisplay === undefined ? "" : canDisplay ? " · can be displayed" : " · not on display until done"}` : `❌ Rejected by ${by}${reason ? `: ${reason}` : ""}`}`;
+export const decidedText = (original: string, approve: boolean, by: string, reason: string): string =>
+  `${original}\n\n${approve ? `✅ Approved by ${by}` : `❌ Rejected by ${by}${reason ? `: ${reason}` : ""}`}`;

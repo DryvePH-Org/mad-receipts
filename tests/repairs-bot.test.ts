@@ -119,6 +119,46 @@ describe("repairs bot flow", () => {
     expect(t.answers.at(-1)).toContain("Please fill in first");
   });
 
+  it("the repairman says whether the car can be displayed: in his words, or with a button; the Approver only approves", async () => {
+    const t = setup({ read: async () => reading({ display: "yes" }) });
+    await t.say(1, "/report"); await t.say(1, "flat tire, pwede pa i-display");
+    const id = draftOf(t).id;
+    expect(draftOf(t).data!.display).toBe("yes");
+    expect(t.edits.at(-1)!.text).toContain("While repaired:</b>  can be displayed");
+    await t.press(1, `d:${id}:dn`);
+    expect(draftOf(t).data!.display).toBe("no");
+    expect(t.edits.at(-1)!.text).toContain("cannot be displayed");
+    await t.press(1, `d:${id}:submit`);
+    expect(t.saved.at(-1)!.data!.display).toBe("no");
+    const approval = t.sent.find((s) => s.chat === GROUP && s.text.includes("Please review"))!;
+    expect(JSON.stringify(approval.keyboard)).not.toContain("display");
+    await t.press(2, `a:${id}:approve`);
+    expect(t.sent.at(-1)!.text).toContain("The repairman says the car cannot be displayed");
+  });
+
+  it("a report without the display answer can still be submitted: it is Unstated", async () => {
+    const t = setup();
+    await t.say(1, "/report"); await t.say(1, "flat tire");
+    const id = draftOf(t).id;
+    expect(t.edits.at(-1)!.text).toContain("Unstated");
+    expect(t.edits.at(-1)!.text).toContain("can the car be displayed while it is repaired");
+    await t.press(1, `d:${id}:submit`);
+    expect(t.saved).toHaveLength(1);
+    await t.press(2, `a:${id}:approve`);
+    expect(t.sent.at(-1)!.text).toContain("did not say if the car can be displayed");
+  });
+
+  it("only the reporter sets the display, and only on a draft", async () => {
+    const t = setup();
+    await t.say(1, "/report"); await t.say(1, "flat tire");
+    const id = draftOf(t).id;
+    await t.press(2, `d:${id}:dy`);
+    expect(draftOf(t).data!.display).toBe("");
+    await t.press(1, `d:${id}:submit`);
+    await t.press(1, `d:${id}:dy`);
+    expect(draftOf(t).data!.display).toBe("");
+  });
+
   it("an Approver approves: the jobs are decided and the cards and the group follow", async () => {
     const t = setup();
     await t.say(1, "/report"); await t.say(1, "flat tire");
@@ -263,7 +303,7 @@ describe("repairs bot open jobs and spoken updates", () => {
 
 describe("understanding checks against MAD's cars", () => {
   const cars = [{ plate: "NAS3571", display: "NAS 3571", label: "Mazda CX-5" }, { plate: "CAS1019", display: "CAS 1019", label: "Toyota Vios" }];
-  const base = { not_a_report: false, plate: "", year_model: "", vehicle: "", inventory_found: false, items: [], warnings: [] as string[] };
+  const base = { not_a_report: false, plate: "", year_model: "", vehicle: "", inventory_found: false, items: [], warnings: [] as string[], display: "" as const };
   it("fills the car from a known plate", () => {
     expect(ground({ ...base, plate: "NAS3571" }, cars)).toMatchObject({ plate: "NAS 3571", vehicle: "Mazda CX-5", inventory_found: true });
   });

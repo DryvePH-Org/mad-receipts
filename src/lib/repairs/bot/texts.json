@@ -70,9 +70,9 @@
   "Apply"
  ],
  "btn.approve": [
-  "✅ Approve · not on display",
-  "✅ Aprubahan · hindi idi-display",
-  "✅ Approve · hindi i-display"
+  "✅ Approve",
+  "✅ Aprubahan",
+  "✅ Approve"
  ],
  "btn.back": [
   "Back",
@@ -1049,19 +1049,54 @@
   "Ang narinig ko:\n<i>{heard}</i>",
   "Ang narinig ko:\n<i>{heard}</i>"
  ],
- "btn.approve_display": [
-  "✅ Approve · can display",
-  "✅ Aprubahan · puwedeng i-display",
-  "✅ Approve · pwede i-display"
- ],
  "notify.display_yes": [
-  "🚗 The car can still be displayed while it is repaired.",
-  "🚗 Puwede pa ring i-display ang sasakyan habang inaayos.",
-  "🚗 Pwede pa ring i-display ang car habang inaayos."
+  "🚗 The repairman says the car can still be displayed while it is repaired.",
+  "🚗 Sabi ng repairman, puwede pa ring i-display ang sasakyan habang inaayos.",
+  "🚗 Sabi ng repairman, pwede pa ring i-display ang car habang inaayos."
  ],
  "notify.display_no": [
-  "⛔ The car is not on display until the repair is done.",
-  "⛔ Hindi idi-display ang sasakyan hanggang matapos ang ayos.",
-  "⛔ Hindi i-display ang car hanggang matapos ang repair."
+  "⛔ The repairman says the car cannot be displayed until the repair is done.",
+  "⛔ Sabi ng repairman, hindi puwedeng i-display ang sasakyan hanggang matapos ang ayos.",
+  "⛔ Sabi ng repairman, hindi pwede i-display ang car hanggang matapos ang repair."
+ ],
+ "btn.display_yes": [
+  "🚗 Can display",
+  "🚗 Puwedeng i-display",
+  "🚗 Pwede i-display"
+ ],
+ "btn.display_no": [
+  "⛔ Cannot display",
+  "⛔ Hindi puwedeng i-display",
+  "⛔ Hindi pwede i-display"
+ ],
+ "card.display": [
+  "While repaired",
+  "Habang inaayos",
+  "Habang inaayos"
+ ],
+ "card.display_yes": [
+  "can be displayed",
+  "puwedeng i-display",
+  "pwede i-display"
+ ],
+ "card.display_no": [
+  "cannot be displayed",
+  "hindi puwedeng i-display",
+  "hindi pwede i-display"
+ ],
+ "card.display_unstated": [
+  "not said (saved as Unstated: off display)",
+  "hindi nabanggit (Unstated: hindi idi-display)",
+  "hindi nabanggit (Unstated: hindi i-display)"
+ ],
+ "miss.display": [
+  "can the car be displayed while it is repaired? (tap a button, or say it)",
+  "puwede bang i-display ang sasakyan habang inaayos? (pindutin ang button, o sabihin)",
+  "pwede ba i-display ang car habang inaayos? (tap ang button, o sabihin)"
+ ],
+ "notify.display_unstated": [
+  "⚠️ The repairman did not say if the car can be displayed: it is off display (Unstated) until someone says.",
+  "⚠️ Hindi sinabi ng repairman kung puwedeng i-display: hindi muna idi-display (Unstated) hanggang may magsabi.",
+  "⚠️ Hindi sinabi ng repairman kung pwede i-display: hindi muna i-display (Unstated) hanggang may magsabi."
  ]
 }

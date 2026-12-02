@@ -40,14 +40,14 @@ export async function saveChain(rows: { userId: string; waitMinutes: number }[])
   return { ok: true };
 }
 
-interface PendingReport { reportId: string; plate: string; vehicle: string | null; problems: string[]; reportedBy: string | null }
+interface PendingReport { reportId: string; plate: string; vehicle: string | null; problems: string[]; reportedBy: string | null; canDisplay: boolean | null }
 
 async function pendingReports(): Promise<PendingReport[]> {
-  const { data } = await docsDb().from("car_repairs").select("report_id, plate_no, vehicle, problem, reported_by").eq("approval", "pending").not("report_id", "is", null).order("created_at").limit(200);
+  const { data } = await docsDb().from("car_repairs").select("report_id, plate_no, vehicle, problem, reported_by, can_display").eq("approval", "pending").not("report_id", "is", null).order("created_at").limit(200);
   const by = new Map<string, PendingReport>();
   for (const r of data ?? []) {
     const id = String(r.report_id);
-    const have = by.get(id) ?? { reportId: id, plate: String(r.plate_no), vehicle: (r.vehicle as string | null) ?? null, problems: [], reportedBy: (r.reported_by as string | null) ?? null };
+    const have = by.get(id) ?? { reportId: id, plate: String(r.plate_no), vehicle: (r.vehicle as string | null) ?? null, problems: [], reportedBy: (r.reported_by as string | null) ?? null, canDisplay: r.can_display === true ? true : r.can_display === false ? false : null };
     if (r.problem) have.problems.push(String(r.problem));
     by.set(id, have);
   }
@@ -93,7 +93,7 @@ async function chainRanOut(rep: PendingReport, asks: number): Promise<void> {
 }
 
 /** The report was decided (on Telegram, in the app or in the group): every open ask is closed and its message shows who decided. Never throws. */
-export async function closeAsks(jobIds: string[], approve: boolean, by: string, reason: string, canDisplay?: boolean): Promise<void> {
+export async function closeAsks(jobIds: string[], approve: boolean, by: string, reason: string): Promise<void> {
   try {
     const { data: jobs } = await docsDb().from("car_repairs").select("report_id").in("id", jobIds);
     const reports = [...new Set((jobs ?? []).map((j) => j.report_id as string | null).filter((x): x is string => !!x))];
@@ -104,7 +104,7 @@ export async function closeAsks(jobIds: string[], approve: boolean, by: string, 
     await db.from("repair_approval_asks").update({ closed_at: new Date().toISOString() }).in("id", open.map((o) => o.id as string));
     for (const o of open) {
       if (!o.message_id) continue;
-      await editTo(Number(o.chat_id), Number(o.message_id), decidedText(String(o.body ?? "🔧 Repair report"), approve, by, reason, approve ? canDisplay : undefined)).catch(() => undefined);
+      await editTo(Number(o.chat_id), Number(o.message_id), decidedText(String(o.body ?? "🔧 Repair report"), approve, by, reason)).catch(() => undefined);
     }
   } catch (e) { console.warn(`[repair-chain] could not close the asks: ${e instanceof Error ? e.message : "unknown"}`); }
 }
