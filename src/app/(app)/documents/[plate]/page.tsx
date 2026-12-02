@@ -127,7 +127,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
       id: f.id, uploadedBy: f.uploaded_by ? uploaderName.get(f.uploaded_by) ?? "Someone" : null, addedAt: f.created_at, rotation: rotationOf(f.details), name: f.filename, url: f.drive_url, source: f.source, readStatus: f.read_status, readError: f.read_error, types: f.doc_types, manual: f.doc_types_source === "manual", edited: wasEdited(f.details), reviewed: reviewedOf(f.details),
       flags: f.flags, duplicateOf: r?.duplicateOf ? car.files.find((x) => x.id === r.duplicateOf)?.filename ?? null : null, confidence: f.confidence,
       seen: { detections: detectionsOf(f.details) ?? [], notes: readingNotes(f.details).notes },
-      plate: key, check: checkOf(f), checkedBy: f.read_by === "person" && f.checked_by ? uploaderName.get(f.checked_by) ?? "Someone" : null, checkedAt: f.checked_at,
+      check: checkOf(f), checkedBy: f.read_by === "person" && f.checked_by ? uploaderName.get(f.checked_by) ?? "Someone" : null, checkedAt: f.checked_at,
       differences: r?.differences ?? [], photoNote: f.photo_note,
     };
   };

@@ -82,10 +82,21 @@ describe("confirming an OR/CR", () => {
     expect(unitWrites(db)).toHaveLength(0);
   });
 
-  it("writes the paper's value when asked", async () => {
-    const { db, deps } = setup([]);
-    await applyPaperValue("ZZT4821", "color", "cool white", "user-2", deps);
+  const checkedOr = (r: Record<string, unknown> = {}) => fileRow({ id: "or-1", read_status: "done", read_by: "person", doc_types: ["official_receipt"], doc_types_source: "manual", details: { detections: [{ type: "official_receipt", confidence: 1, color: "COOL WHITE" }] }, ...r });
+  it("writes the checked paper's value when asked", async () => {
+    const { db, deps } = setup([checkedOr()]);
+    await applyPaperValue("or-1", "color", "user-2", deps);
     expect(unitWrites(db)[0].patch).toMatchObject({ color: "COOL WHITE", last_change_source: "orcr", updated_by: "user-2" });
+  });
+  it("takes the value only from a paper a person checked", async () => {
+    const { db, deps } = setup([checkedOr({ read_by: "ocr", read_status: "to_check" })]);
+    await expect(applyPaperValue("or-1", "color", "user-2", deps)).rejects.toThrow("Only a checked OR or CR");
+    expect(unitWrites(db)).toHaveLength(0);
+  });
+  it("writes nothing when Car Inventory already says the same", async () => {
+    const { db, deps } = setup([checkedOr()], [car({ color: "cool white" })]);
+    await expect(applyPaperValue("or-1", "color", "user-2", deps)).rejects.toThrow("already says");
+    expect(unitWrites(db)).toHaveLength(0);
   });
 
   it("tells the team once the papers are read and checked", async () => {

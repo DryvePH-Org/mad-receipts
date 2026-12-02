@@ -235,16 +235,16 @@ export async function confirmOrcrAction(fileId: string, input: unknown): Promise
   }, (message) => ({ ok: false as const, message }));
 }
 
-/** "Use the paper's value": Car Inventory takes the confirmed OR/CR value for one box (Buying, Documentation). */
-export async function applyPaperValueAction(plate: string, field: string, value: string): Promise<Done> {
+/** "Use the paper's value": Car Inventory takes the value a person confirmed on this OR/CR, for one box (Buying, Documentation). */
+export async function applyPaperValueAction(fileId: string, field: string): Promise<Done> {
   const user = await requireModule("documents");
-  const p = plateSchema.safeParse(plate);
+  const id = z.uuid().safeParse(fileId);
   const f = z.enum(ORCR_FIELDS).safeParse(field);
-  if (!p.success || !f.success || typeof value !== "string" || value.length > 120) return { ok: false, message: "Bad request." };
+  if (!id.success || !f.success) return { ok: false, message: "Bad request." };
   if (!editsPapers(user.role)) return { ok: false, message: "Buying and Documentation settle the differences." };
   return guard<Done>(async () => {
-    await applyPaperValue(normalizePlate(p.data), f.data, value, user.id);
-    revalidatePath(`/documents/${normalizePlate(p.data)}`);
+    const plate = await applyPaperValue(id.data, f.data, user.id);
+    revalidatePath(`/documents/${plate}`);
     revalidatePath("/cars");
     return { ok: true as const, message: "Car Inventory now has the paper's value." };
   }, (message) => ({ ok: false as const, message }));

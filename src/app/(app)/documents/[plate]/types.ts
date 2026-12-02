@@ -11,8 +11,6 @@ export interface FileView {
   types: string[]; manual: boolean; edited: boolean; reviewed: string[]; flags: string[]; duplicateOf: string | null; confidence: number | null;
   /** what the bot saw on this photo, shown under "What the bot saw" */
   seen: { detections: Detection[]; notes: string | null };
-  /** the car's plate (for "Use the paper's value") */
-  plate: string;
   /** an OR or CR: what OCR read, waiting for a person to check it (Docs/OCR_READER_DESIGN.md) */
   check: { kind: OrcrKind; values: Partial<Record<OrcrField, string>>; unsure: OrcrField[]; unavailable: boolean; copy: "original" | "photocopy" | null } | null;
   /** who confirmed the details, and when */

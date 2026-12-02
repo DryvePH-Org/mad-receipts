@@ -171,7 +171,7 @@ function FileControls({ f, busy, readOnly, onSetTypes, run, runNow }: { f: FileV
                   const diff = f.differences.find((d) => d.flag === x);
                   return diff
                     ? <div className="flex flex-wrap gap-2">
-                        <Button size="sm" disabled={busy} onClick={() => run(() => applyPaperValueAction(f.plate, diff.field, diff.paper))}>Use the paper&apos;s value</Button>
+                        <Button size="sm" disabled={busy} onClick={() => run(() => applyPaperValueAction(f.id, diff.field))}>Use the paper&apos;s value</Button>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => reviewFlagAction(f.id, x, true))}>Keep Car Inventory&apos;s</Button>
                       </div>
                     : <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => reviewFlagAction(f.id, x, true))}>Checked, it is fine</Button>;

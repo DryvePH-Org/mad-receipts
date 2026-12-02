@@ -91,14 +91,24 @@ export async function confirmOrcr(fileId: string, input: ConfirmInput, actor: st
   return { ok: true };
 }
 
-/** "Use the paper's value": one Car Inventory box takes the confirmed OR/CR value (Buying, Documentation). */
-export async function applyPaperValue(plate: string, field: OrcrField, value: string, actor: string, deps: { admin: Admin } = { admin: createAdminClient() }): Promise<void> {
+/**
+ * "Use the paper's value": one Car Inventory box takes the value a person confirmed on this OR/CR (Buying, Documentation). The value is read
+ * here from the checked paper, never taken from the browser, and only when Car Inventory says something else.
+ */
+export async function applyPaperValue(fileId: string, field: OrcrField, actor: string, deps: { admin: Admin } = { admin: createAdminClient() }): Promise<string> {
+  const { data } = await deps.admin.from("folder_files").select("plate_no, read_by, archive, archive_tag, doc_types, doc_types_source, details").eq("id", fileId).maybeSingle();
+  const file = data as (Pick<FileForCheck, "plate_no" | "archive" | "archive_tag" | "doc_types" | "doc_types_source" | "details"> & { read_by: string | null }) | null;
+  if (!file || file.read_by !== "person" || file.archive || !kindOfFile(file)) throw new Error("Only a checked OR or CR of the car's own papers can set Car Inventory.");
+  const detection = obj(((obj(file.details).detections as Json[] | undefined) ?? [])[0] ?? null);
+  const value = typeof detection[field] === "string" ? (detection[field] as string) : "";
   const column = CAR_COLUMN[field];
   const v = carValueOf(field, value);
   if (!column || v === null) throw new Error(`The ${orcrLabel("cr", field).toLowerCase()} on the paper does not fit Car Inventory's format: change it there by hand.`);
-  const car = await carRecordOf(deps.admin, plate);
+  const car = await carRecordOf(deps.admin, file.plate_no);
   if (!car) throw new Error("This car is not in Car Inventory.");
+  if (String(car.values[column] ?? "").trim().toUpperCase() === v.toUpperCase()) throw new Error("Car Inventory already says the same.");
   const { error } = await carRecords(deps.admin).update({ [column]: v, updated_by: actor, last_change_source: "orcr" }).eq("id", car.id);
   if (error) throw new Error(`Could not save: ${error.message}`);
-  await recompute(plate, deps);
+  await recompute(file.plate_no, deps);
+  return file.plate_no;
 }
