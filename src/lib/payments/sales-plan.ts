@@ -134,14 +134,18 @@ export function planSheetSale(sale: SheetSale, pays: SalePayment[], existing: Ex
     arMissing: pays.filter((p) => p.stage !== "financing" && p.stage !== "split" && !p.arNo).length,
     sheetBalance: r.sheetBalance, sheetRow: `${r.tab} row ${r.row}`, sheetState: r.state, tradeIn: r.tradeIn,
   };
-  if (r.state === "cancelled") {
+  // a red row, or the Sold tab's CANCELLED for this buyer (NEZ6982: the buyer traded the car back in for another one, while the passbook row still reads paid)
+  if (r.state === "cancelled" || /CANCEL/i.test(sold?.status ?? "")) {
     const target = buyer ? mine.find((e) => sameBuyer(e.buyer, buyer)) : undefined;
-    if (!target) return { ...plan, action: "skip", reason: "cancelled on the sheet, and MAD has no record of this buyer's sale" };
+    if (!target) return { ...plan, action: "skip", reason: "cancelled on the sheet, and MAD has no open record of this buyer's sale" };
     if (target.handedOff || (target.stage && target.stage !== "in_process")) return { ...plan, action: "skip", saleId: target.id, reason: "cancelled on the sheet, but the papers already moved: a person checks it" };
     return { ...plan, action: "cancel", saleId: target.id };
   }
   if (known && !buyer) return { ...plan, action: "update", saleId: known.id, buyer: known.buyer ?? "" }; // no name on the sheet row: the record keeps its buyer
   if (!buyer) return { ...plan, action: "skip", reason: "no buyer written on the sheet row" };
+  // MAD already cancelled this sale (the record of this row or of this buyer): the passbook row alone never brings it back, nor makes it twice
+  const gone = existing.find((e) => e.plate === plate && e.stage === "cancelled" && (sale.rows.some((x) => e.sourceKey === saleKey(x.tab, plate)) || sameBuyer(e.buyer, buyer)));
+  if (!known && gone) return { ...plan, action: "skip", saleId: gone.id, reason: "MAD has this sale cancelled while the passbook row still shows it: a person checks the sheets" };
   if (known) return { ...plan, action: "update", saleId: known.id };
   if (newest && mine.length) return { ...plan, action: "update", saleId: mine[0].id, reason: `the sheet has another buyer than the record had (${mine[0].buyer ?? "?"}): the sheet wins` };
   return plan;

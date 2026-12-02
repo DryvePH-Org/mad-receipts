@@ -95,6 +95,12 @@ describe("a sale across the months", () => {
     expect(planSheetSale({ latest: r, rows: [r] }, pays, [], new Set(), true, { status: "FULLY PAID", firm: "gdfi" })).toMatchObject({ status: "paid", financing: "GDFI" });
     expect(planSheetSale({ latest: r, rows: [r] }, pays, [], new Set(), true, { status: "RESERVATION", firm: "" })).toMatchObject({ status: "partial" });
   });
+  it("the Sold tab's CANCELLED wins, and a sale MAD cancelled is never made again (NEZ6982: traded back in for NGL7368)", () => {
+    const r = srow({ row: 37, plate: "NEZ6982", buyer: "KHRISSY S. MANZANARES", saleType: "CASH", approval: "", agreedPrice: 789000, sheetBalance: 0, state: "verify" });
+    const open: ExistingSale = { id: "k", plate: "NEZ6982", buyer: "KHRISSY S. MANZANARES", sourceKey: saleKey(OCT, "NEZ6982"), stage: "in_process" };
+    expect(planSheetSale({ latest: r, rows: [r] }, [], [open], new Set(), true, { status: "CANCELLED", firm: "" }).action).toBe("cancel");
+    expect(planSheetSale({ latest: r, rows: [r] }, [], [{ ...open, stage: "cancelled" }], new Set(), true, null)).toMatchObject({ action: "skip", saleId: "k" });
+  });
   it("an older sale of the car never takes the newest sale's record", () => {
     const r = srow({ tab: SEP, plate: "WOB609", buyer: "PAOLO BENEDICT YLARDE", agreedPrice: 246000 });
     expect(planSheetSale({ latest: r, rows: [r] }, [], [{ id: "kevin", plate: "WOB609", buyer: "KEVIN DARWIN C. BALAYAN", sourceKey: null, stage: "in_process" }], new Set(), false).action).toBe("create");
