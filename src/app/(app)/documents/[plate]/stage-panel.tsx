@@ -46,7 +46,7 @@ export interface StagePanelProps {
 
 /**
  * The same panel for the OUT documents and for the papers back from the transfer, built like the IN documents: upload, scan by the stage's own bot, a checklist
- * the bot fills in, a person who reviews each paper in the same viewer (the photo, what the bot saw, what can be changed), and one approval.
+ * the uploader names, a person who reviews each paper in the same viewer (the photo, the new OR/CR details to check, what can be changed), and one approval.
  */
 export function StagePanel(p: StagePanelProps) {
   const router = useRouter();
@@ -56,7 +56,7 @@ export function StagePanel(p: StagePanelProps) {
   const [uploadOpen, setUploadOpen] = useState(false);
   const have = p.items.filter((i) => i.present && !i.optional).length, needed = p.items.filter((i) => !i.optional).length;
   const unchecked = p.scanning || p.pending > 0;
-  const label = p.scanning ? "The bot is reading…" : p.pending ? `Scan ${p.pending} photo${p.pending === 1 ? "" : "s"}` : p.failed ? `Scan ${p.failed} again` : "All scanned";
+  const label = `Read ${p.failed} again`; // only a new OR or CR is read (by OCR, then checked by a person)
   const total = p.items.reduce((n, i) => n + i.files.length, 0) + p.loose.length;
   const locked = !!p.approval && !p.isAdmin; // an approved stage is changed by an Admin only
   const readOnly = !p.canEdit || locked;
@@ -104,7 +104,7 @@ export function StagePanel(p: StagePanelProps) {
           {p.approval ? <Pill tone="emerald">Approved</Pill> : <Pill tone="zinc">Not approved yet</Pill>}
           <span className="ml-auto flex flex-wrap gap-2">
             {p.canEdit && !locked && <Button size="sm" onClick={() => setUploadOpen(true)}><Camera /> Upload documents</Button>}
-            {p.canEdit && !locked && <Button size="sm" disabled={busy || p.scanning || (p.pending === 0 && p.failed === 0)} onClick={scan}>{busy || p.scanning ? <Loader2 className="animate-spin" /> : <ScanText />}{label}</Button>}
+            {p.canEdit && !locked && p.failed > 0 && <Button size="sm" disabled={busy} onClick={scan}>{busy ? <Loader2 className="animate-spin" /> : <ScanText />}{label}</Button>}
           </span>
         </CardTitle>
         <p className="text-sm text-muted-foreground">{p.intro}</p>
@@ -138,7 +138,7 @@ export function StagePanel(p: StagePanelProps) {
       <PaperViewer
         open={open !== null && (selectedItem !== null || selectedFiles.length > 0)} onOpenChange={(o) => !o && setOpen(null)}
         title={selectedItem ? selectedItem.label : selectedFiles[0]?.name ?? ""}
-        description={selectedItem ? (selectedItem.present ? "The photo of this paper, what the bot read, and what you can change." : "This paper is not in the list yet.") : "The photo and what the bot read."}
+        description={selectedItem ? (selectedItem.present ? "The photo of this paper, what was read, and what you can change." : "This paper is not in the list yet.") : "The photo and what was read."}
         files={selectedFiles} busy={busy || p.scanning} readOnly={readOnly} run={runNow} runNow={runNow} onSetTypes={setTypes}
         intro={selectedItem && !selectedItem.present && !readOnly ? <p className="text-sm text-muted-foreground">Add a photo of it with the box above, or, if it is in the list under another paper, change that photo from <b>Other photos</b>.</p> : undefined}
       />

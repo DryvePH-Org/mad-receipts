@@ -33,7 +33,7 @@ export interface FileInput {
 }
 
 /** `differences`: a checked OR/CR value that is not what Car Inventory has (settled with "Use the paper's value" or "Keep Car Inventory's"). */
-export interface Difference { field: OrcrField; paper: string; record: string }
+export interface Difference { field: OrcrField; paper: string; record: string; /** the warning it raised, for its two buttons */ flag: string }
 export interface FileResult { id: string; types: DocType[]; flags: string[]; duplicateOf: string | null; differences: Difference[] }
 /** Why the bot suggests a case, in words the staff can check against the papers. */
 export function caseReason(detections: Detection[], types: DocType[]): string {
@@ -181,7 +181,8 @@ function compareOrcr(files: FileInput[], results: FileResult[], unit: Record<str
   if (unit) for (const p of papers) for (const [field, column] of Object.entries(CAR_COLUMN) as [OrcrField, string][]) {
     const paper = p.d[field as keyof Detection], record = unit[column];
     if (typeof paper !== "string" || !paper.trim() || !record?.trim() || sameValue(field, paper, record)) continue;
-    if (raise(p, `The ${p.kind.toUpperCase()} says ${orcrLabel(p.kind, field)} ${plain(paper)}, Car Inventory says ${plain(record)}.`)) p.r.differences.push({ field, paper: plain(paper), record: plain(record) });
+    const flag = `The ${p.kind.toUpperCase()} says ${orcrLabel(p.kind, field)} ${plain(paper)}, Car Inventory says ${plain(record)}.`;
+    if (raise(p, flag)) p.r.differences.push({ field, paper: plain(paper), record: plain(record), flag });
   }
   for (const or of papers.filter((p) => p.kind === "or")) for (const cr of papers.filter((p) => p.kind === "cr")) for (const field of ["plate", "fileNo", "yearModel", "fuel", "ownerName"] as OrcrField[]) {
     const a = or.d[field as keyof Detection], b = cr.d[field as keyof Detection];

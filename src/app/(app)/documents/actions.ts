@@ -176,8 +176,9 @@ export async function rescanFileAction(fileId: string): Promise<Done> {
   if (!id.success) return { ok: false, message: "Bad file." };
   return guard<Done>(async () => {
     const plate = await resetFile(id.data, user.id);
+    after(() => runOcrQueue());
     revalidatePath("/documents", "layout");
-    return { ok: true as const, message: `This photo is waiting to be scanned again (${plate}). Press Scan.` };
+    return { ok: true as const, message: `This photo is read again in a moment (${plate}); you are then asked to check it.` };
   }, (message) => ({ ok: false as const, message }));
 }
 

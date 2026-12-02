@@ -369,7 +369,7 @@ describe("the checked OR and CR against Car Inventory", () => {
   it("flags a difference with Car Inventory", () => {
     const a = analyze([checkedOr()], at, deal);
     expect(a.files[0].flags).toContain("The OR says Colour COOL WHITE, Car Inventory says SILVER.");
-    expect(a.files[0].differences).toEqual([{ field: "color", paper: "COOL WHITE", record: "SILVER" }]);
+    expect(a.files[0].differences).toEqual([{ field: "color", paper: "COOL WHITE", record: "SILVER", flag: "The OR says Colour COOL WHITE, Car Inventory says SILVER." }]);
   });
   it("ignores case and spacing, and the year written two ways", () => {
     const a = analyze([checkedOr({ color: "silver  " })], at, deal);

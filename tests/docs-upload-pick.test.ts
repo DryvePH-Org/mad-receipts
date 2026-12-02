@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createMockDocsBridge } from "@/lib/docs/bridge";
-import { setFileTypes, uploadPhoto, type DocsDeps } from "@/lib/docs/service";
+import { resetFile, setFileTypes, uploadPhoto, type DocsDeps } from "@/lib/docs/service";
 import { fakeDb, fileRow, folderRow } from "./fake-db";
 
 // An upload keeps what the uploader said the paper is. Only the OR and CR wait to be read (by OCR, then a person); nothing calls the AI.
@@ -59,5 +59,13 @@ describe("saying what a waiting photo is", () => {
     const { db, deps } = setup([fileRow({ id: "f3", read_status: "done", read_by: "person", doc_types: ["certificate_of_registration"], doc_types_source: "manual" })]);
     await setFileTypes("f3", ["certificate_of_registration"], "user-2", deps);
     expect(db.tables.folder_files[0].read_status).toBe("done");
+  });
+});
+
+describe("reading an OR or CR again", () => {
+  it("keeps what it is and sends it back to be read and checked", async () => {
+    const { db, deps } = setup([fileRow({ id: "r1", read_status: "done", read_by: "person", checked_by: "user-2", checked_at: "2026-12-03T00:00:00Z", doc_types: ["official_receipt"], doc_types_source: "manual" })]);
+    await resetFile("r1", "user-2", deps);
+    expect(db.tables.folder_files[0]).toMatchObject({ read_status: "pending", doc_types: ["official_receipt"], doc_types_source: "manual", read_by: null, checked_by: null, checked_at: null });
   });
 });

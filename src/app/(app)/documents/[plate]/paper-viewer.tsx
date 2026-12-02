@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { CHOOSABLE, DOC_LABELS, type Detection, type DocType } from "@/lib/docs/types";
-import { editReadingAction, removeFileAction, rescanFileAction, reviewFlagAction } from "../actions";
+import { applyPaperValueAction, editReadingAction, removeFileAction, rescanFileAction, reviewFlagAction } from "../actions";
+import { OrcrCheck } from "./orcr-check";
 import type { FileView } from "./types";
 
 type Done = { ok: boolean; message: string };
@@ -25,7 +26,10 @@ export const kindsOf = (dets: Detection[]) => dets.flatMap((d) => [d.orKind ? OR
 const DETAIL_ROWS: [keyof Detection, string][] = [
   ["documentNumber", "Document number"], ["plate", "Plate"], ["motorNo", "Motor / engine no."], ["chassisNo", "Chassis no."], ["ownerName", "Registered owner"], ["holderName", "Name on the ID"], ["idType", "ID type"],
   ["sellerName", "Seller"], ["buyerName", "Buyer"], ["secretaryName", "Secretary"], ["representativeName", "Representative"], ["validUntil", "OR valid until"], ["lender", "Bank / lender"],
+  // the OR/CR car details, checked by a person
+  ["fileNo", "MV file number"], ["make", "Make"], ["series", "Series"], ["yearModel", "Year model"], ["bodyType", "Body type"], ["fuel", "Fuel"], ["color", "Colour"], ["vehicleType", "Vehicle type"], ["documentDate", "Date"],
 ];
+const isOrcr = (f: FileView) => !!f.check || f.types.some((t) => t === "official_receipt" || t === "certificate_of_registration");
 
 /** The types a person may choose, in the order of the work: IN documents, OUT documents, the extra papers, and "other". */
 const TYPE_GROUPS: [string, DocType[]][] = [
@@ -64,7 +68,7 @@ export function PaperViewer({ open, onOpenChange, title, description, files, int
     <ResponsiveDialog open={open} onOpenChange={(o) => { if (!o) setActiveId(null); onOpenChange(o); }} title={title} description={description} size="full" bodyClassName="p-0 sm:p-0 lg:overflow-hidden">
       <div className="flex min-h-full flex-col lg:h-full lg:min-h-0 lg:flex-row">
         <section aria-label="Preview" className="flex flex-col gap-2 p-3 lg:min-h-0 lg:flex-1 lg:p-4">
-          {active && active.readStatus !== "pending" ? (
+          {active ? (
             <>
               <div className="h-[44dvh] lg:h-auto lg:min-h-0 lg:flex-1"><ImageStage key={active.id} src={`/api/docs/file/${active.id}`} name={active.name} rotation={active.rotation} fill /></div>
               {files.length > 1 && (
@@ -91,7 +95,7 @@ export function PaperViewer({ open, onOpenChange, title, description, files, int
               </div>
             </>
           ) : (
-            <div className="grid min-h-40 flex-1 place-items-center rounded-lg bg-muted p-6 text-center text-sm text-muted-foreground">{files.length === 0 ? "No photo is attached to this paper." : "This photo has not been read yet, so there is no preview."}</div>
+            <div className="grid min-h-40 flex-1 place-items-center rounded-lg bg-muted p-6 text-center text-sm text-muted-foreground">{"No photo is attached to this paper."}</div>
           )}
         </section>
 
@@ -119,14 +123,16 @@ function FileControls({ f, busy, readOnly, onSetTypes, run, runNow }: { f: FileV
       <section aria-label="What this is">
         <H>What this is</H>
         <div className="flex flex-wrap items-center gap-1.5">
-          {unread ? <Pill tone="blue">Not read yet</Pill> : f.readStatus === "failed" ? <Pill tone="red">Could not read</Pill> : f.readStatus === "unreadable" ? <Pill tone="red">Too unclear</Pill>
+          {unread && !f.manual ? <Pill tone="amber">Say what this is</Pill> : unread || f.readStatus === "reading" ? <Pill tone="blue">Being read…</Pill> : f.readStatus === "to_check" ? <Pill tone="amber">Waiting to be checked</Pill> : f.readStatus === "failed" ? <Pill tone="red">Could not read</Pill> : f.readStatus === "unreadable" ? <Pill tone="red">Too unclear</Pill>
             : f.types.length === 0 ? <Pill tone="zinc">Nothing recognised</Pill> : f.types.map((t) => <Pill key={t} tone={t === "other" || t.endsWith("unmatched") ? "amber" : "emerald"}>{typeLabel(t)}</Pill>)}
           {kindsOf(f.seen.detections).map((k) => <Pill key={k} tone="blue">{k}</Pill>)}
-          {f.manual && <Pill tone="purple">Set by a person</Pill>}
+          {f.checkedBy && <Pill tone="emerald">Checked by {f.checkedBy}</Pill>}
           {f.edited && <Pill tone="purple">Corrected by a person</Pill>}
         </div>
         {f.readError && f.readStatus === "failed" && <p className="mt-2 text-sm text-muted-foreground">{f.readError}</p>}
-        {!readOnly && !editing && <Button className="mt-3 w-full sm:w-auto" variant="outline" disabled={busy} onClick={() => { setPicked(f.types.filter((t) => (CHOOSABLE as string[]).includes(t))); setEditing(true); }}>Change what this is</Button>}
+        {f.photoNote && <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">{f.photoNote}</p>}
+        {unread && !f.manual && !readOnly && <p className="mt-2 text-sm text-muted-foreground">This photo came in without a type (from DocsBot or the Drive folder). Say what it is: an OR or CR is then read and checked.</p>}
+        {!readOnly && !editing && <Button className="mt-3 w-full sm:w-auto" variant="outline" disabled={busy} onClick={() => { setPicked(f.types.filter((t) => (CHOOSABLE as string[]).includes(t))); setEditing(true); }}>{unread && !f.manual ? "Say what this is" : "Change what this is"}</Button>}
         {!readOnly && editing && (
           <div className="mt-3 rounded-lg border">
             <div className="space-y-4 p-3">
@@ -149,6 +155,11 @@ function FileControls({ f, busy, readOnly, onSetTypes, run, runNow }: { f: FileV
         )}
       </section>
 
+      {f.check && f.readStatus === "to_check" && (readOnly
+        ? <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">The details were read. Buying or Documentation check them against the paper.</p>
+        : <OrcrCheck fileId={f.id} kind={f.check.kind} values={f.check.values} unsure={f.check.unsure} unavailable={f.check.unavailable} copy={f.check.copy} />)}
+      {f.readStatus === "reading" && <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">Reading the paper… This takes a minute or two. You are asked to check it when it is done.</p>}
+
       {(f.flags.length > 0 || f.reviewed.length > 0) && (
         <section aria-label="Warnings">
           <H>Warnings</H>
@@ -156,7 +167,15 @@ function FileControls({ f, busy, readOnly, onSetTypes, run, runNow }: { f: FileV
             {f.flags.map((x) => (
               <div key={x} className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
                 <p className="flex items-start gap-2"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span className="min-w-0 flex-1">{x}</span></p>
-                {!readOnly && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => reviewFlagAction(f.id, x, true))}>Checked, it is fine</Button>}
+                {!readOnly && (() => {
+                  const diff = f.differences.find((d) => d.flag === x);
+                  return diff
+                    ? <div className="flex flex-wrap gap-2">
+                        <Button size="sm" disabled={busy} onClick={() => run(() => applyPaperValueAction(f.plate, diff.field, diff.paper))}>Use the paper&apos;s value</Button>
+                        <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => reviewFlagAction(f.id, x, true))}>Keep Car Inventory&apos;s</Button>
+                      </div>
+                    : <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => reviewFlagAction(f.id, x, true))}>Checked, it is fine</Button>;
+                })()}
               </div>
             ))}
             {f.reviewed.length > 0 && <p className="text-sm text-muted-foreground">{f.reviewed.length} warning{f.reviewed.length === 1 ? "" : "s"} checked by a person. {!readOnly && <button type="button" className="underline underline-offset-2" disabled={busy} onClick={() => run(async () => { let last = { ok: true, message: "The warnings are back." }; for (const x of f.reviewed) last = await reviewFlagAction(f.id, x, false); return last; })}>Show again</button>}</p>}
@@ -170,7 +189,7 @@ function FileControls({ f, busy, readOnly, onSetTypes, run, runNow }: { f: FileV
         <section aria-label="Actions">
           <H>Actions</H>
           <div className="space-y-2">
-            {f.readStatus !== "pending" && <Button variant="outline" className="w-full justify-start" disabled={busy} onClick={() => run(() => rescanFileAction(f.id))}>Scan this photo again</Button>}
+            {isOrcr(f) && f.readStatus !== "pending" && f.readStatus !== "reading" && <Button variant="outline" className="w-full justify-start" disabled={busy} onClick={() => run(() => rescanFileAction(f.id))}>Read this photo again</Button>}
             {confirmRemove
               ? <div className="space-y-2 rounded-lg bg-red-50 p-3 text-sm text-red-900 dark:bg-red-500/10 dark:text-red-200">
                 <p>Take this photo out of the car&apos;s folder? It goes to the Drive trash for 30 days.</p>
@@ -183,23 +202,23 @@ function FileControls({ f, busy, readOnly, onSetTypes, run, runNow }: { f: FileV
   );
 }
 
-/** "What the bot saw": every document the bot found on this photo, in rows that are easy to read, with how sure it was and what it saw wrong with it. */
+/** "What was read": every document found on this photo, in rows that are easy to read, with how sure it was and what it saw wrong with it. */
 function Seen({ f, busy, run, readOnly }: { f: FileView; busy: boolean; run: Run; readOnly: boolean }) {
   const [editing, setEditing] = useState<number | null>(null);
   const dets = f.seen.detections;
   return (
     <section aria-label="What the bot saw">
-      <H>What the bot saw{f.rotation ? ` · turned ${f.rotation}°` : ""}</H>
-      {dets.length === 0 ? <p className="text-sm text-muted-foreground">The bot did not recognise a document on this photo.</p> : (
+      <H>{f.checkedBy ? `Checked by ${f.checkedBy}${f.checkedAt ? `, ${new Date(f.checkedAt).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila" })}` : ""}` : "What was read"}{f.rotation ? ` · turned ${f.rotation}°` : ""}</H>
+      {dets.length === 0 ? <p className="text-sm text-muted-foreground">Nothing was read on this photo.</p> : (
         <div className="space-y-3">
           {dets.map((d, i) => (
             <div key={i} className="space-y-3 rounded-lg border p-3">
               <div className="space-y-1.5">
                 <p className="font-medium">{typeLabel(d.type)}</p>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                {!f.checkedBy && <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="How sure the bot is of the type" aria-valuenow={Math.round(d.confidence * 100)} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-emerald-600" style={{ width: `${Math.round(d.confidence * 100)}%` }} /></div>
                   {Math.round(d.confidence * 100)}% sure of the type
-                </div>
+                </div>}
                 <div className="flex flex-wrap items-center gap-1.5">
                   {d.orKind && <Pill tone="blue">{OR_KIND[d.orKind]}</Pill>}
                   {d.deedKind && <Pill tone="blue">{DEED_KIND[d.deedKind]}</Pill>}
@@ -214,13 +233,13 @@ function Seen({ f, busy, run, readOnly }: { f: FileView; busy: boolean; run: Run
                 </dl>
               )}
               {readOnly ? null : editing === i ? <EditReading d={d} busy={busy} onCancel={() => setEditing(null)} onSave={(patch) => { run(() => editReadingAction(f.id, i, patch)); setEditing(null); }} />
-                : <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(i)}>Correct what the bot read</Button>}
+                : <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(i)}>Correct what was read</Button>}
             </div>
           ))}
         </div>
       )}
       {f.seen.notes && <p className="mt-2 text-sm text-muted-foreground">Bot&apos;s note: {f.seen.notes}</p>}
-      <p className="mt-2 text-xs text-muted-foreground">A number or name the bot could not read in full is left blank, never guessed.</p>
+      <p className="mt-2 text-xs text-muted-foreground">A number or name that could not be read in full is left blank, never guessed.</p>
     </section>
   );
 }

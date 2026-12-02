@@ -3,7 +3,7 @@
 import { TYPE_COLUMN } from "@/lib/docsbible/marks";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronRight, Download, Loader2, Minus, RefreshCw, ScanText, X } from "lucide-react";
+import { Check, ChevronRight, Download, Loader2, Minus, RefreshCw, ScanText, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { Pill } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -38,27 +38,13 @@ export function PapersCard({ approved = false, data, rules, readOnly = false, lo
   /** A change to a car that is already in Sold asks an Admin first; the buttons that ask on their own use runNow. */
   const run = (fn: () => Promise<{ ok: boolean; message: string }>) => confirm(() => runNow(fn));
 
-  /** Reads the waiting photos two at a time (the picture API), or hands them to the bot, which scans them together in the background. */
+  /** Puts the OR and CR that could not be read back in the OCR queue (nothing else is read). */
   async function scan(retryFailed: boolean) {
-    if (data.botMode) {
-      const r = await readNextAction(data.plate, retryFailed);
-      if (r.error) toast.error(r.error); else toast.success("The bot is scanning the photos. The result appears here by itself.");
-      router.refresh();
-      return;
-    }
-    let total = 0, retry = retryFailed;
-    for (let guard = 0; guard < 60; guard++) {
-      setReading(total ? `Reading… ${total} done` : "Reading…");
-      const r = await readNextAction(data.plate, retry);
-      retry = false;
-      total += r.read;
-      router.refresh();
-      if (r.error && !r.waitSeconds) { toast.error(r.error); break; }
-      if (r.waitSeconds) { setReading(`The AI reader needs a short rest… ${total} done so far`); await new Promise((res) => setTimeout(res, r.waitSeconds! * 1000)); continue; }
-      if (r.remaining === 0) break;
-    }
+    setReading("Starting…");
+    const r = await readNextAction(data.plate, retryFailed);
     setReading(null);
-    toast.success(total ? `${total} photo${total === 1 ? "" : "s"} read.` : "Nothing to read.");
+    if (r.error) toast.error(r.error); else toast.success(r.remaining ? "The OR and CR are read in a moment; you are then asked to check them." : "Nothing is waiting to be read.");
+    router.refresh();
   }
 
   const chosen = data.caseSource === "manual";
@@ -68,7 +54,10 @@ export function PapersCard({ approved = false, data, rules, readOnly = false, lo
   const others = data.files.filter((f) => !used.has(f.id));
   const inFolder = data.items.filter((i) => i.stage === "available" && !i.optional && i.present).length, needed = data.items.filter((i) => i.stage === "available" && !i.optional).length;
   const unchecked = !data.scanned || data.pending > 0 || data.scanning;
-  const label = data.scanning ? "The bot is scanning…" : reading ?? (data.pending ? `${data.botMode ? "Scan" : "Read"} ${data.pending} photo${data.pending === 1 ? "" : "s"}` : data.failed ? `Scan ${data.failed} again` : "All scanned");
+  const label = reading ?? `Read ${data.failed} again`;
+  // the OR and CR waiting for a person to check what was read, and the photos nobody has said anything about yet
+  const toCheck = data.files.filter((f) => f.readStatus === "to_check");
+  const unnamed = data.files.filter((f) => f.readStatus === "pending" && !f.manual);
   const flagCount = (ids: string[]) => ids.reduce((n, id) => n + (byId.get(id)?.flags.length ?? 0), 0);
   // the IN documents only: the after-sale papers are on the OUT documents tab (one with a warning still shows here, so Buying can settle it)
   const outWarned = data.items.filter((i) => i.stage === "sold" && flagCount(i.fileIds) > 0);
@@ -110,7 +99,7 @@ export function PapersCard({ approved = false, data, rules, readOnly = false, lo
           {!readOnly && <>
             <UploadButton plate={data.plate} />
             <Button size="sm" variant="outline" disabled={busy || !!reading || data.scanning} onClick={() => run(() => rescanAction(data.plate))}><RefreshCw /> Look for new files</Button>
-            <Button size="sm" disabled={busy || !!reading || !rules.scan.allowed} onClick={() => scan(data.pending === 0)}>{reading || data.scanning ? <Loader2 className="animate-spin" /> : <ScanText />}{label}</Button>
+            {data.failed > 0 && <Button size="sm" disabled={busy || !!reading || !rules.scan.allowed} onClick={() => scan(true)}>{reading ? <Loader2 className="animate-spin" /> : <ScanText />}{label}</Button>}
           </>}
           </span>
         </CardTitle>
@@ -119,13 +108,25 @@ export function PapersCard({ approved = false, data, rules, readOnly = false, lo
         {!readOnly && !rules.scan.allowed && rules.scan.reason && data.files.length > 0 && <p className="text-xs text-muted-foreground">{rules.scan.reason}</p>}
       </CardHeader>
       <CardContent className="space-y-4">
+        {toCheck.length > 0 && (
+          <div className="flex flex-col gap-2 rounded-lg border-2 border-primary/30 bg-primary/5 p-3 text-sm sm:flex-row sm:items-center">
+            <p className="flex min-w-0 flex-1 items-start gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /><span><b className="font-medium">{toCheck.length} {toCheck.length === 1 ? "paper is" : "papers are"} waiting to be checked.</b> The details were read from the {toCheck.length === 1 ? "photo" : "photos"}: check them against the paper.</span></p>
+            {!readOnly && <Button size="sm" onClick={() => setOpen(`file:${toCheck[0].id}`)}>Check now</Button>}
+          </div>
+        )}
+        {unnamed.length > 0 && !readOnly && (
+          <div className="flex flex-col gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950 sm:flex-row sm:items-center dark:bg-amber-500/10 dark:text-amber-100">
+            <p className="min-w-0 flex-1"><b className="font-medium">{unnamed.length} new {unnamed.length === 1 ? "photo" : "photos"}</b> came in without a type (from DocsBot or the Drive folder). Say what each one is.</p>
+            <Button size="sm" variant="outline" onClick={() => setOpen(`file:${unnamed[0].id}`)}>Say what it is</Button>
+          </div>
+        )}
         <div className={`flex flex-col gap-3 rounded-lg p-3 text-sm sm:flex-row sm:flex-wrap sm:items-center ${chosen ? "bg-muted" : "bg-amber-50 text-amber-950 dark:bg-amber-500/10 dark:text-amber-100"}`}>
           <label className="flex items-center gap-2 font-medium">Seller type
             <NativeSelect aria-label="Seller type" className="w-full sm:w-44" value={chosen ? data.caseType : ""} disabled={busy || readOnly || locked} onChange={(e) => choose(e.target.value)}>
               {!chosen && <option value="" disabled>Choose…</option>}
               {(chosen && !CHOOSABLE_CASES.includes(data.caseType) ? [data.caseType, ...CHOOSABLE_CASES] : CHOOSABLE_CASES).map((c) => <option key={c} value={c}>{CASE_LABELS[c]}</option>)}
             </NativeSelect></label>
-          <p className="min-w-0 text-xs sm:flex-1">{data.scanned && data.pending === 0 ? <>The bot suggests <b>{CASE_LABELS[data.suggestedCase]}</b>: {data.caseReason}</> : "The bot suggests one after the scan."}{!chosen && " It decides which papers the car needs: choose it before approving."}</p>
+          <p className="min-w-0 text-xs sm:flex-1">{data.scanned && data.pending === 0 ? <>MAD suggests <b>{CASE_LABELS[data.suggestedCase]}</b>: {data.caseReason}</> : "MAD suggests one once the papers are in."}{!chosen && " It decides which papers the car needs: choose it before approving."}</p>
           {!readOnly && data.scanned && data.pending === 0 && (!chosen || data.caseType !== data.suggestedCase) && <Button size="sm" variant="outline" disabled={busy} onClick={() => choose(data.suggestedCase)}>Use {CASE_LABELS[data.suggestedCase]}</Button>}
         </div>
         {data.files.length === 0 && data.items.length === 0 ? <p className="text-sm text-muted-foreground">{data.scanned ? <>No photos in this folder yet. Use <b>Add documents</b>.</> : "Looking at the folder…"}</p> : (
@@ -139,7 +140,7 @@ export function PapersCard({ approved = false, data, rules, readOnly = false, lo
             {others.length > 0 && (
               <div className="space-y-1.5">
                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Other photos</p>
-                <ul className="divide-y rounded-lg ring-1 ring-foreground/10">{others.map((f) => row(`file:${f.id}`, f.name, null, [f.id], f.readStatus === "pending" ? "Not read yet" : f.readStatus === "failed" ? "Could not read" : f.readStatus === "unreadable" ? "Too unclear" : f.types.length === 0 ? "Nothing recognised" : f.types.map(typeLabel).join(", ")))}</ul>
+                <ul className="divide-y rounded-lg ring-1 ring-foreground/10">{others.map((f) => row(`file:${f.id}`, f.name, null, [f.id], f.readStatus === "pending" && !f.manual ? "Say what this is" : f.readStatus === "pending" || f.readStatus === "reading" ? "Being read…" : f.readStatus === "to_check" ? "Waiting to be checked" : f.readStatus === "failed" ? "Could not read" : f.readStatus === "unreadable" ? "Too unclear" : f.types.length === 0 ? "Nothing recognised" : f.types.map(typeLabel).join(", ")))}</ul>
               </div>
             )}
           </>
@@ -156,7 +157,7 @@ export function PapersCard({ approved = false, data, rules, readOnly = false, lo
       <PaperViewer
         open={open !== null && (selectedItem !== null || selectedFiles.length > 0)} onOpenChange={(o) => !o && setOpen(null)}
         title={selectedItem ? selectedItem.label : selectedFiles[0]?.name ?? ""}
-        description={selectedItem ? (selectedItem.present ? "The photo of this paper, what the bot read, and what you can change." : "This paper is not in the folder yet.") : "The photo and what the bot read."}
+        description={selectedItem ? (selectedItem.present ? "The photo of this paper, what was read, and what you can change." : "This paper is not in the folder yet.") : "The photo and what was read."}
         files={selectedFiles} busy={busy || data.scanning} readOnly={readOnly || locked} run={run} runNow={runNow}
         onSetTypes={(id, types) => run(() => setFileTypesAction(id, types))}
         intro={<>
