@@ -421,7 +421,7 @@ git commit -m "OCR queue: one OR/CR at a time, then the uploader is asked to che
 
 **Files:**
 - Create: `src/lib/docs/ocr/confirm.ts`, `src/lib/docs/ocr/car-record.ts`
-- Modify: `src/app/(app)/documents/actions.ts` (`confirmOrcrAction`, `usePaperValueAction`)
+- Modify: `src/app/(app)/documents/actions.ts` (`confirmOrcrAction`, `applyPaperValueAction`)
 - Test: `tests/ocr-confirm.test.ts`
 
 **Interfaces:**
@@ -432,8 +432,8 @@ git commit -m "OCR queue: one OR/CR at a time, then the uploader is asked to che
   - `CAR_COLUMN: Partial<Record<OrcrField, string>>` = make→`make`, series→`model_variant`, yearModel→`year_model`, color→`color`, bodyType→`body_type`, fuel→`fuel`, chassisNo→`chassis_no`, motorNo→`engine_no`, ownerName→`reg_owner_name`, validUntil→`or_expiry` (plate is never written: it is the car's identity).
   - `carRecordOf(admin, plate): Promise<{ id: string; values: Record<string, string | null> } | null>`: the car's `docs_units` row for this plate, not archived, newest.
   - `fillEmptyCarFields(admin, plate, values, actor): Promise<string[]>`: writes only columns that are empty, only values that fit the car record's own standards (`checkDetails` / `checkYear` etc.; a value that doesn't fit is left for a person), with `updated_by: actor`, `last_change_source: "orcr"` (the history trigger records it). Returns the columns filled. No record → `[]`.
-  - `usePaperValue(plate, field: OrcrField, value: string, actor, deps): Promise<void>`: overwrites one `CAR_COLUMN` with the paper's value (same standards check, `last_change_source: "orcr"`), then `recompute`.
-  - Actions: `confirmOrcrAction(fileId, input)` and `usePaperValueAction(plate, field, value)`, zod-validated, allowed for `editsPapers(role)` (and `editsTransfer(role)` for transfer files).
+  - `applyPaperValue(plate, field: OrcrField, value: string, actor, deps): Promise<void>`: overwrites one `CAR_COLUMN` with the paper's value (same standards check, `last_change_source: "orcr"`), then `recompute`.
+  - Actions: `confirmOrcrAction(fileId, input)` and `applyPaperValueAction(plate, field, value)`, zod-validated, allowed for `editsPapers(role)` (and `editsTransfer(role)` for transfer files).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -445,7 +445,7 @@ git commit -m "OCR queue: one OR/CR at a time, then the uploader is asked to che
 - `confirms when the car has no record`: no `docs_units` row → `ok: true`, no record update.
 - `logs what the person changed`: OCR `motorNo: "P4AT000000I"`, confirmed `"P4AT0000001"` → the audit entry lists that change.
 - `flags a transfer CR whose new owner is not the buyer`: transfer `to_check` CR, `ownerName: "PEDRO SANTOS"`, sale buyer `"JUAN DELA CRUZ"` → row `flags` has the new-owner text; no car record update.
-- `writes the paper's value when asked`: `usePaperValue(plate, "color", "COOL WHITE", ...)` → `color` updated with `last_change_source: "orcr"`.
+- `writes the paper's value when asked`: `applyPaperValue(plate, "color", "COOL WHITE", ...)` → `color` updated with `last_change_source: "orcr"`.
 
 - [ ] **Step 2: Run them to see them fail**
 
@@ -522,7 +522,7 @@ git commit -m "OR/CR compare: differences with Car Inventory and between the OR 
 - Modify: `src/app/(app)/documents/[plate]/paper-viewer.tsx`, `src/app/(app)/documents/[plate]/files-card.tsx`, `src/app/(app)/documents/[plate]/stage-panel.tsx` (transfer papers), `src/lib/page-notes.ts` (the car page's note: papers are picked at upload; the OR and CR are checked)
 
 **Interfaces:**
-- Consumes: `confirmOrcrAction`, `usePaperValueAction` (Task 9); `CR_FIELDS`, `OR_FIELDS`, `REQUIRED`, `orcrLabel`, `checkOrcrValue` (Task 4); `FileResult.differences` (Task 10); `reviewFlagAction` (exists).
+- Consumes: `confirmOrcrAction`, `applyPaperValueAction` (Task 9); `CR_FIELDS`, `OR_FIELDS`, `REQUIRED`, `orcrLabel`, `checkOrcrValue` (Task 4); `FileResult.differences` (Task 10); `reviewFlagAction` (exists).
 - Produces: `OrcrCheck({ fileId, kind, ocr, copy, onDone }: { fileId: string; kind: OrcrKind; ocr: { values: Partial<Record<OrcrField, string>>; unsure: OrcrField[]; unavailable?: boolean }; copy: "original" | "photocopy" | null; onDone: () => void })`.
 
 - [ ] **Step 1: Build `OrcrCheck`**
@@ -531,7 +531,7 @@ One box per field of the kind (house `Input` + `Label`), filled from `ocr.values
 
 - [ ] **Step 2: Use it**
 
-In `PaperViewer`: an OR/CR file `to_check` shows `OrcrCheck` in place of "What the bot saw"; `reading` shows "Reading the paper…"; a checked one shows its values with "Checked by <name>, <date>". In `files-card.tsx`: a line at the top "N papers waiting to be checked" with **Check now** (opens the viewer on the first), and the "Say what this is" list for pending files with no type (the existing picker). Each difference warning gets two buttons: **Use the paper's value** (`usePaperValueAction`) and **Keep Car Inventory's** (`reviewFlagAction(..., accept: true)`). Same in `stage-panel.tsx` for the transfer OR/CR.
+In `PaperViewer`: an OR/CR file `to_check` shows `OrcrCheck` in place of "What the bot saw"; `reading` shows "Reading the paper…"; a checked one shows its values with "Checked by <name>, <date>". In `files-card.tsx`: a line at the top "N papers waiting to be checked" with **Check now** (opens the viewer on the first), and the "Say what this is" list for pending files with no type (the existing picker). Each difference warning gets two buttons: **Use the paper's value** (`applyPaperValueAction`) and **Keep Car Inventory's** (`reviewFlagAction(..., accept: true)`). Same in `stage-panel.tsx` for the transfer OR/CR.
 
 - [ ] **Step 3: Type check and lint**
 

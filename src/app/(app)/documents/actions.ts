@@ -5,11 +5,13 @@ import { after } from "next/server";
 import { autoSoldSheetQuietly } from "@/lib/soldinfo/auto";
 import { z } from "zod";
 import { requireModule, requireModuleFor, requireAdmin, requireAnyModule } from "@/lib/auth";
-import { approvesOut, isAdmin, movesToSold, type Role } from "@/lib/roles";
+import { approvesOut, editsPapers, editsTransfer, isAdmin, movesToSold, type Role } from "@/lib/roles";
 import { deleteArchiveFile } from "@/lib/docs/archive";
 import { removeFile, resetFile, editReading, reviewFlag, chooseFolder, defaultDocsDeps, docsErrorText, linkFolder, previewCarFolder, type FolderPreview, moveToSold, readPending, refreshFolders, scanFolder, setCase, setFileTypes, type MoveResult, type ReadProgress } from "@/lib/docs/service";
 import { CASES, CHOOSABLE, type CaseType, type DocType } from "@/lib/docs/types";
 import { runOcrQueue, tellUntyped } from "@/lib/docs/ocr/queue";
+import { confirmOrcr, applyPaperValue } from "@/lib/docs/ocr/confirm";
+import { CR_FIELDS, OR_FIELDS, type OrcrField } from "@/lib/docs/ocr/fields";
 import { approveStage, loadStageApprovals, withdrawStage } from "@/lib/docs/stage-approval";
 import { isTransferTag } from "@/lib/docs/transfer-papers";
 import { outCheck, transferCheck } from "@/lib/docs/stage-checks";
@@ -202,6 +204,46 @@ export async function reviewFlagAction(fileId: string, flag: string, accept: boo
     await reviewFlag(id.data, flag, !!accept, user.id);
     revalidatePath("/documents", "layout");
     return { ok: true as const, message: accept ? "Marked as checked." : "The warning is back." };
+  }, (message) => ({ ok: false as const, message }));
+}
+
+const ORCR_FIELDS = [...new Set([...CR_FIELDS, ...OR_FIELDS])] as [OrcrField, ...OrcrField[]];
+const confirmSchema = z.object({
+  values: z.partialRecord(z.enum(ORCR_FIELDS), z.string().max(120)),
+  asPrinted: z.array(z.enum(ORCR_FIELDS)).max(ORCR_FIELDS.length),
+  copy: z.enum(["original", "photocopy"]),
+});
+
+/** A person checked the details read from an OR or CR against the paper and confirms them (Buying, Documentation; the transfer's: Documentation). */
+export async function confirmOrcrAction(fileId: string, input: unknown): Promise<Done & { fields?: Partial<Record<OrcrField, string>> }> {
+  const user = await requireFileModule(fileId);
+  const id = z.uuid().safeParse(fileId);
+  const body = confirmSchema.safeParse(input);
+  if (!id.success || !body.success) return { ok: false, message: "Bad request." };
+  const { data: file } = await createAdminClient().from("folder_files").select("plate_no, stage").eq("id", id.data).maybeSingle();
+  if (!file) return { ok: false, message: "That paper was not found." };
+  if (!(file.stage === "transfer" ? editsTransfer(user.role) : editsPapers(user.role))) return { ok: false, message: "Buying and Documentation check the OR and CR." };
+  return guard<Done & { fields?: Partial<Record<OrcrField, string>> }>(async () => {
+    const r = await confirmOrcr(id.data, body.data, user.id);
+    if (!r.ok) return { ok: false as const, message: r.error ?? "Some boxes need a look.", fields: r.fields };
+    revalidatePath(`/documents/${file.plate_no}`);
+    revalidatePath("/cars");
+    return { ok: true as const, message: "Checked. Thank you." };
+  }, (message) => ({ ok: false as const, message }));
+}
+
+/** "Use the paper's value": Car Inventory takes the confirmed OR/CR value for one box (Buying, Documentation). */
+export async function applyPaperValueAction(plate: string, field: string, value: string): Promise<Done> {
+  const user = await requireModule("documents");
+  const p = plateSchema.safeParse(plate);
+  const f = z.enum(ORCR_FIELDS).safeParse(field);
+  if (!p.success || !f.success || typeof value !== "string" || value.length > 120) return { ok: false, message: "Bad request." };
+  if (!editsPapers(user.role)) return { ok: false, message: "Buying and Documentation settle the differences." };
+  return guard<Done>(async () => {
+    await applyPaperValue(normalizePlate(p.data), f.data, value, user.id);
+    revalidatePath(`/documents/${normalizePlate(p.data)}`);
+    revalidatePath("/cars");
+    return { ok: true as const, message: "Car Inventory now has the paper's value." };
   }, (message) => ({ ok: false as const, message }));
 }
 

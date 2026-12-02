@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { confirmOrcr, applyPaperValue, type ConfirmInput } from "@/lib/docs/ocr/confirm";
+import { fakeDb, fileRow, folderRow } from "./fake-db";
+
+// A person checks the details OCR read on an OR or CR. Only then do they count: empty Car Inventory boxes are filled, nothing typed is overwritten.
+const ocrValues = { make: "FORD", series: "RANGER DBL 2.2L", yearModel: "2017", chassisNo: "MNCUMFF80HW000001", motorNo: "P4AT000000I", ownerName: "JUAN P DELA CRUZ" };
+const crToCheck = (r: Record<string, unknown> = {}) => fileRow({ id: "cr-1", read_status: "to_check", read_by: "ocr", doc_types: ["certificate_of_registration"], doc_types_source: "manual", details: { detections: [], ocr: { layout: "cr_old", values: ocrValues, unsure: [] } }, ...r });
+const car = (r: Record<string, unknown> = {}) => ({ id: "unit-1", plate_no: "ZZT4821", archived_at: null, created_at: "2026-11-01T00:00:00Z", make: "FORD", model_variant: null, year_model: "17", color: "WHITE", body_type: null, fuel: null, chassis_no: null, engine_no: null, reg_owner_name: null, or_expiry: null, ...r });
+const confirmed: ConfirmInput = { values: { ...ocrValues, motorNo: "P4AT0000001" }, asPrinted: [], copy: "original" };
+
+function setup(files: Record<string, unknown>[], units: Record<string, unknown>[] = [car()], sales: Record<string, unknown>[] = []) {
+  const db = fakeDb({ unit_folders: [folderRow()], folder_files: files, docs_units: units, car_sales: sales, audit_logs: [] });
+  return { db, deps: { admin: db.admin } };
+}
+const file = (db: ReturnType<typeof fakeDb>) => db.tables.folder_files[0];
+const unitWrites = (db: ReturnType<typeof fakeDb>) => db.log.filter((l) => l.table === "docs_units");
+
+describe("confirming an OR/CR", () => {
+  it("confirms a CR and fills the empty boxes", async () => {
+    const { db, deps } = setup([crToCheck()]);
+    expect(await confirmOrcr("cr-1", confirmed, "user-2", deps)).toEqual({ ok: true });
+    expect(file(db)).toMatchObject({ read_status: "done", read_by: "person", checked_by: "user-2", copy_chosen: "original" });
+    expect(file(db).checked_at).toBeTruthy();
+    const det = (file(db).details as { detections: Record<string, unknown>[] }).detections[0];
+    expect(det).toMatchObject({ type: "certificate_of_registration", chassisNo: "MNCUMFF80HW000001", motorNo: "P4AT0000001", copy: "original" });
+    const w = unitWrites(db);
+    expect(w).toHaveLength(1);
+    expect(w[0].patch).toMatchObject({ chassis_no: "MNCUMFF80HW000001", engine_no: "P4AT0000001", model_variant: "RANGER DBL 2.2L", reg_owner_name: "JUAN P DELA CRUZ", updated_by: "user-2", last_change_source: "orcr" });
+    expect(w[0].patch).not.toHaveProperty("color");
+    expect(w[0].patch).not.toHaveProperty("make");
+    expect(w[0].patch).not.toHaveProperty("year_model");
+  });
+
+  it("refuses a missing required box", async () => {
+    const { db, deps } = setup([crToCheck()]);
+    const { chassisNo: _gone, ...rest } = confirmed.values; void _gone;
+    const r = await confirmOrcr("cr-1", { ...confirmed, values: rest }, "user-2", deps);
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.fields?.chassisNo).toBeTruthy();
+    expect(file(db).read_status).toBe("to_check");
+    expect(unitWrites(db)).toHaveLength(0);
+  });
+
+  it("refuses a value that breaks the format unless ticked", async () => {
+    const odd = { ...confirmed, values: { ...confirmed.values, chassisNo: "MNCUMFF80HW00001" } };
+    const a = setup([crToCheck()]);
+    const r = await confirmOrcr("cr-1", odd, "user-2", a.deps);
+    expect(r.ok === false && r.fields?.chassisNo).toBeTruthy();
+    const b = setup([crToCheck()]);
+    expect(await confirmOrcr("cr-1", { ...odd, asPrinted: ["chassisNo"] }, "user-2", b.deps)).toEqual({ ok: true });
+    expect((file(b.db).details as { detections: Record<string, unknown>[] }).detections[0].chassisNo).toBe("MNCUMFF80HW00001");
+    expect(unitWrites(b.db)[0].patch).not.toHaveProperty("chassis_no");
+  });
+
+  it("refuses a second confirm", async () => {
+    const { db, deps } = setup([crToCheck({ read_status: "done", read_by: "person" })]);
+    expect(await confirmOrcr("cr-1", confirmed, "user-2", deps)).toEqual({ ok: false, error: "Someone already checked this paper." });
+    expect(db.log.filter((l) => l.table === "folder_files")).toHaveLength(0);
+  });
+
+  it("confirms when the car has no record", async () => {
+    const { db, deps } = setup([crToCheck()], []);
+    expect(await confirmOrcr("cr-1", confirmed, "user-2", deps)).toEqual({ ok: true });
+    expect(unitWrites(db)).toHaveLength(0);
+  });
+
+  it("logs what the person changed", async () => {
+    const { db, deps } = setup([crToCheck()]);
+    await confirmOrcr("cr-1", confirmed, "user-2", deps);
+    const entry = db.tables.audit_logs.find((a) => a.action === "docs.check_orcr")!;
+    expect(entry.actor_id).toBe("user-2");
+    expect((entry.after as { changed: unknown[] }).changed).toEqual([{ field: "motorNo", ocr: "P4AT000000I", confirmed: "P4AT0000001" }]);
+  });
+
+  it("flags a transfer CR whose new owner is not the buyer", async () => {
+    const t = crToCheck({ archive: "transfer", archive_tag: "CR", stage: "transfer", doc_types: [], doc_types_source: "auto" });
+    const { db, deps } = setup([t], [car()], [{ id: "sale-1", plate_no: "ZZT4821", buyer: "PEDRO SANTOS", stage: "sold", is_reference: false, sold_on: "2026-11-20" }]);
+    expect(await confirmOrcr("cr-1", confirmed, "user-2", deps)).toEqual({ ok: true });
+    expect(file(db).flags).toEqual(["The new owner on the CR is JUAN P DELA CRUZ, but the buyer is PEDRO SANTOS."]);
+    expect(unitWrites(db)).toHaveLength(0);
+  });
+
+  it("writes the paper's value when asked", async () => {
+    const { db, deps } = setup([]);
+    await applyPaperValue("ZZT4821", "color", "cool white", "user-2", deps);
+    expect(unitWrites(db)[0].patch).toMatchObject({ color: "COOL WHITE", last_change_source: "orcr", updated_by: "user-2" });
+  });
+});
