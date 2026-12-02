@@ -132,9 +132,13 @@ export function tidyOf(key: FieldKey, stored: string | null | undefined): { fits
   return { fits: false, suggestion: c.value, reason: `Written ${std.hint ? "the standard way" : "differently"}.` };
 }
 
-/** A plate as it is written everywhere: capitals, three letters then a space then the digits (NKF 4771). Any other shape is only tidied (capitals, one space). */
+/**
+ * A plate as it is written everywhere: capitals, letters then digits, no space or dash (owner, 2 Dec 2026): NKF4771 (a plate today),
+ * ABC123 (an older car), AB1234 (a conduction sticker, while the car has no plate yet). Any other shape is written the same way and left for a person to check.
+ */
 export function formatPlate(raw: unknown): string {
-  const t = squash(raw).toUpperCase().replace(/[^A-Z0-9 ]/g, "");
-  const m = /^([A-Z]{3})\s?(\d{3,4})$/.exec(t);
-  return m ? `${m[1]} ${m[2]}` : t;
+  return squash(raw).toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
+
+/** The three shapes a plate comes in: XXX1234, XXX123 (older cars) and XX1234 (a conduction sticker). */
+export const isStandardPlate = (plate: string): boolean => /^([A-Z]{3}\d{3,4}|[A-Z]{2}\d{4})$/.test(plate);

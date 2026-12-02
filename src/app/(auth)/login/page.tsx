@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { Camera, FileText, Wrench } from "lucide-react";
 import { FormField } from "@/components/shared/form-field";
-import { Brand } from "@/components/layout/brand";
+import { Brand, PoweredBy } from "@/components/layout/brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { loginSchema } from "@/lib/forms";
@@ -104,6 +104,7 @@ export default function LoginPage() {
               {pending ? "Logging in…" : "Log in"}
             </Button>
           </form>
+          <PoweredBy className="justify-center" />
         </div>
       </section>
     </main>

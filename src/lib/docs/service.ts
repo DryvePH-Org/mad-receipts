@@ -80,7 +80,7 @@ const folderFields = (f: DriveFolder) => ({ folder_id: f.id, folder_name: f.name
 export async function linkFolder(plateDisplay: string, dealId: string | null, deps: DocsDeps = defaultDocsDeps()): Promise<"linked" | "none" | "several"> {
   const plate = normalizePlate(plateDisplay);
   const found = await deps.bridge.findFolder(plate);
-  const row = { plate_no: plate, plate_display: plateDisplay.trim().toUpperCase(), ...(dealId ? { deal_id: dealId } : {}) };
+  const row = { plate_no: plate, plate_display: plate, ...(dealId ? { deal_id: dealId } : {}) };
   if (found.length === 1) {
     const { error } = await deps.admin.from("unit_folders").upsert({ ...row, ...folderFields(found[0]), match_status: "linked", candidates: [] }, { onConflict: "plate_no" });
     if (error) throw new Error(`Could not save the folder link: ${error.message}`);
@@ -121,7 +121,7 @@ const noUnit: UnitLookup = async () => null;
 /** What adding documents for this plate would do, without changing anything. */
 export async function previewCarFolder(plateInput: string, deps: DocsDeps = defaultDocsDeps(), unitOf: UnitLookup = noUnit): Promise<FolderPreview> {
   const plate = normalizePlate(plateInput);
-  if (!PLATE_INPUT.test(plate)) return { state: "invalid", message: "Type the whole plate number, like NKF 4771." };
+  if (!PLATE_INPUT.test(plate)) return { state: "invalid", message: "Type the whole plate number, like NKF4771." };
   const display = plateInput.trim().toUpperCase().replace(/\s+/g, "");
   const unit = await unitOf(plate).catch(() => null);
   const { data: row } = await deps.admin.from("unit_folders").select("*").eq("plate_no", plate).maybeSingle();
@@ -141,7 +141,7 @@ export async function previewCarFolder(plateInput: string, deps: DocsDeps = defa
  */
 export async function ensureCarFolder(plateInput: string, deps: DocsDeps = defaultDocsDeps(), unitOf: UnitLookup = noUnit): Promise<CarFolder> {
   const plate = normalizePlate(plateInput);
-  if (!PLATE_INPUT.test(plate)) throw new Error("Type the whole plate number, like NKF 4771.");
+  if (!PLATE_INPUT.test(plate)) throw new Error("Type the whole plate number, like NKF4771.");
   const display = plateInput.trim().toUpperCase().replace(/\s+/g, "");
   const unit = await unitOf(plate).catch(() => null);
   const { data: row } = await deps.admin.from("unit_folders").select("*").eq("plate_no", plate).maybeSingle();

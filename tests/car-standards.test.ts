@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkBody, checkFuel, checkMileage, checkSpareKey, checkTrans, checkWords, checkYear, FIELD_BY_KEY, formatPlate, tidyOf } from "@/lib/cars/standards";
+import { checkBody, checkFuel, checkMileage, checkSpareKey, checkTrans, checkWords, checkYear, FIELD_BY_KEY, formatPlate, isStandardPlate, tidyOf } from "@/lib/cars/standards";
 import { findTidy, type TidyRow } from "@/lib/cars/tidy";
 import { checkEdit, COLUMN_BY_KEY, canEditColumn } from "@/lib/docsbible/grid";
 
@@ -66,10 +66,14 @@ describe("the company\'s words for a car", () => {
     expect(checkYear("abc")).toEqual({ ok: false, error: "Type the model year like 2019." });
   });
   it("a plate is written NKF 4771: capitals, three letters, a space, the digits", () => {
-    for (const typed of ["nkf4771", "NKF 4771", " nkf  4771 ", "nkf-4771"]) expect(formatPlate(typed), typed).toBe("NKF 4771");
-    expect(formatPlate("zzt 7010")).toBe("ZZT 7010");
-    expect(formatPlate("ab 12")).toBe("AB 12"); // another shape is only tidied
+    for (const typed of ["nkf4771", "NKF 4771", " nkf  4771 ", "nkf-4771"]) expect(formatPlate(typed), typed).toBe("NKF4771");
+    expect(formatPlate("zzt 7010")).toBe("ZZT7010");
+    expect(formatPlate("abc 123")).toBe("ABC123"); // an older car
+    expect(formatPlate("ab-1234")).toBe("AB1234"); // a conduction sticker
+    expect(formatPlate("ab 12")).toBe("AB12"); // another shape is written the same way, for a person to check
     expect(formatPlate("")).toBe("");
+    for (const p of ["NKF4771", "ABC123", "AB1234"]) expect(isStandardPlate(p), p).toBe(true);
+    for (const p of ["NKF 4771", "AB12", "136604", "KG847B"]) expect(isStandardPlate(p), p).toBe(false);
   });
 });
 

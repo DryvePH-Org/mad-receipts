@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogOut, Send } from "lucide-react";
-import { Brand } from "@/components/layout/brand";
+import { Brand, PoweredBy } from "@/components/layout/brand";
 import { InstallButton } from "@/components/pwa/install-button";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Badge } from "@/components/ui/badge";
@@ -40,7 +40,7 @@ function ActiveView(props: Props) {
 function View({ role, modules, name, badges = {}, pathname }: Props & { pathname: string | null }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 shrink-0 items-center px-5">
+      <div className="flex h-16 shrink-0 items-center border-b px-5">
         <Brand />
       </div>
 
@@ -96,6 +96,7 @@ function View({ role, modules, name, badges = {}, pathname }: Props & { pathname
             </form>
           </div>
         </div>
+        <PoweredBy className="justify-center pt-1" />
       </div>
     </div>
   );

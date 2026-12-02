@@ -35,7 +35,7 @@ export type AddUnitResult = { ok: true; id: string; plate: string } | { ok: fals
  */
 export async function addUnit(plateTyped: string, details: UnitDetailsInput, actor: string, secondArrival: boolean, required: readonly { key: keyof UnitDetailsInput; label: string }[] = REQUIRED_DETAILS): Promise<AddUnitResult> {
   const key = plateKey(plateTyped);
-  if (key.length < 5) return { ok: false, message: "Type the whole plate number, like NKF 4771." };
+  if (key.length < 5) return { ok: false, message: "Type the whole plate number, like NKF4771." };
   const checked = checkNewUnit(details, manilaToday(), required);
   if (!checked.ok) return { ok: false, message: "Some details are missing or wrong.", errors: checked.errors };
   const status = await unitStatus(key);

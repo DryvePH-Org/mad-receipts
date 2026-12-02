@@ -26,7 +26,7 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
 
       <div className="lg:pl-64 print:pl-0">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b bg-background/95 px-4 backdrop-blur sm:px-6 lg:hidden print:hidden">
-          <Brand tagline={false} />
+          <Brand mark />
           <div className="flex min-w-0 items-center gap-1">
             <span className="max-w-32 truncate text-sm font-medium sm:max-w-48">{name}</span>
             <Badge variant={isAdmin(user.role) ? "default" : "secondary"}>{ROLE_LABELS[user.role]}</Badge>

@@ -10,7 +10,7 @@ describe("car scan: a reading becomes form values", () => {
   it("maps the LTO MV Inquiry sample through the standards", () => {
     const { values, unread } = scanToForm(mvInquiry);
     expect(values).toEqual({
-      plate: "NBD 2426", make: "NISSAN", model_variant: "TERRA 2.5L EL M", year_model: "2019", color: "FIERY RED", body_type: "SUV", fuel: "DIESEL",
+      plate: "NBD2426", make: "NISSAN", model_variant: "TERRA 2.5L EL M", year_model: "2019", color: "FIERY RED", body_type: "SUV", fuel: "DIESEL",
       encumbrance: "PHILIPPNE BUSINESS BANK",
     });
     expect(unread).toEqual([]);

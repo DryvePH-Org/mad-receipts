@@ -40,7 +40,7 @@ export function PrintEditor({ company, print, onSave, today }: { company: Compan
   // a sample receipt, so the preview shows every part of the paper
   const sample = useMemo(() => ({
     ...emptyForm(DEFAULT_SETTINGS as never, today), receiptNo: "2556", date: today, receivedFrom: "Jose Rizal", address: "16 San Fernando, Kapitolyo, Pasig City", contact: "09173216078",
-    kind: "earnest" as const, cash: "50,000", price: "500000", units: [{ makeType: "2021 Honda Civic", plate: "NKF 4771", color: "Black" }], dueMode: "text" as const, dueText: "Upon release of OR/CR",
+    kind: "earnest" as const, cash: "50,000", price: "500000", units: [{ makeType: "2021 Honda Civic", plate: "NKF4771", color: "Black" }], dueMode: "text" as const, dueText: "Upon release of OR/CR",
   }), [today]);
 
   const wrap = useRef<HTMLDivElement>(null);

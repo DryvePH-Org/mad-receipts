@@ -47,7 +47,7 @@ function ItemRow({ item }: { item: SyncRow }) {
           {item.field === "unmatched" && <Button size="sm" disabled={pending} onClick={() => run("add")}>{pending && <Loader2 className="animate-spin" />} Add this car to MAD</Button>}
           {item.field === "unmatched" && (
             <span className="flex items-center gap-1.5">
-              <Input value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())} placeholder="Right plate, e.g. NKF 4771" aria-label="The right plate" className="h-8 w-48" />
+              <Input value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())} placeholder="Right plate, e.g. NKF4771" aria-label="The right plate" className="h-8 w-48" />
               <Button size="sm" variant="outline" disabled={pending || plate.replace(/[^A-Za-z0-9]/g, "").length < 5} onClick={() => run("plate")}>Link to this plate</Button>
             </span>
           )}
