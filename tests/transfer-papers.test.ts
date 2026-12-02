@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guessPaper, isTransferTag, placeFiles, transferProgress } from "@/lib/docs/transfer-papers";
+import { guessPaper, isTransferTag, placeFiles, transferCounts, transferProgress } from "@/lib/docs/transfer-papers";
 
 describe("the papers for the new owner", () => {
   it("knows the paper from a file name, and says nothing for a phone photo", () => {
@@ -27,3 +27,12 @@ describe("the papers for the new owner", () => {
     expect(isTransferTag("Deed")).toBe(false);
   });
 });
+
+describe("what is still open on the papers back from the transfer", () => {
+  it("counts a new OR/CR being read as waiting, and one to check (or with a warning) as to check", () => {
+    const f = (read_status: string, flags: string[] = []) => ({ read_status, flags });
+    expect(transferCounts([f("pending"), f("reading"), f("to_check"), f("failed"), f("done", ["The new owner on the CR is A, but the buyer is B."]), f("done")]))
+      .toEqual({ pending: 2, failed: 1, flagged: 2 });
+  });
+});
+

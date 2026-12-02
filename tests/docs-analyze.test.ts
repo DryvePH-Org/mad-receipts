@@ -399,4 +399,11 @@ describe("the checked OR and CR against Car Inventory", () => {
     const a = analyze([file([det("official_receipt", { color: "COOL WHITE" })])], at, deal);
     expect(a.files[0].differences).toEqual([]);
   });
+  it("compares the OR's valid-until by month: the OR only prints the month", () => {
+    const a = analyze([checkedOr({ color: "SILVER", validUntil: "2027-05-01" })], { ...folder, unit: { ...unit, or_expiry: "2027-05-21" } }, deal);
+    expect(a.files[0].differences).toEqual([]);
+    const b = analyze([checkedOr({ color: "SILVER", validUntil: "2027-06-01" })], { ...folder, unit: { ...unit, or_expiry: "2027-05-21" } }, deal);
+    expect(b.files[0].differences.map((d) => d.field)).toEqual(["validUntil"]);
+  });
 });
+

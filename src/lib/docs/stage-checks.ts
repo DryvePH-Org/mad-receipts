@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isScanning } from "./bot-scan";
 import { loadCar } from "./service";
 import { hasWarning, stageApprovalRule, type Rule, type StageCheck } from "./stage";
-import { TRANSFER_PAPERS } from "./transfer-papers";
+import { TRANSFER_PAPERS, transferCounts } from "./transfer-papers";
 
 // What is open on the OUT documents and on the papers back from the transfer of one car, read from the database. The page shows it, and the server actions ask the same rule.
 
@@ -30,8 +30,7 @@ export async function transferCheck(plate: string, admin = createAdminClient()):
   const files = (car?.archive ?? []).filter((f) => f.archive === "transfer");
   const have = new Set(files.map((f) => f.archive_tag));
   const check: StageCheck = {
-    missing: TRANSFER_PAPERS.filter((p) => !have.has(p.key)).map((p) => p.label), pending: files.filter((f) => f.read_status === "pending").length,
-    failed: files.filter((f) => f.read_status === "failed").length, flagged: 0, scanning: await isScanning(key, admin, Date.now(), "transfer"),
+    missing: TRANSFER_PAPERS.filter((p) => !have.has(p.key)).map((p) => p.label), ...transferCounts(files), scanning: await isScanning(key, admin, Date.now(), "transfer"),
   };
   return { ...check, rule: stageApprovalRule(check) };
 }

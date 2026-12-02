@@ -49,3 +49,16 @@ export function transferProgress(tags: Iterable<string | null | undefined>): { h
   const missing = TRANSFER_PAPERS.filter((p) => !got.has(p.key)).map((p) => p.label);
   return { have: TRANSFER_PAPERS.length - missing.length, total: TRANSFER_PAPERS.length, missing };
 }
+
+/**
+ * What is still open on the papers back from the transfer: a new OR/CR waiting or being read, one that failed, and one waiting for a person to
+ * check its details (or checked with a warning, such as a new owner who is not the buyer). The stage is not approved while any of these is open.
+ */
+export function transferCounts(files: { read_status: string; flags?: string[] | null }[]): { pending: number; failed: number; flagged: number } {
+  return {
+    pending: files.filter((f) => f.read_status === "pending" || f.read_status === "reading").length,
+    failed: files.filter((f) => f.read_status === "failed").length,
+    flagged: files.filter((f) => f.read_status === "to_check" || (f.flags?.length ?? 0) > 0).length,
+  };
+}
+

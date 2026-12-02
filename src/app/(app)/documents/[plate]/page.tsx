@@ -56,7 +56,7 @@ import { RegisterCard } from "./register-card";
 import { TransferPapersCard } from "./transfer-papers-card";
 import { StagePanel, type StageItem } from "./stage-panel";
 import { OutUploader, TransferUploader } from "./stage-uploaders";
-import { TRANSFER_PAPERS, transferProgress } from "@/lib/docs/transfer-papers";
+import { TRANSFER_PAPERS, transferCounts, transferProgress } from "@/lib/docs/transfer-papers";
 import { RemoveCarCard } from "./remove-car-card";
 import { SoldCard } from "./sold-card";
 import { StageCard } from "./stage-card";
@@ -177,7 +177,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   const transferFiles = car.archive.filter((f) => f.archive === "transfer");
   const transferStageItems: StageItem[] = TRANSFER_PAPERS.map((p) => { const mine = transferFiles.filter((f) => f.archive_tag === p.key && f.read_status !== "pending"); return { key: p.key, label: p.long, present: mine.length > 0, files: mine.map(fileView) }; });
   const transferLoose = transferFiles.filter((f) => f.read_status === "pending" || !TRANSFER_PAPERS.some((p) => p.key === f.archive_tag)).map(fileView);
-  const transferCheck = { missing: transferStageItems.filter((i) => !i.present).map((i) => i.key), pending: transferFiles.filter((f) => f.read_status === "pending").length, failed: transferFiles.filter((f) => f.read_status === "failed").length, flagged: 0, scanning: scanningTransfer };
+  const transferCheck = { missing: transferStageItems.filter((i) => !i.present).map((i) => i.key), ...transferCounts(transferFiles), scanning: scanningTransfer };
   // what each person does next on this car
   const inNext = linked ? { anchor: stage.next.anchor, title: stage.next.title } : { anchor: "folder", title: "Add the car's documents" };
   // from the OUT checklist itself (the buyer's ID, the deed, the AR): the sale record comes later from the passbook, and is shown as a note, not as a step

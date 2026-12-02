@@ -3,7 +3,7 @@ import { SCAN_ACTION } from "@/lib/grokbot/client";
 import { queueSnapshot } from "@/lib/grokbot/store";
 import { loadCar } from "@/lib/docs/service";
 import { loadStageApprovals } from "@/lib/docs/stage-approval";
-import { TRANSFER_PAPERS } from "@/lib/docs/transfer-papers";
+import { TRANSFER_PAPERS, transferCounts } from "@/lib/docs/transfer-papers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { queuePosition, workState, type QueueJob, type WorkItem, type WorkStage } from "./work";
 
@@ -49,7 +49,7 @@ export async function loadMyWork(userId: string, now = new Date()): Promise<Work
     let pending = 0, failed = 0, placed = 0, needed = 0, flagged = 0, approved = false;
     if (g.stage === "transfer") {
       const files = car.archive.filter((f) => f.archive === "transfer");
-      pending = files.filter((f) => f.read_status === "pending").length; failed = files.filter((f) => f.read_status === "failed").length;
+      ({ pending, failed, flagged } = transferCounts(files));
       const have = new Set(files.filter((f) => f.read_status !== "pending").map((f) => f.archive_tag));
       needed = TRANSFER_PAPERS.length; placed = TRANSFER_PAPERS.filter((p) => have.has(p.key)).length;
       approved = !!approvalOf.get(g.plate)?.transfer;

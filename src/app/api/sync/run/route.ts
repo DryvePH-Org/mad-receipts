@@ -18,8 +18,10 @@ export async function POST(request: Request) {
     // each part is tried on its own: one failing never stops the others (the daily copy of the Docs Bible must not wait for receipts)
     const part = async <T>(name: string, run: () => Promise<T>): Promise<T | null> => run().catch((e) => { console.error(`[sync] ${name} failed: ${e instanceof Error ? e.message : "unknown"}`); return null; });
     const summary = await part("receipt jobs", () => processDueJobs());
-    // the OR and CR photos waiting to be read (OCR), if an upload's own run did not get to them
-    const ocr = await part("ocr queue", () => runOcrQueue());
+    // the OR and CR photos waiting to be read (OCR), if an upload's own run did not get to them:
+    // started, not waited for: it reads one photo at a time (a minute or more each) and must not hold up the messages and the daily copy below
+    void runOcrQueue().catch((e) => console.error(`[sync] ocr queue failed: ${e instanceof Error ? e.message : "unknown"}`));
+    const ocr = "started";
     // the grokbot queue: send what has room, give up what the bot never answered (a job added while the server restarted is picked up here)
     const bots = await part("bot queue", () => dispatch(defaultGrokbotDeps()));
     // the Docs Bible is the only copy now: one saved CSV a day (a quick check when today's is already there)

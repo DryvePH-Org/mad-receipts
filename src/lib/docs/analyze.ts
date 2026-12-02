@@ -172,7 +172,7 @@ export function analyze(files: FileInput[], folder: FolderContext, deal: DealCon
 const KIND: Partial<Record<string, OrcrKind>> = { official_receipt: "or", certificate_of_registration: "cr" };
 const plain = (v: unknown) => String(v ?? "").toUpperCase().replace(/\s+/g, " ").trim();
 /** Two spellings of one value: the car record's own form (the year as 2 digits...), case and spacing aside; names as people. */
-const sameValue = (field: OrcrField, a: string, b: string) => field === "ownerName" ? sameName(a, b) : field === "fileNo" ? a.replace(/\D/g, "") === b.replace(/\D/g, "") : plain(carValueOf(field, a) ?? a) === plain(carValueOf(field, b) ?? b);
+const sameValue = (field: OrcrField, a: string, b: string) => field === "ownerName" ? sameName(a, b) : field === "validUntil" ? a.slice(0, 7) === b.slice(0, 7) /* the OR prints only the month */ : field === "fileNo" ? a.replace(/\D/g, "") === b.replace(/\D/g, "") : plain(carValueOf(field, a) ?? a) === plain(carValueOf(field, b) ?? b);
 
 /** A checked OR or CR against Car Inventory, and the checked OR against the checked CR (Docs/OCR_READER_DESIGN.md). Unchecked readings are never compared. */
 function compareOrcr(files: FileInput[], results: FileResult[], unit: Record<string, string | null> | null) {
