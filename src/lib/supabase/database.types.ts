@@ -494,6 +494,11 @@ export type Database = {
           flags: string[]
           confidence: number | null
           duplicate_of: string | null
+          read_by: string | null
+          checked_by: string | null
+          checked_at: string | null
+          copy_chosen: string | null
+          photo_note: string | null
           created_at: string
           updated_at: string
         }
@@ -522,6 +527,11 @@ export type Database = {
           flags?: string[]
           confidence?: number | null
           duplicate_of?: string | null
+          read_by?: string | null
+          checked_by?: string | null
+          checked_at?: string | null
+          copy_chosen?: string | null
+          photo_note?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -550,6 +560,11 @@ export type Database = {
           flags?: string[]
           confidence?: number | null
           duplicate_of?: string | null
+          read_by?: string | null
+          checked_by?: string | null
+          checked_at?: string | null
+          copy_chosen?: string | null
+          photo_note?: string | null
           created_at?: string
           updated_at?: string
         }
