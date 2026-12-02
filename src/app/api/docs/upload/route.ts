@@ -1,4 +1,5 @@
 import { isPick } from "@/lib/docs/picks";
+import { afterReading } from "@/lib/docs/workflow";
 import type { DocType } from "@/lib/docs/types";
 import { loadCar, docsErrorText, uploadPhoto } from "@/lib/docs/service";
 import { lookupForSales, salesViewOf } from "@/lib/docs/sales";
@@ -36,6 +37,7 @@ export async function POST(request: Request) {
     const car = await loadCar(found.view.plate);
     console.info(`[docs] upload status=${result.readStatus}`);
     after(() => soldPapersAdded(found.view.plate, car?.folder.folder_name ?? found.view.plate, user.id));
+    after(() => afterReading(found.view.plate).catch(() => undefined)); // the sold papers complete: "move to Sold" (the OUT scanner used to do this)
     return Response.json({ result, view: car ? salesViewOf(car, found.view.buyer, found.view.dealNo) : found.view });
   } catch (err) {
     console.info("[docs] upload status=failed");

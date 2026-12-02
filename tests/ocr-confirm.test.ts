@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { confirmOrcr, applyPaperValue, type ConfirmInput } from "@/lib/docs/ocr/confirm";
 import { fakeDb, fileRow, folderRow } from "./fake-db";
 
@@ -10,7 +10,9 @@ const confirmed: ConfirmInput = { values: { ...ocrValues, motorNo: "P4AT0000001"
 
 function setup(files: Record<string, unknown>[], units: Record<string, unknown>[] = [car()], sales: Record<string, unknown>[] = []) {
   const db = fakeDb({ unit_folders: [folderRow()], folder_files: files, docs_units: units, car_sales: sales, audit_logs: [] });
-  return { db, deps: { admin: db.admin } };
+  const after = vi.fn(async (_plate: string) => undefined); // eslint-disable-line @typescript-eslint/no-unused-vars
+  const soldSheet = vi.fn(async (_plate: string, _actor: string) => undefined); // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { db, deps: { admin: db.admin, after, soldSheet }, after, soldSheet };
 }
 const file = (db: ReturnType<typeof fakeDb>) => db.tables.folder_files[0];
 const unitWrites = (db: ReturnType<typeof fakeDb>) => db.log.filter((l) => l.table === "docs_units");
@@ -84,5 +86,21 @@ describe("confirming an OR/CR", () => {
     const { db, deps } = setup([]);
     await applyPaperValue("ZZT4821", "color", "cool white", "user-2", deps);
     expect(unitWrites(db)[0].patch).toMatchObject({ color: "COOL WHITE", last_change_source: "orcr", updated_by: "user-2" });
+  });
+
+  it("tells the team once the papers are read and checked", async () => {
+    const { deps, after } = setup([crToCheck()]);
+    await confirmOrcr("cr-1", confirmed, "user-2", deps);
+    expect(after).toHaveBeenCalledWith("ZZT4821");
+  });
+
+  it("tells the sold sheet when the last new OR/CR of the transfer is checked", async () => {
+    const t = (id: string, tag: string, status = "to_check") => crToCheck({ id, archive: "transfer", archive_tag: tag, stage: "transfer", doc_types: [], doc_types_source: "auto", read_status: status });
+    const a = setup([t("cr-1", "CR"), t("or-1", "OR")]);
+    await confirmOrcr("cr-1", confirmed, "user-2", a.deps);
+    expect(a.soldSheet).not.toHaveBeenCalled(); // the new OR still waits to be checked
+    const b = setup([t("cr-1", "CR"), t("or-1", "OR", "done")]);
+    await confirmOrcr("cr-1", confirmed, "user-2", b.deps);
+    expect(b.soldSheet).toHaveBeenCalledWith("ZZT4821", "user-2");
   });
 });

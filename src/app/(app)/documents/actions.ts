@@ -143,6 +143,8 @@ export async function setFileTypesAction(fileId: string, types: string[] | null)
   return guard<Done>(async () => {
     await setFileTypes(id.data, chosen, user.id);
     after(() => runOcrQueue()); // an OR or CR just picked is read now
+    const { data: f } = await createAdminClient().from("folder_files").select("plate_no").eq("id", id.data).maybeSingle();
+    if (f) after(() => afterReading(f.plate_no).catch(() => undefined)); // a paper named: the team is told when the car's papers are all in
     revalidatePath("/documents", "layout");
     return { ok: true as const, message: chosen ? "Saved." : "Back to what was read." };
   }, (message) => ({ ok: false as const, message }));
