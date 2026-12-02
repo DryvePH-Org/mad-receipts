@@ -140,5 +140,12 @@ export function formatPlate(raw: unknown): string {
   return squash(raw).toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
+/** A chassis number (VIN) as printed: 17 letters and digits, never I, O or Q. Older or imported cars may differ: then a person confirms it as printed. */
+export function checkChassis(raw: unknown): Checked {
+  if (blank(raw)) return { ok: true, value: null };
+  const v = upper(raw).replace(/\s+/g, "");
+  return /^[A-HJ-NPR-Z0-9]{17}$/.test(v) ? { ok: true, value: v } : { ok: false, error: "A chassis number is 17 letters and digits, without I, O or Q." };
+}
+
 /** The three shapes a plate comes in: XXX1234, XXX123 (older cars) and XX1234 (a conduction sticker). */
 export const isStandardPlate = (plate: string): boolean => /^([A-Z]{3}\d{3,4}|[A-Z]{2}\d{4})$/.test(plate);

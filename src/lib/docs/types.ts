@@ -114,6 +114,15 @@ export interface Detection {
   /** acknowledgement of payment: the money received (pesos) and the date written on it (YYYY-MM-DD) */
   amount?: number | null;
   documentDate?: string | null;
+  /** OR/CR car details, read by OCR and checked by a person (Docs/OCR_READER_DESIGN.md). `lender` holds the CR's "Encumbered to". */
+  fileNo?: string | null;
+  make?: string | null;
+  series?: string | null;
+  yearModel?: string | null;
+  bodyType?: string | null;
+  fuel?: string | null;
+  color?: string | null;
+  vehicleType?: string | null;
   /** official receipt: the big registration OR, or the small last (latest payment) OR; either one counts as the OR */
   orKind?: "registration" | "last" | null;
   /** deed of sale: open (buyer line blank) or closed (buyer named and notarized) */
