@@ -88,6 +88,13 @@ describe("a sale across the months", () => {
     expect(planSheetSale({ latest: r, rows: [r] }, [], ex({ handedOff: true }))).toMatchObject({ action: "skip", saleId: "k" });
     expect(planSheetSale({ latest: r, rows: [r] }, [], [])).toMatchObject({ action: "skip" });
   });
+  it("the Sold tab's FULLY PAID wins over the passbook's open balance, and a financed sale knows its lender before the payout (NIJ6385)", () => {
+    const r = srow({ tab: "SALES MONITORING DECEMBER 2026", row: 5, plate: "NIJ6385", buyer: "INOCENTES V. AMOROSO", approval: "", agreedPrice: 460000, sheetBalance: 410000 });
+    const pays = [pay({ tab: r.tab, row: 5, plate: "NIJ6385", amount: 20000 }), pay({ tab: r.tab, row: 5, plate: "NIJ6385", stage: "full", amount: 30000 })];
+    expect(planSheetSale({ latest: r, rows: [r] }, pays, [], new Set(), true, null)).toMatchObject({ status: "partial", financing: "FINANCING" });
+    expect(planSheetSale({ latest: r, rows: [r] }, pays, [], new Set(), true, { status: "FULLY PAID", firm: "gdfi" })).toMatchObject({ status: "paid", financing: "GDFI" });
+    expect(planSheetSale({ latest: r, rows: [r] }, pays, [], new Set(), true, { status: "RESERVATION", firm: "" })).toMatchObject({ status: "partial" });
+  });
   it("an older sale of the car never takes the newest sale's record", () => {
     const r = srow({ tab: SEP, plate: "WOB609", buyer: "PAOLO BENEDICT YLARDE", agreedPrice: 246000 });
     expect(planSheetSale({ latest: r, rows: [r] }, [], [{ id: "kevin", plate: "WOB609", buyer: "KEVIN DARWIN C. BALAYAN", sourceKey: null, stage: "in_process" }], new Set(), false).action).toBe("create");

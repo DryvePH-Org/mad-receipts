@@ -4,7 +4,8 @@ import { selectAll } from "@/lib/supabase/select-all";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { SalePayment } from "./parse";
 import { manilaToday } from "@/lib/dates";
-import { carStateFor, chainSales, rowOrder, isRecentSale, planSales, planSheetSale, type ExistingSale, type SalePlan, type SheetSalePlan, type SheetSaleRow } from "./sales-plan";
+import { carStateFor, chainSales, rowOrder, isRecentSale, planSales, planSheetSale, type ExistingSale, type SalePlan, type SheetSalePlan, type SheetSaleRow, type SoldFact } from "./sales-plan";
+import { sameBuyerLoose, tabOrder, typoSameBuyer } from "@/lib/sales/sold-follow";
 
 const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClient;
 const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
@@ -82,13 +83,20 @@ async function importSheetSalesWhole(tab: string, dryRun: boolean): Promise<Sale
   const client = db();
   const here = await selectAll<Record<string, unknown>>((from, to) => client.from("sheet_sale_rows").select("plate_no").eq("tab", tab).order("row_no").range(from, to) as unknown as Q);
   const plates = [...new Set(here.map((r) => String(r.plate_no)).filter(Boolean))];
-  const rows: SheetSaleRow[] = [], pays: SalePayment[] = [], existing: ExistingSale[] = [];
+  const rows: SheetSaleRow[] = [], pays: SalePayment[] = [], existing: ExistingSale[] = [], soldRows: { tab: string; row: number; plate: string; buyer: string; status: string; firm: string }[] = [];
+  /** the Sell sheet's latest Sold-tab row of the same car and buyer */
+  const soldOf = (plate: string, buyer: string): SoldFact | null => {
+    const same = soldRows.filter((x) => x.plate === plate && buyer && x.buyer && (sameBuyerLoose(x.buyer, buyer) || typoSameBuyer(x.buyer, buyer))).sort((a, b) => tabOrder(b.tab) - tabOrder(a.tab) || b.row - a.row);
+    return same[0] ? { status: same[0].status, firm: same[0].firm } : null;
+  };
   for (const part of chunk(plates, 100)) {
     const [r, p, { data: e }] = await Promise.all([
       selectAll<Record<string, unknown>>((from, to) => client.from("sheet_sale_rows").select("tab, row_no, plate_no, buyer, sale_type, approval, agreed_price, trade_in_value, trade_in_car, trade_in_date, sheet_balance, state, remarks").in("plate_no", part).order("tab").order("row_no").range(from, to) as unknown as Q),
       selectAll<Record<string, unknown>>((from, to) => client.from("sheet_sale_payments").select("tab, row_no, stage, buyer, plate_no, sale_type, agreed_price, bank, pay_date, amount, ar_no").in("plate_no", part).order("tab").order("row_no").order("stage").range(from, to) as unknown as Q),
       client.from("car_sales").select("id, plate_no, buyer, source_key, stage, handed_off_at").in("plate_no", part),
     ]);
+    const { data: s } = await client.from("sheet_sold_rows").select("tab, row_no, plate_no, buyer, status, financing_firm").in("plate_no", part);
+    soldRows.push(...(s ?? []).map((x) => ({ tab: String(x.tab), row: Number(x.row_no), plate: String(x.plate_no), buyer: String(x.buyer ?? ""), status: String(x.status ?? ""), firm: String(x.financing_firm ?? "") })));
     rows.push(...r.map(toRow)); pays.push(...p.map(toPay));
     for (const x of e ?? []) existing.push({ id: x.id as string, plate: x.plate_no as string, buyer: (x.buyer as string | null) ?? null, sourceKey: (x.source_key as string | null) ?? null, stage: (x.stage as string | null) ?? null, handedOff: !!x.handed_off_at });
   }
@@ -99,21 +107,29 @@ async function importSheetSalesWhole(tab: string, dryRun: boolean): Promise<Sale
   const claimed = new Set<string>();
   const out: SalesImport = { plans: [], created: 0, updated: 0, cancelled: 0, skipped: [], payments: 0, carStates: [] };
   const today = manilaToday();
+  const errors: string[] = [];
   for (const sale of sales) {
+    try { await importOne(sale); } catch (e) { errors.push(e instanceof Error ? e.message : `the sale of ${sale.latest.plate} could not be saved`); }
+  }
+  // the others are saved; the ones that failed are named (the copy shows them, and the next copy tries again)
+  if (errors.length) throw new Error(`${errors.length} of ${sales.length} sales could not be saved: ${errors.slice(0, 3).join("; ")}`);
+  return out;
+
+  async function importOne(sale: (typeof sales)[number]): Promise<void> {
     const mine = pays.filter((p) => p.tab === sale.latest.tab && p.row === sale.latest.row);
-    const p = planSheetSale(sale, mine, existing, claimed, newestOf.get(sale.latest.plate) === `${sale.latest.tab}#${sale.latest.row}`);
+    const p = planSheetSale(sale, mine, existing, claimed, newestOf.get(sale.latest.plate) === `${sale.latest.tab}#${sale.latest.row}`, soldOf(sale.latest.plate, sale.latest.buyer));
     out.plans.push(p);
     if (p.saleId) claimed.add(p.saleId);
-    if (p.action === "skip") { out.skipped.push({ plate: p.plate, reason: p.reason ?? "" }); continue; }
+    if (p.action === "skip") { out.skipped.push({ plate: p.plate, reason: p.reason ?? "" }); return; }
     if (p.action === "cancel") {
       if (!dryRun) await client.from("car_sales").update({ stage: "cancelled", note: `Cancelled: the passbook marks this sale as not happening (${p.sheetRow}).`, passbook_row: p.sheetRow, passbook_state: p.sheetState, updated_at: new Date().toISOString() }).eq("id", p.saleId!).eq("stage", "in_process");
-      out.cancelled!++; continue;
+      out.cancelled!++; return;
     }
     const { data: unit } = await client.from("docs_units").select("id, year_model, make, model_variant, color, stock_state").eq("plate_no", p.plate).is("archived_at", null).order("arrival_date", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
     const lastPaid = p.payments.map((x) => x.date).filter((d): d is string => !!d).sort().pop() ?? p.soldOn;
     const to = unit && isRecentSale(lastPaid, today) ? carStateFor((unit.stock_state as string | null) ?? null, p.status) : null;
     if (unit && to) out.carStates.push({ plate: p.plate, from: (unit.stock_state as string | null) ?? null, to });
-    if (dryRun) { if (p.action === "create") out.created++; else out.updated++; out.payments += p.payments.length; continue; }
+    if (dryRun) { if (p.action === "create") out.created++; else out.updated++; out.payments += p.payments.length; return; }
     if (unit && to) await client.from("docs_units").update({ stock_state: to, last_change_source: "sheet" }).eq("id", unit.id as string).eq("stock_state", (unit.stock_state as string | null) ?? "");
     const facts: Record<string, unknown> = { buyer: p.buyer, payment_status: p.status, payment_status_at: new Date().toISOString(), passbook_balance: p.sheetBalance, passbook_row: p.sheetRow, passbook_state: p.sheetState };
     if (p.agreedPrice !== null) facts.agreed_price = p.agreedPrice;
@@ -133,7 +149,9 @@ async function importSheetSalesWhole(tab: string, dryRun: boolean): Promise<Sale
       if (error) throw new Error(`The sale of ${p.plate} could not be updated: ${error.message}`);
       out.updated++;
     }
+    // the row's payments belong to this sale only: another record may still hold them (an older import gave them to a cancelled buyer's record, DBQ1916)
     await client.from("car_sale_payments").delete().eq("sale_id", saleId!);
+    await client.from("car_sale_payments").delete().eq("source_tab", sale.latest.tab).eq("source_row", sale.latest.row);
     const lines = [
       ...p.payments.map((x) => ({ sale_id: saleId, plate_no: x.plate, stage: x.stage, bank: x.bank || null, paid_on: x.date, amount: x.amount, ar_no: x.arNo || null, source_tab: x.tab, source_row: x.row })),
       ...(p.tradeIn?.value ? [{ sale_id: saleId, plate_no: p.plate, stage: "trade_in", bank: null, paid_on: p.tradeIn.date ?? p.soldOn, amount: p.tradeIn.value, ar_no: null, source_tab: sale.latest.tab, source_row: sale.latest.row }] : []),
@@ -144,5 +162,4 @@ async function importSheetSalesWhole(tab: string, dryRun: boolean): Promise<Sale
     }
     out.payments += lines.length;
   }
-  return out;
 }

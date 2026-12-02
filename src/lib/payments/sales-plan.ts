@@ -110,15 +110,22 @@ export interface SheetSalePlan extends Omit<SalePlan, "action"> {
  * sheet gives (a green row is done; otherwise the row's own BALANCE says paid or not, and only without it is the status counted). `claimed`: records another sale
  * of the same car already took in this run (the newest sale picks first).
  */
-export function planSheetSale(sale: SheetSale, pays: SalePayment[], existing: ExistingSale[], claimed: Set<string> = new Set(), newest = true): SheetSalePlan {
+/** The Sell sheet's latest Sold-tab row for this sale (the AR bot writes it): FULLY PAID there means the buyer's part is done, even while a lender still pays out. */
+export interface SoldFact { status: string; firm: string }
+
+export function planSheetSale(sale: SheetSale, pays: SalePayment[], existing: ExistingSale[], claimed: Set<string> = new Set(), newest = true, sold: SoldFact | null = null): SheetSalePlan {
   const r = sale.latest, plate = r.plate, buyer = r.buyer.trim().toUpperCase();
   const dates = pays.map((p) => p.date).filter((d): d is string => !!d).sort();
   const trade = r.tradeIn?.value ?? 0;
   const paid = Math.round((moneyIn(pays) + trade) * 100) / 100;
-  const financing = pays.find((p) => p.stage === "financing")?.bank?.toUpperCase() || null;
-  const financed = /FINANC/.test(r.saleType) || !!r.approval || !!financing, lenderPaid = pays.some((p) => p.stage === "financing");
+  const payout = pays.find((p) => p.stage === "financing")?.bank?.toUpperCase() || null;
+  const financed = /FINANC/.test(r.saleType) || !!r.approval || !!payout || !!sold?.firm;
+  // the lender: the bank of its payout, else the firm the Sold tab names, else just "financed" (a financed sale waiting for its payout is not late)
+  const financing = payout || sold?.firm.trim().toUpperCase() || (financed ? "FINANCING" : null), lenderPaid = !!payout;
   const settled = financed && lenderPaid ? "loan_released" : "paid";
-  const status: PayStatus = r.state === "done" ? settled : r.sheetBalance !== null ? (r.sheetBalance <= 0.5 ? settled : paid > 0 ? "partial" : "unpaid") : statusOf(paid, r.agreedPrice, financed, lenderPaid);
+  const counted: PayStatus = r.state === "done" ? settled : r.sheetBalance !== null ? (r.sheetBalance <= 0.5 ? settled : paid > 0 ? "partial" : "unpaid") : statusOf(paid, r.agreedPrice, financed, lenderPaid);
+  // the Sold tab's FULLY PAID wins over the passbook's open balance (the rest is the lender's, or in lieu): the two sheets never undo each other
+  const status: PayStatus = /FULLY\s*PAID/i.test(sold?.status ?? "") && (counted === "partial" || counted === "unpaid") ? "paid" : counted;
   const key = saleKey(r.tab, plate);
   const mine = existing.filter((e) => e.plate === plate && e.stage !== "cancelled" && !claimed.has(e.id));
   const known = mine.find((e) => sale.rows.some((x) => e.sourceKey === saleKey(x.tab, plate))) ?? (buyer ? mine.find((e) => sameBuyer(e.buyer, buyer)) : undefined) ?? (newest ? mine.find((e) => !e.buyer) ?? mine.find((e) => e.sourceKey?.startsWith("deal|")) : undefined);
