@@ -3,8 +3,7 @@ import { grokbotConfig, GrokbotError, SCAN_ACTION, startJob, type Deps } from "@
 import { defaultGrokbotDeps } from "@/lib/grokbot/store";
 import { normalizePlate } from "@/lib/rules/plate";
 import { readingFromReply, type Reading } from "./reader";
-import { paperOfType } from "./transfer-papers";
-import { defaultDocsDeps, recompute, saveReading, type DocsDeps } from "./service";
+import { defaultDocsDeps, type DocsDeps } from "./service";
 import { signFileToken } from "./signed-url";
 
 // Reading the document photos with the grokbot instead of a picture-reading API. The app gives the bot short-lived links to a car's
@@ -104,42 +103,12 @@ export async function markLookalikes(admin: DocsDeps["admin"], plate: string, id
 }
 
 /**
- * The bot's answer to a scan job arrived: save what each photo showed, update the car, and start the next batch if photos are still waiting.
- * Safe to run twice and safe after a long wait: a photo that is already read is left alone.
+ * The answer to a scan job. Since the OR/CR check (Docs/OCR_READER_DESIGN.md) the AI never reads or names car papers: an old job that answers
+ * after the switch changes nothing (the OR and CR are read by OCR and checked by a person; every other paper is named by the uploader).
+ * Kept so the callback still accepts the answer; removed with the rest of the AI reader a month after go-live.
  */
-export async function applyScanAnswer(jobId: string, deps: ScanDeps = defaultScanDeps()): Promise<{ read: number; failed: number }> {
-  const admin = deps.docs.admin;
-  const { data: job } = await admin.from("grokbot_jobs").select("action, status, result, error, request").eq("id", jobId).maybeSingle();
-  const stage = job ? stageOfAction(String(job.action)) : null;
-  if (!job || !stage || job.status === "sent") return { read: 0, failed: 0 };
-  const req = (job.request ?? {}) as { plate?: string; files?: { file_id?: string }[] };
-  const plate = normalizePlate(req.plate ?? "");
-  const ids = (req.files ?? []).map((f) => String(f.file_id ?? "")).filter(Boolean);
-  if (!plate || !ids.length) return { read: 0, failed: 0 };
-  const { data: rows } = await admin.from("folder_files").select("id, read_status").in("id", ids);
-  const open = new Set((rows ?? []).filter((r) => r.read_status !== "done").map((r) => r.id));
-  let read = 0, failed = 0;
-  if (job.status === "failed") {
-    for (const id of open) { await admin.from("folder_files").update({ read_status: "failed", read_error: (job.error ?? "The bot could not scan this photo.").slice(0, 300), read_at: new Date().toISOString() }).eq("id", id); failed++; }
-  } else {
-    const { readings, missing } = planScanResults(ids, (job.result as { results?: unknown } | null)?.results);
-    for (const [id, reading] of readings) if (open.has(id)) {
-      await saveReading(admin, { id }, reading); read++;
-      // the transfer scanner places the paper: its tag is what it saw (a paper it cannot tell stays "Other" for Documentation to choose)
-      if (stage === "transfer") { const tag = reading.detections.map((d) => paperOfType(d.type)).find(Boolean); if (tag) await admin.from("folder_files").update({ archive_tag: tag }).eq("id", id); }
-    }
-    for (const id of missing) if (open.has(id)) { await admin.from("folder_files").update({ read_status: "failed", read_error: "The bot did not return this photo. Press Scan again.", read_at: new Date().toISOString() }).eq("id", id); failed++; }
-  }
-  await markLookalikes(admin, plate, [...open]);
-  await recompute(plate, deps.docs);
-  if (read > 0) await deps.docs.after?.(plate).catch(() => undefined);
-  if (job.status === "done") await startBotScan(plate, deps, Date.now(), stage).catch(() => undefined); // more photos waiting: the next batch
-  // the papers back from the transfer are all read: the SOLD INFORMATION sheet follows (the grokbot marks the row; the same photos are never sent twice)
-  if (stage === "transfer" && read > 0) {
-    const { count } = await admin.from("folder_files").select("id", { count: "exact", head: true }).eq("plate_no", plate).eq("archive", "transfer").eq("read_status", "pending");
-    if (!count) await import("@/lib/soldinfo/auto").then((m) => m.autoSoldSheetQuietly(plate, "transfer", null));
-  }
-  return { read, failed };
+export async function applyScanAnswer(_jobId: string, _deps?: ScanDeps): Promise<{ read: number; failed: number }> { // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { read: 0, failed: 0 };
 }
 
 /**

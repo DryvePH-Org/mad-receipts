@@ -1,13 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireSuper, requireModule } from "@/lib/auth";
-import { isDocStage, startBotScan } from "@/lib/docs/bot-scan";
+import { isDocStage } from "@/lib/docs/bot-scan";
+import { runOcrQueue } from "@/lib/docs/ocr/queue";
+import { readPending } from "@/lib/docs/service";
 import { BOTS, GrokbotError, grokbotMissing, sendJob, type BotName } from "@/lib/grokbot/client";
 import { BOT_NAME } from "@/lib/grokbot/labels";
 import { defaultGrokbotDeps } from "@/lib/grokbot/store";
 import { normalizePlate } from "@/lib/rules/plate";
-import { createAdminClient } from "@/lib/supabase/admin";
 
 export type GrokbotTest = { ok: true; message: string } | { ok: false; message: string };
 
@@ -41,14 +43,15 @@ export async function cancelQueuedJobAction(formData: FormData): Promise<void> {
   revalidatePath("/admin/sync");
 }
 
-/** Makes a car's failed photos waiting again and puts a new scan in the queue. */
+/** Puts a car's OR and CR photos that failed back in the OCR queue (nothing else is read since the OR/CR check). */
 export async function retryScanAction(formData: FormData): Promise<void> {
   await requireSuper();
   await requireModule("sync");
   const plate = normalizePlate(String(formData.get("plate") ?? ""));
   if (plate.length < 5) return;
   const stage = isDocStage(formData.get("stage")) ? (formData.get("stage") as "in" | "out" | "transfer") : "in";
-  await createAdminClient().from("folder_files").update({ read_status: "pending", read_error: null }).eq("plate_no", plate).eq("stage", stage).eq("read_status", "failed");
-  await startBotScan(plate, undefined, undefined, stage).catch(() => undefined);
+  void stage; // every stage's OR and CR go through the one OCR queue now; other papers are never read
+  await readPending(plate, { retryFailed: true }); // only the OR and CR that failed go back
+  after(() => runOcrQueue());
   revalidatePath("/admin/sync");
 }

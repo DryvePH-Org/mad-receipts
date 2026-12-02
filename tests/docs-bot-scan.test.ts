@@ -83,3 +83,21 @@ describe("matching the bot's answer to the photos that were sent", () => {
     expect(r.missing).toEqual([]);
   });
 });
+
+describe("an old scan job that answers after the OR/CR check went live", () => {
+  it("changes nothing: no photo is read or failed by the AI any more", async () => {
+    const { fakeDb, fileRow, folderRow } = await import("./fake-db");
+    const { applyScanAnswer } = await import("@/lib/docs/bot-scan");
+    const db = fakeDb({
+      unit_folders: [folderRow()],
+      grokbot_jobs: [{ id: "job-1", action: "docs_scan", status: "failed", error: "timeout", result: null, request: { plate: "ZZT4821", files: [{ file_id: "cr-1" }, { file_id: "u-1" }] } }],
+      folder_files: [
+        fileRow({ id: "cr-1", read_status: "to_check", doc_types: ["certificate_of_registration"], doc_types_source: "manual" }),
+        fileRow({ id: "u-1", read_status: "pending", source: "drive" }),
+      ],
+    });
+    expect(await applyScanAnswer("job-1", { docs: { admin: db.admin } } as never)).toEqual({ read: 0, failed: 0 });
+    expect(db.tables.folder_files.map((f) => f.read_status)).toEqual(["to_check", "pending"]);
+    expect(db.log.filter((l) => l.table === "folder_files")).toEqual([]);
+  });
+});

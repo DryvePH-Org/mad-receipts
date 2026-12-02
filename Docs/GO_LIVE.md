@@ -57,6 +57,7 @@ Nothing about the price list is read from or written to Google any more: `CARS_S
 ## The OR/CR check (migration 97, `Docs/OCR_READER_DESIGN.md`)
 
 1. Apply `supabase/migrations/20261203000097_orcr_check.sql` to the live database **before** the code is deployed (the uploads write its columns).
+   Then **Admin → Sync jobs → Grokbot queue**: cancel the scan jobs still waiting (an old scan's answer is ignored now, but cancelling keeps the queue clear).
 2. Check the server's free disk (`df -h`): the OCR image needs about 3 GB. Merge to `main` at a quiet hour: the first build of the `ocr` service takes a few minutes of CPU.
 3. After the deploy: `docker ps` shows `mad-receipts-ocr` as healthy. Upload one OR on a test car (`ZZT…`), check that **Check now** shows the details read, confirm it.
 4. The accuracy gate (`ocr/README.md`): about 30 real OR and CR photos with their true values; tune the photo-check limits and the label words; delete the photos.
