@@ -126,3 +126,14 @@ describe("the copy of the IN LIEU OF DOCS tab (migration 93)", () => {
     await db.query("insert into public.sheet_sync_tabs (tab, kind) values ('IN LIEU OF DOCS', 'inlieu')");
   });
 });
+
+describe("the passbook's sale rows as a whole (migration 94)", () => {
+  it("keeps each row with its fill's meaning, takes trade-ins as payments, and keeps what the latest row says on the sale", async () => {
+    const n = await db.query<{ n: number }>(`select public.replace_sheet_rows('sheet_sale_rows', 'SALES MONITORING OCTOBER 2026', '[{"tab":"SALES MONITORING OCTOBER 2026","row_no":17,"plate_no":"NBS7981","buyer":"DANIEL ANGELO PUMARA","trade_in_value":580000,"sheet_balance":0,"state":"done"}]'::jsonb) as n`);
+    expect(n.rows[0].n).toBe(1);
+    await expect(db.query("insert into public.sheet_sale_rows (tab, row_no, state) values ('T', 1, 'purple')")).rejects.toThrow();
+    await db.query("insert into public.car_sales (plate_no, buyer, source, source_key, passbook_balance, passbook_row, passbook_state) values ('NBS7981', 'DANIEL', 'sheet', 'sheet|O|NBS7981', 0, 'SALES MONITORING OCTOBER 2026 row 17', 'done')");
+    const { rows } = await db.query<{ id: string }>("select id from public.car_sales where plate_no = 'NBS7981'");
+    await db.query("insert into public.car_sale_payments (sale_id, plate_no, stage, amount, source_tab, source_row) values ($1, 'NBS7981', 'trade_in', 580000, 'O', 17)", [rows[0].id]);
+  });
+});

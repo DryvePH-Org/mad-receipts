@@ -7,7 +7,7 @@ import { isPrivateSheet, loadRows } from "./sheets";
 // What the copy buttons share (Buy, Sell and Payments): read several tabs at once, skip a tab that has not changed, and replace a tab's rows in one step.
 
 /** Change this when a parser changes, so the next copy reads every tab again instead of skipping the ones whose cells did not change. */
-export const PARSER_VERSION = "2026-11-30b"; // b: SOLD INFORMATION's red rows
+export const PARSER_VERSION = "2026-12-02"; // the passbook's SPLIT column, trade-ins, balance, remarks and row colours
 
 /** A fingerprint of a tab's cells (and of the parsers): the same fingerprint as the last copy means the tab has not changed. */
 export const fingerprint = (cells: string[][]) => createHash("sha256").update(PARSER_VERSION).update(JSON.stringify(cells)).digest("hex");
@@ -24,7 +24,7 @@ export type TabRead = { rows: string[][]; /** each row's fill, when asked for (c
  * The cells of several tabs. A private sheet is read in one call to the bridge (sheets.getMany opens the spreadsheet once, the slow part); an older bridge without
  * that action, or a sheet shared by link, is read tab by tab, all at the same time. One tab failing never stops the others.
  */
-export async function readTabsAtOnce(sheetId: string, tabs: string[], opts: { colors?: boolean } = {}): Promise<Map<string, TabRead>> {
+export async function readTabsAtOnce(sheetId: string, tabs: string[], opts: { colors?: boolean | "row" } = {}): Promise<Map<string, TabRead>> {
   const out = new Map<string, TabRead>();
   if (tabs.length === 0) return out;
   if (isPrivateSheet(sheetId)) {

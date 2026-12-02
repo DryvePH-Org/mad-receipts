@@ -138,43 +138,82 @@ export function bankName(v: string | undefined): string {
 }
 
 type StageCols = { stage: Stage; bank: number; date: number; amount: number; ar: number | null };
+/** The trade-in columns (a car the buyer gave as part of the price): its date, year, model, plate and value. -1 when the tab has none. */
+export interface TradeCols { date: number; year: number; model: number; plate: number; price: number }
+
+export interface SalesColumns {
+  hi: number; header: string[]; buyer: number; plate: number; agreed: number; type: number;
+  /** SPLIT (October on) or STATUS (before): OK when the split was done, NOT YET */
+  split: number;
+  /** FINANCING (APPROVED?): APPROVED, PENDING, NOT APPROVED */
+  approval: number;
+  trade: TradeCols;
+  /** the tab's own BALANCE (price less what came in and the trade-in) and REMARKS */
+  balance: number; remarks: number;
+  stages: StageCols[];
+}
 
 /**
  * Where each column of a monthly sales tab is, found by walking its header from left to right. The tabs changed over the year: March to July have no banks,
  * no buyer and no AR numbers (RESERVATION DATE, AMOUNT, ..., FINANCING, PAYMENT DATE, DATE, SPLIT AMOUNT); August and September add the banks; October on add the
- * buyer, the type and the AR numbers. A plain AMOUNT or DATE belongs to the payment named before it; the trade-in columns are not payments.
+ * buyer, the type, the AR numbers and, in front, a SPLIT status column (OK / NOT YET; its title TRANSACTION DETAILS sits on the row above). The columns before the
+ * plate describe the sale, never a payment (that SPLIT column stopped every October-on row from being read, 1 Dec 2026). A BANK or DATE that comes after a payment's
+ * own belongs to the next payment; YM / MODEL / PLATE# / PRICE after the financing are the trade-in.
  */
-export function salesColumns(rows: string[][]): { hi: number; header: string[]; buyer: number; plate: number; agreed: number; type: number; stages: StageCols[] } {
+export function salesColumns(rows: string[][]): SalesColumns {
   const hi = rows.slice(0, 5).findIndex((r) => r.some((c) => /plate/i.test(c)) && r.some((c) => /amount/i.test(c)));
-  if (hi < 0) return { hi: rows.slice(0, 5).findIndex((r) => r.some((c) => /plate/i.test(c))), header: rows[0]?.map(clean) ?? [], buyer: 5, plate: 10, agreed: 11, type: 2, stages: STAGES };
+  const none: TradeCols = { date: -1, year: -1, model: -1, plate: -1, price: -1 };
+  if (hi < 0) return { hi: rows.slice(0, 5).findIndex((r) => r.some((c) => /plate/i.test(c))), header: rows[0]?.map(clean) ?? [], buyer: 5, plate: 10, agreed: 11, type: 2, split: 1, approval: 3, trade: { date: 27, year: 28, model: 29, plate: 30, price: 31 }, balance: 35, remarks: 36, stages: STAGES };
   const h = rows[hi].map(clean);
-  const cols = { buyer: -1, plate: -1, agreed: -1, type: -1 };
+  const cols = { buyer: -1, plate: -1, agreed: -1, type: -1, split: -1, approval: -1, balance: -1, remarks: -1 };
+  const trade = { ...none };
   const found = new Map<Stage, StageCols>();
-  let cur: Stage | "tradein" | null = null, pendingDate = -1;
+  let cur: Stage | "tradein" | null = null, pendingDate = -1, pendingBank = -1;
   h.forEach((cell, i) => {
     const t = cell.toUpperCase();
-    if (!t || /APPROV|DETAILS|BALANCE|REMARKS/.test(t)) return;
+    if (!t) return;
+    if (/BALANCE/.test(t)) { cols.balance = i; return; } // the last one is the tab's balance
+    if (/REMARKS/.test(t)) { if (cols.remarks < 0) cols.remarks = i; return; }
+    if (cols.plate < 0) { // the sale and the car: never a payment
+      if (/APPROV/.test(t)) { if (/FINANCING/.test(t) && cols.approval < 0) cols.approval = i; }
+      else if (/BUYER/.test(t)) cols.buyer = i;
+      else if (/^PLATE/.test(t)) cols.plate = i;
+      else if (/AGREED/.test(t)) cols.agreed = i;
+      else if (t === "TYPE") cols.type = i;
+      else if (/(^|\s)(SPLIT|STATUS)$/.test(t) && cols.split < 0) cols.split = i;
+      return;
+    }
     const word: Stage | "tradein" | null = /RESERVATION/.test(t) ? "reservation" : /ADDITIONAL/.test(t) ? "additional" : /FULL PAYMENT/.test(t) ? "full" : /FINANCING/.test(t) ? "financing" : /SPLIT/.test(t) ? "split" : /TRADE\s*IN/.test(t) ? "tradein" : null;
     if (word && word !== cur) {
       cur = word;
-      if (cur !== "tradein" && !found.has(cur)) found.set(cur, { stage: cur, bank: -1, date: pendingDate, amount: -1, ar: null });
-      pendingDate = -1;
+      if (cur === "tradein") { if (trade.date < 0 && /DATE/.test(t)) trade.date = i; else if (trade.date < 0) trade.date = pendingDate; pendingDate = -1; return; }
+      if (!found.has(cur)) found.set(cur, { stage: cur, bank: pendingBank, date: pendingDate, amount: -1, ar: null });
+      pendingDate = -1; pendingBank = -1;
     }
-    if (cur === null) {
-      if (/BUYER/.test(t)) cols.buyer = i;
-      else if (/^PLATE/.test(t) && cols.plate < 0) cols.plate = i;
-      else if (/AGREED/.test(t)) cols.agreed = i;
+    if (cur === null) { // after the plate, before the first payment
+      if (/AGREED/.test(t)) cols.agreed = i;
       else if (t === "TYPE") cols.type = i;
+      else if (/BANK/.test(t)) pendingBank = i;
+      else if (/DATE/.test(t)) pendingDate = i;
       return;
     }
-    if (cur === "tradein") return;
+    if (cur !== "tradein" && found.get(cur)!.amount >= 0 && /^(YM|YRM|YR MODEL|YEAR MODEL)$/.test(t)) { cur = "tradein"; if (trade.date < 0) trade.date = pendingDate; pendingDate = -1; }
+    if (cur === "tradein") {
+      if (/^(YM|YRM|YR MODEL|YEAR MODEL)$/.test(t)) trade.year = i;
+      else if (/^MODEL/.test(t)) trade.model = i;
+      else if (/^PLATE/.test(t)) trade.plate = i;
+      else if (/PRICE|VALUE|AMOUNT/.test(t)) trade.price = i;
+      else if (/BANK/.test(t)) pendingBank = i;
+      else if (/DATE/.test(t)) { if (trade.date < 0) trade.date = i; else pendingDate = i; }
+      return;
+    }
     const s = found.get(cur)!;
     if (/AR\s*NO/.test(t)) s.ar = i;
-    else if (/BANK/.test(t)) s.bank = i;
+    else if (/BANK/.test(t)) { if (s.bank < 0 && s.amount < 0) s.bank = i; else pendingBank = i; } // a second BANK is the next payment's
     else if (/DATE/.test(t)) { if (s.date < 0) s.date = i; else pendingDate = i; } // a second DATE is the next payment's
     else if (/AMOUNT/.test(t) || (cur === "financing" && t === "FINANCING")) { if (s.amount < 0) s.amount = i; }
   });
-  return { hi, header: h, ...cols, stages: [...found.values()].filter((s) => s.amount >= 0) };
+  return { hi, header: h, ...cols, trade, stages: [...found.values()].filter((s) => s.amount >= 0) };
 }
 
 /**
@@ -203,6 +242,76 @@ export function parseSalesTab(rows: string[][], tab: string): SalePayment[] {
         ...(date ? [] : [c(s.date) ? `${STAGE_LABEL[s.stage].toLowerCase()} date not understood: "${c(s.date)}"` : `${STAGE_LABEL[s.stage].toLowerCase()} has no date`])];
       out.push({ tab, row: i + 1, stage: s.stage, buyer, plate, saleType, agreedPrice, bank: bankName(c(s.bank)), date, amount: amount ?? 0, arNo: c(s.ar), raw, problems });
     }
+  });
+  return out;
+}
+
+// ---------------- each sale row as a whole ----------------
+
+/**
+ * What staff mean by a row's fill (read from the tabs and their remarks, 2 Dec 2026):
+ *   red       the sale did not happen (CANCELLED, BACK ON SALE, CHANGE UNIT)
+ *   yellow    not finished that month: the sale goes on in a later month's tab, which writes its earlier payments again
+ *   orange    paid, something still to check (not yet in the deposit tab, in lieu, split pending)
+ *   green     done
+ *   no fill   still going (the newest rows)
+ * A remark that says the sale was cancelled counts even without the red.
+ */
+export type RowState = "cancelled" | "carried" | "verify" | "done" | "open";
+
+export function stateOfFill(hex: string | null | undefined): RowState | null {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(clean(hex ?? ""));
+  if (!m) return null;
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16));
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  if (max - min < 15) return null; // white or grey
+  const hue = max === r ? (60 * ((g - b) / (max - min)) + 360) % 360 : max === g ? 60 * (2 + (b - r) / (max - min)) : 60 * (4 + (r - g) / (max - min));
+  if (hue < 15 || hue >= 330) return "cancelled";
+  if (hue < 40) return "verify";
+  if (hue < 70) return "carried";
+  if (hue < 170) return "done";
+  return null; // blue, purple: no meaning known
+}
+
+const CANCELLED = /\bCANCEL|\bBACK ON SALE\b|\bCHANGE(D)? (OF )?UNIT\b/i;
+export const rowState = (fill: string | null | undefined, remarks: string): RowState => (CANCELLED.test(remarks) ? "cancelled" : stateOfFill(fill) ?? "open");
+
+export interface SaleRow {
+  tab: string; row: number; plate: string; buyer: string; saleType: string;
+  /** OK / NOT YET as written */
+  splitStatus: string; approval: string; agreedPrice: number | null;
+  tradeIn: { value: number | null; car: string; date: string | null } | null;
+  /** the tab's own BALANCE column, as typed; null when empty */
+  sheetBalance: number | null;
+  remarks: string; fill: string; state: RowState;
+  raw: Record<string, string>; problems: string[];
+}
+
+/** Every sale row of one monthly tab (a row with a plate or a buyer), with what the row as a whole says. `fills` is each row's fill from the bridge (may be empty). */
+export function parseSaleRows(rows: string[][], tab: string, fills: string[] = []): SaleRow[] {
+  const info = salesTabInfo(tab);
+  const year = Number(info?.month.slice(0, 4)) || new Date().getFullYear();
+  const col = salesColumns(rows);
+  const out: SaleRow[] = [];
+  rows.forEach((r, i) => {
+    if (i <= Math.max(col.hi, 0)) return;
+    const c = (j: number) => (j >= 0 ? clean(r[j]) : "");
+    const buyer = c(col.buyer).toUpperCase(), plate = plateOf(c(col.plate));
+    if (!buyer && !(plate.length >= 5 && /\d/.test(plate))) return;
+    const tradeText = c(col.trade.price), tradeValue = parseMoney(tradeText);
+    const car = [c(col.trade.year), c(col.trade.model), c(col.trade.plate)].filter(Boolean).join(" ");
+    const balText = c(col.balance), sheetBalance = balText ? parseMoney(balText) : null;
+    const remarks = c(col.remarks), fill = clean(fills[i]).toLowerCase();
+    const problems = [
+      ...(tradeText && tradeValue === null ? [`trade-in value not understood: "${tradeText}"`] : []),
+      ...(car && !tradeText ? ["a trade-in car without a value"] : []),
+      ...(balText && sheetBalance === null ? [`balance not understood: "${balText}"`] : []),
+    ];
+    out.push({
+      tab, row: i + 1, plate, buyer, saleType: c(col.type).toUpperCase(), splitStatus: c(col.split).toUpperCase(), approval: c(col.approval).toUpperCase(), agreedPrice: parseMoney(c(col.agreed)),
+      tradeIn: tradeValue || car ? { value: tradeValue && tradeValue > 0 ? tradeValue : null, car, date: parseSheetDate(c(col.trade.date), year) } : null,
+      sheetBalance, remarks, fill: fill === "#ffffff" ? "" : fill, state: rowState(fill, remarks), raw: rawRow(col.header, r), problems,
+    });
   });
   return out;
 }

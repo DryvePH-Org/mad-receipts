@@ -22,7 +22,7 @@ const CAR_INTERNAL = [
 const SALE_NAMED = new Set(Object.keys(SALE_FIELD_NAME).map(snake));
 const SALE_INTERNAL = [
   "id", "unit_id", "plate_no", "deal_id", "source", "source_key", "sheet_row", "raw", "is_reference", "flags", "edited_in_app", "plate_original", "created_by", "updated_by", "created_at", "updated_at",
-  "payment_status_at", "handed_off_by", "back_by", "handoff_note", "handoff_checked", "last_reminded_at",
+  "payment_status_at", "passbook_balance", "passbook_row", "passbook_state", "handed_off_by", "back_by", "handoff_note", "handoff_checked", "last_reminded_at",
   // a sale of a car that is not in the register keeps the car as the sheet described it
   "car_text", "chassis_no", "engine_no", "liaison_status", "liaison_received_on",
 ];

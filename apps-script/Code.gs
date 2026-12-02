@@ -33,7 +33,7 @@ function authorizeAll() {
 
 function doGet() {
   // Lets you open the web app URL in a browser to check it is deployed. Reveals nothing.
-  return json_({ ok: true, data: 'MAD Receipts bridge is running. Version 2026-11-30b, with the car-documents actions (docs.createFolder, docs.upload, docs.move), sheets.tabs and sheets.getMany (with row colours).' });
+  return json_({ ok: true, data: 'MAD Receipts bridge is running. Version 2026-12-02, with the car-documents actions (docs.createFolder, docs.upload, docs.move), sheets.tabs and sheets.getMany (with row colours, by column E or by the whole row).' });
 }
 
 function doPost(e) {
@@ -142,6 +142,7 @@ function sheetsGet_(req) {
  * Several tabs of one spreadsheet in one call (the copy into MAD): the spreadsheet is opened once, which is the slow part. Read only. Each tab answers its rows,
  * or the reason it could not be read, so one missing tab does not stop the others. At most 10 tabs per call.
  * With colors: true, each tab also answers the fill colour of each row (read from column E, the plate), for a tab whose rows are coloured by status.
+ * With colors: "row", the colour of a row is the one most of its coloured cells have (the passbook colours a whole row, or a single cell of it).
  */
 function sheetsGetMany_(req) {
   allowed_('ALLOWED_SHEET_IDS', req.spreadsheetId);
@@ -158,7 +159,13 @@ function sheetsGetMany_(req) {
     });
     while (rows.length > 0 && rows[rows.length - 1].length === 0) rows.pop();
     if (!req.colors || rows.length === 0) return { tab: tab, rows: rows };
-    var colors = sheet.getRange(1, 5, rows.length, 1).getBackgrounds().map(function (r) { return r[0]; });
+    var colors = req.colors === 'row'
+      ? sheet.getRange(1, 1, rows.length, Math.max(1, sheet.getLastColumn())).getBackgrounds().map(function (r) {
+          var count = {}, best = '', most = 0;
+          r.forEach(function (c) { c = String(c).toLowerCase(); if (c && c !== '#ffffff') { count[c] = (count[c] || 0) + 1; if (count[c] > most) { most = count[c]; best = c; } } });
+          return best || '#ffffff';
+        })
+      : sheet.getRange(1, 5, rows.length, 1).getBackgrounds().map(function (r) { return r[0]; });
     return { tab: tab, rows: rows, colors: colors };
   });
 }

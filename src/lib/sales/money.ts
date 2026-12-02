@@ -8,7 +8,9 @@ import { dealStatusKey, type DealStatusKey, type NotifyDeal } from "@/lib/deal/s
 export interface SalePay { stage: string; amount: number; paidOn: string | null; bank: string | null; arNo: string | null }
 export interface SaleInput { id: string; plate: string; carText: string | null; buyer: string | null; sales: string | null; financing: string | null; agreedPrice: number | null; soldOn: string | null; stage: string | null; payments: SalePay[]; /** what the sheets say about the payment ("paid": fully paid in the Sell sheet's Sold tab), set by the imports */ paymentStatus?: string | null;
   /** the passbook's IN LIEU OF DOCS row of this sale: the part paid once the documents are transferred, never a balance to chase */
-  inLieu?: { amount: number; paid: number; status: string } | null }
+  inLieu?: { amount: number; paid: number; status: string } | null;
+  /** the passbook's latest row of this sale (migration 94): its own BALANCE, and what its fill says (done, cancelled, carried...) */
+  sheetBalance?: number | null; sheetState?: string | null }
 
 const cents = (n: number) => Math.round(n * 100);
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -27,19 +29,24 @@ export function saleMoney(s: SaleInput, balanceDays: number): SaleMoney {
   const firstPaid = dates[0] ?? s.soldOn ?? null;
   const payout = s.payments.filter((p) => p.stage === "financing");
   const financed = !!s.financing || payout.length > 0;
-  const received = cents(s.payments.reduce((n, p) => n + p.amount, 0));
+  // a split is MAD passing the money on to KMA, not money in; a trade-in is part of what the buyer paid
+  const received = cents(s.payments.filter((p) => p.stage !== "split").reduce((n, p) => n + p.amount, 0));
   const price = s.agreedPrice !== null ? cents(s.agreedPrice) : 0;
   // a sale the sheets call fully paid (the Sold tab of MAD Consolidated, where the AR bot writes the last payment) has nothing left, even when the
   // passbook holds only the reservation; a sale without a price on the sheet has no balance to chase
-  const paidInFull = s.paymentStatus === "paid" || s.paymentStatus === "loan_released";
+  const paidInFull = s.paymentStatus === "paid" || s.paymentStatus === "loan_released" || s.sheetState === "done";
   // the in-lieu part is followed on its own tab (paid once the documents are transferred), so it is never part of the balance, paid or not
   const lieu = s.inLieu ? cents(s.inLieu.amount) : 0, lieuOpen = s.inLieu ? Math.max(0, lieu - cents(s.inLieu.paid)) : 0;
-  const balance = price > 0 && !paidInFull ? Math.max(0, price - received - lieu) : 0;
+  // the passbook's own BALANCE wins over MAD's sum (it knows the trade-ins, refunds and corrections); without it, the price less what came in
+  const owed = s.sheetBalance !== null && s.sheetBalance !== undefined ? cents(s.sheetBalance) : price > 0 ? price - received : 0;
+  const balance = !paidInFull ? Math.max(0, owed - lieu) : 0;
   return {
     id: s.id, plate: s.plate, buyer: s.buyer ?? "", carName: s.carText ?? s.plate, sales: s.sales ?? "", financed, lender: s.financing, price, received, balance, lieu, lieuOpen, lieuStatus: s.inLieu?.status ?? "",
-    loan: cents(payout.reduce((n, p) => n + p.amount, 0)), firstPaid, dueDate: balance > 0 && firstPaid ? addDays(firstPaid, balanceDays) : null,
-    loanReleased: payout.length > 0, cancelled: s.stage === "cancelled",
-    arNos: [...new Set(s.payments.map((p) => p.arNo).filter((a): a is string => !!a))], paymentCount: s.payments.length,
+    loan: cents(payout.reduce((n, p) => n + p.amount, 0)), firstPaid,
+    // a financed sale whose lender has not paid out yet is waiting for the lender, not late: its balance has no due date
+    dueDate: balance > 0 && firstPaid && !(financed && payout.length === 0) ? addDays(firstPaid, balanceDays) : null,
+    loanReleased: payout.length > 0, cancelled: s.stage === "cancelled" || s.sheetState === "cancelled",
+    arNos: [...new Set(s.payments.map((p) => p.arNo).filter((a): a is string => !!a))], paymentCount: s.payments.filter((p) => p.stage !== "split" && p.stage !== "trade_in").length,
   };
 }
 

@@ -5,7 +5,8 @@ import { isPrivateSheet, PASSBOOK_SHEET_ID, privateTabs } from "@/lib/dashboard/
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { selectAll } from "@/lib/supabase/select-all";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { parseBankTab, parseInLieuTab, parseSalesTab } from "./parse";
+import { parseBankTab, parseInLieuTab, parseSaleRows, parseSalesTab } from "./parse";
+import { unreadLayout } from "./sync-check";
 import { dueTabs, wantedTabs } from "./plan";
 import type { Line, Pay } from "./summary";
 
@@ -20,6 +21,9 @@ const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClien
 let quietUntil = 0;
 /** Whether the in-lieu copy table is there (migration 93), asked once per server start: before it, the IN LIEU OF DOCS tab is not read. */
 let inLieuTable: boolean | null = null;
+/** Whether the whole-row copy of the sales tabs is there (migration 94), asked once per server start. */
+let saleRowsTable: boolean | null = null;
+
 
 export async function syncPaymentSheets(opts: { maxTabs?: number; force?: boolean; today?: string; now?: number; since?: number; skip?: string[] } = {}): Promise<{ copied: { tab: string; rows: number; problems: number }[]; unchanged: number; failed: { tab: string; error: string }[]; skipped?: string; remaining: number; carStates: { plate: string; from: string | null; to: string }[] }> {
   if (!isPrivateSheet(PASSBOOK_SHEET_ID)) return { copied: [], unchanged: 0, failed: [], skipped: "the Google Apps Script bridge is not set up for this sheet", remaining: 0, carStates: [] };
@@ -27,6 +31,7 @@ export async function syncPaymentSheets(opts: { maxTabs?: number; force?: boolea
   const client = db(), now = opts.now ?? Date.now(), today = opts.today ?? new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);
   const [{ data: stateRows }, tabs] = await Promise.all([client.from("sheet_sync_tabs").select("tab, synced_at, cells_hash, error"), privateTabs(PASSBOOK_SHEET_ID)]);
   const state = new Map((stateRows ?? []).map((r) => [String(r.tab), { synced_at: (r.synced_at as string | null) ?? null, cells_hash: (r.cells_hash as string | null) ?? null, error: (r.error as string | null) ?? null }]));
+  if (saleRowsTable === null) saleRowsTable = !(await client.from("sheet_sale_rows").select("row_no").limit(1)).error; // migration 94
   if (inLieuTable === null) inLieuTable = !(await client.from("sheet_in_lieu").select("row_no").limit(1)).error; // migration 93
   const all = dueTabs(wantedTabs(tabs.map((t) => t.name)).filter((w) => w.kind !== "inlieu" || inLieuTable), state, today, now, opts.force, opts.since ?? null, opts.skip);
   const due = all.slice(0, opts.maxTabs ?? 4);
@@ -34,13 +39,13 @@ export async function syncPaymentSheets(opts: { maxTabs?: number; force?: boolea
   const copied: { tab: string; rows: number; problems: number }[] = [], failed: { tab: string; error: string }[] = [], carStates: { plate: string; from: string | null; to: string }[] = [];
   let unchanged = 0;
   const salesTabs: string[] = [];
-  const read = await readTabsAtOnce(PASSBOOK_SHEET_ID, due.map((w) => w.tab));
+  const read = await readTabsAtOnce(PASSBOOK_SHEET_ID, due.map((w) => w.tab), { colors: "row" }); // the sales tabs' row fills mean something
   const stamp = new Date(now).toISOString();
   await Promise.all(due.map(async (w) => {
     const got = read.get(w.tab), before = state.get(w.tab);
     try {
       if (!got?.rows) throw new Error(got?.error ?? "could not be read");
-      const hash = fingerprint(got.rows);
+      const hash = fingerprint(w.kind === "sales" && got.colors ? [...got.rows, got.colors] : got.rows);
       if (before?.cells_hash === hash && !before.error) { // nothing changed in the sheet since the last copy
         unchanged++;
         await client.from("sheet_sync_tabs").update({ synced_at: stamp }).eq("tab", w.tab);
@@ -56,7 +61,12 @@ export async function syncPaymentSheets(opts: { maxTabs?: number; force?: boolea
         await replaceTabRows(client, "sheet_in_lieu", w.tab, rows);
       } else {
         rows = parseSalesTab(got.rows, w.tab).map((p) => ({ tab: p.tab, row_no: p.row, stage: p.stage, buyer: p.buyer, plate_no: p.plate, sale_type: p.saleType, agreed_price: p.agreedPrice, bank: p.bank, pay_date: p.date, amount: p.amount, ar_no: p.arNo, raw: p.raw, problems: p.problems, synced_at: stamp }));
+        const sales = parseSaleRows(got.rows, w.tab, got.colors ?? []);
+        const unread = unreadLayout(got.rows, sales.length);
+        if (unread) throw new Error(unread); // before anything is replaced
         await replaceTabRows(client, "sheet_sale_payments", w.tab, rows);
+        if (saleRowsTable) await replaceTabRows(client, "sheet_sale_rows", w.tab, sales.map((r) => ({ tab: r.tab, row_no: r.row, plate_no: r.plate, buyer: r.buyer, sale_type: r.saleType, split_status: r.splitStatus, approval: r.approval, agreed_price: r.agreedPrice,
+          trade_in_value: r.tradeIn?.value ?? null, trade_in_car: r.tradeIn?.car ?? "", trade_in_date: r.tradeIn?.date ?? null, sheet_balance: r.sheetBalance, remarks: r.remarks, fill: r.fill, state: r.state, raw: r.raw, problems: r.problems, synced_at: stamp })));
       }
       await client.from("sheet_sync_tabs").upsert({ tab: w.tab, kind: w.kind, rows_copied: rows.length, synced_at: stamp, error: null, cells_hash: hash }, { onConflict: "tab" });
       copied.push({ tab: w.tab, rows: rows.length, problems: rows.filter((r) => (r.problems as string[]).length > 0).length });

@@ -171,6 +171,10 @@ async function problemAlerts(now: Date, today: string, hour: number) {
   const { count: failedSync } = await admin.from("sync_jobs").select("id", { count: "exact", head: true }).eq("status", "failed").gte("updated_at", new Date(now.getTime() - 6 * 3_600_000).toISOString());
   if (failedSync) problems.push({ key: "sync", text: `🚨 ${failedSync} sync ${failedSync === 1 ? "job has" : "jobs have"} failed in the last 6 hours (Drive, Sheets, Telegram or inventory note).\nOpen Admin → Sync jobs to see why and retry.\n${appUrl("/admin/sync")}` });
 
+  // a passbook tab MAD could not read (its columns changed): the last good copy is kept, so the numbers look fine while they get old
+  const { data: badTabs } = await notifyDb().from("sheet_sync_tabs").select("tab, error").not("error", "is", null);
+  if (badTabs?.length) problems.push({ key: "passbook", text: `🚨 ${badTabs.length} tab${badTabs.length === 1 ? "" : "s"} of the Sales Passbook could not be copied, so Transactions and Payments use an older copy:\n${badTabs.slice(0, 5).map((t) => `• ${t.tab}: ${String(t.error).slice(0, 160)}`).join("\n")}\nOpen Dashboard → Payments to copy again once the sheet is fixed.\n${appUrl("/dashboard/payments")}` });
+
   const stuckBefore = new Date(now.getTime() - 30 * 60_000).toISOString();
   const [{ count: stuckQueued }, { count: stuckSent }] = await Promise.all([
     admin.from("grokbot_jobs").select("id", { count: "exact", head: true }).eq("status", "queued").lte("created_at", stuckBefore),
