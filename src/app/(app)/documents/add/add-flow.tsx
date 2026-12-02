@@ -38,7 +38,7 @@ export function AddFlow({ suggestions, initialPlate = "" }: { suggestions: { mak
   const scanInput = useRef<HTMLInputElement>(null);
   const [scan, setScan] = useState<{ busy: boolean; filled: ScanKey[]; unread: ScanKey[]; error: string | null; undo: (() => void) | null }>({ busy: false, filled: [], unread: [], error: null, undo: null });
 
-  /** One photo of the LTO record is read to fill the empty boxes. Nothing is saved: the photo is not kept anywhere. */
+  /** One photo of the CR or OR is read (OCR, no AI) to fill the empty boxes. Nothing is saved: the photo is not kept anywhere. */
   async function scanPhoto(original: File) {
     setScan({ busy: true, filled: [], unread: [], error: null, undo: null });
     try {
@@ -173,7 +173,7 @@ export function AddFlow({ suggestions, initialPlate = "" }: { suggestions: { mak
               <p className="text-sm text-muted-foreground">{again ? "A second arrival of this plate: the earlier one is kept." : unit ? "This plate is not in MAD yet." : "Type the plate, then the car's details."} Only the plate, brand, make, model (year) and color are needed (*). The rest can be filled in later.</p>
               <div className="space-y-2 rounded-lg border border-dashed p-3 text-sm">
                 <p className="font-medium">Quick scan (optional)</p>
-                <p className="text-xs text-muted-foreground">Take or choose one photo of the LTO record (MV Inquiry screen, CR or OR) and the empty boxes below are filled in. The photo is only read to fill the boxes: it is not saved anywhere.</p>
+                <p className="text-xs text-muted-foreground">Take or choose one photo of the CR or the OR and the empty boxes below are filled in. The photo is only read to fill the boxes: it is not saved anywhere.</p>
                 <input ref={scanInput} type="file" accept={IMAGE_ACCEPT} className="sr-only" id="scan-photo" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void scanPhoto(f); }} />
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="outline" size="sm" disabled={scan.busy} onClick={() => scanInput.current?.click()}>{scan.busy ? <Loader2 className="animate-spin" /> : <ScanLine />} {scan.busy ? "Reading the photo..." : "Scan a photo"}</Button>

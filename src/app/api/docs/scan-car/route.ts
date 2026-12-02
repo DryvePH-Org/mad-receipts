@@ -6,7 +6,7 @@ const ALLOWED = /^image\/(jpeg|png|webp)$/;
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 
 /**
- * The quick scan of "Add a car": one photo of the LTO record (MV Inquiry screen, CR or OR) is read and the car's details come back for the
+ * The quick scan of "Add a car": one photo of the CR or OR is read by OCR (no AI) and the car's details come back for the
  * form's boxes. Nothing is saved: the photo is not filed in Drive, no row is written, no copy is kept.
  */
 export async function POST(request: Request) {

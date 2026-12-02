@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { visionJson } from "@/lib/voice/groq";
-import { grokConfigured, grokVisionJson } from "@/lib/voice/xai";
+import { OcrUnavailable, readLines, type OcrLine } from "@/lib/docs/ocr/client";
+import { readOrcr } from "@/lib/docs/ocr/orcr";
 import { type ScanKey } from "@/lib/cars/scan-keys";
 import { checkBody, checkFuel, checkMileage, checkWords, checkYear, formatPlate, isStandardPlate } from "@/lib/cars/standards";
 
@@ -14,19 +14,6 @@ const Reply = z.object({
   owner_name: z.string().nullish(), encumbered_to: z.string().nullish(),
 });
 export type ScanReply = z.infer<typeof Reply>;
-
-export const scanPrompt = () => `You read one photo of a Philippine LTO record of a car: the "MV Inquiry Detail" screen, a Certificate of Registration (CR) or an Official Receipt (OR). Answer ONLY with JSON:
-{"legible": boolean, "plate": string|null, "make_brand": string|null, "series": string|null, "year_model": string|null, "color": string|null, "body_type": string|null, "fuel": string|null, "odometer": string|null, "owner_name": string|null, "encumbered_to": string|null}
-- "make_brand": the brand only (NISSAN, TOYOTA), from the "Make" / "Make Brand" box.
-- "series": the model line as printed in "Series" (for a CR, the "Series" box; if it has none, the model name). Not the brand.
-- "year_model": the four-digit "Year Model" (not the registration year).
-- "color", "body_type" (for example SUV, SEDAN, VAN), "fuel" (GAS, DIESEL, ELECTRIC...): as printed.
-- "odometer": the number as printed, only if the screen shows one above zero. null otherwise.
-- "owner_name": the registered owner as printed (CR only). null on an MV Inquiry screen.
-- "encumbered_to": the bank or financing company the car is encumbered to, as printed. null if none.
-- Copy as printed. Never guess: use null for anything you cannot read clearly. If the picture is too blurry, dark or cut off, set "legible" to false and everything else to null.`;
-
-const parse = (raw: string): unknown => { try { return JSON.parse(raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, "")); } catch { return undefined; } };
 
 export interface CarScan { values: Partial<Record<ScanKey, string>>; unread: ScanKey[] }
 
@@ -57,20 +44,30 @@ export function scanToForm(r: ScanReply): CarScan {
 
 export class CarScanError extends Error {}
 
-/** Reads one photo and returns what it says about the car. Nothing is saved anywhere: not the photo, not the reading. */
-export async function scanCarPhoto(
-  image: { base64: string; mime: string },
-  call: (system: string, user: string, dataUrl: string) => Promise<string> = (grokConfigured() ? grokVisionJson : visionJson),
-): Promise<CarScan> {
-  const dataUrl = `data:${image.mime};base64,${image.base64}`;
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const parsed = Reply.safeParse(parse(await call(scanPrompt(), "What does this record say about the car?", dataUrl)));
-    if (parsed.success) {
-      if (!parsed.data.legible) throw new CarScanError("The photo is too blurry or dark to read. Take it again, straight on and with the whole screen or paper in view.");
-      return scanToForm(parsed.data);
-    }
+/** What an OR or CR photo says about the car, from the OCR lines (the same reader as the OR/CR check). Null: not an OR or CR the reader knows. */
+export function replyOfLines(lines: OcrLine[]): ScanReply | null {
+  const cr = readOrcr("cr", lines), or = readOrcr("or", lines);
+  if (cr.layout === "unknown" && or.layout === "unknown") return null;
+  const v = { ...or.values, ...cr.values }; // the CR's details win; the OR adds the colour
+  return {
+    legible: true, plate: v.plate ?? null, make_brand: v.make ?? null, series: v.series ?? null, year_model: v.yearModel ?? null, color: v.color ?? null,
+    body_type: v.bodyType ?? null, fuel: v.fuel ?? null, odometer: null, owner_name: v.ownerName ?? null, encumbered_to: v.lender ?? null,
+  };
+}
+
+/**
+ * Reads one photo of the OR or CR with the OCR service (no AI) and returns what it says about the car. Nothing is saved anywhere: not the
+ * photo, not the reading; the person checks the boxes before saving the car. An MV Inquiry screen is not read yet: they type.
+ */
+export async function scanCarPhoto(image: { base64: string; mime: string }, lines: (image: { base64: string; mime: string }) => Promise<OcrLine[]> = (img) => readLines(img)): Promise<CarScan> {
+  let got: OcrLine[];
+  try { got = await lines(image); } catch (err) {
+    if (err instanceof OcrUnavailable) throw new CarScanError("The photo reader is off just now. Type the details.");
+    throw err;
   }
-  throw new CarScanError("The picture reader gave an answer that could not be understood. Try again.");
+  const reply = replyOfLines(got);
+  if (!reply) throw new CarScanError("This photo is not an OR or CR the reader knows. Take it straight on with the whole paper in view, or type the details.");
+  return scanToForm(reply);
 }
 
 /** A stand-in for local development and the browser tests (DOCS_FAKE_READER=1): decides from the file name. */
