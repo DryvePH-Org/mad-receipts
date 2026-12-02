@@ -5,7 +5,7 @@ import { isPrivateSheet, PASSBOOK_SHEET_ID, privateTabs } from "@/lib/dashboard/
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { selectAll } from "@/lib/supabase/select-all";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { parseBankTab, parseSalesTab } from "./parse";
+import { parseBankTab, parseInLieuTab, parseSalesTab } from "./parse";
 import { dueTabs, wantedTabs } from "./plan";
 import type { Line, Pay } from "./summary";
 
@@ -18,6 +18,8 @@ const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClien
 
 /** Scheduled runs ask Apps Script nothing while everything is copied and the current month was copied less than a day ago (a restart asks once more). */
 let quietUntil = 0;
+/** Whether the in-lieu copy table is there (migration 93), asked once per server start: before it, the IN LIEU OF DOCS tab is not read. */
+let inLieuTable: boolean | null = null;
 
 export async function syncPaymentSheets(opts: { maxTabs?: number; force?: boolean; today?: string; now?: number; since?: number; skip?: string[] } = {}): Promise<{ copied: { tab: string; rows: number; problems: number }[]; unchanged: number; failed: { tab: string; error: string }[]; skipped?: string; remaining: number; carStates: { plate: string; from: string | null; to: string }[] }> {
   if (!isPrivateSheet(PASSBOOK_SHEET_ID)) return { copied: [], unchanged: 0, failed: [], skipped: "the Google Apps Script bridge is not set up for this sheet", remaining: 0, carStates: [] };
@@ -25,7 +27,8 @@ export async function syncPaymentSheets(opts: { maxTabs?: number; force?: boolea
   const client = db(), now = opts.now ?? Date.now(), today = opts.today ?? new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);
   const [{ data: stateRows }, tabs] = await Promise.all([client.from("sheet_sync_tabs").select("tab, synced_at, cells_hash, error"), privateTabs(PASSBOOK_SHEET_ID)]);
   const state = new Map((stateRows ?? []).map((r) => [String(r.tab), { synced_at: (r.synced_at as string | null) ?? null, cells_hash: (r.cells_hash as string | null) ?? null, error: (r.error as string | null) ?? null }]));
-  const all = dueTabs(wantedTabs(tabs.map((t) => t.name)), state, today, now, opts.force, opts.since ?? null, opts.skip);
+  if (inLieuTable === null) inLieuTable = !(await client.from("sheet_in_lieu").select("row_no").limit(1)).error; // migration 93
+  const all = dueTabs(wantedTabs(tabs.map((t) => t.name)).filter((w) => w.kind !== "inlieu" || inLieuTable), state, today, now, opts.force, opts.since ?? null, opts.skip);
   const due = all.slice(0, opts.maxTabs ?? 4);
   if (!opts.force && opts.since === undefined && all.length === 0) quietUntil = Date.now() + 60 * 60_000; // nothing due: look again in an hour (the current month turns due once a day)
   const copied: { tab: string; rows: number; problems: number }[] = [], failed: { tab: string; error: string }[] = [], carStates: { plate: string; from: string | null; to: string }[] = [];
@@ -48,6 +51,9 @@ export async function syncPaymentSheets(opts: { maxTabs?: number; force?: boolea
       if (w.kind === "bank") {
         rows = parseBankTab(got.rows, w.tab).map((l) => ({ tab: l.tab, row_no: l.row, account: l.account, line_date: l.date, tc: l.tc, ref: l.ref, particulars: l.particulars, plate_no: l.plate, debit: l.debit, credit: l.credit, balance: l.balance, remarks: l.remarks, txn_type: l.type, mode: l.mode, note: l.note, raw: l.raw, problems: l.problems, synced_at: stamp }));
         await replaceTabRows(client, "sheet_bank_lines", w.tab, rows);
+      } else if (w.kind === "inlieu") {
+        rows = parseInLieuTab(got.rows, w.tab).map((l) => ({ tab: l.tab, row_no: l.row, status: l.status, released_on: l.releasedOn, buyer: l.buyer, plate_no: l.plate, amount: l.amount, paid: l.paid, notes: l.notes, raw: l.raw, problems: l.problems, synced_at: stamp }));
+        await replaceTabRows(client, "sheet_in_lieu", w.tab, rows);
       } else {
         rows = parseSalesTab(got.rows, w.tab).map((p) => ({ tab: p.tab, row_no: p.row, stage: p.stage, buyer: p.buyer, plate_no: p.plate, sale_type: p.saleType, agreed_price: p.agreedPrice, bank: p.bank, pay_date: p.date, amount: p.amount, ar_no: p.arNo, raw: p.raw, problems: p.problems, synced_at: stamp }));
         await replaceTabRows(client, "sheet_sale_payments", w.tab, rows);

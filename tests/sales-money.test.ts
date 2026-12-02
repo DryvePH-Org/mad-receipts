@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notifyDealOf, saleMoney, saleStatus, type SaleInput } from "@/lib/sales/money";
+import { inLieuOf, notifyDealOf, saleMoney, saleStatus, type SaleInput } from "@/lib/sales/money";
 import { buildNotifications } from "@/lib/deal/status";
 import { DEFAULT_SETTINGS } from "@/lib/deal/settings";
 
@@ -32,5 +32,38 @@ describe("a sale of the sheet as money", () => {
     const list = buildNotifications([notifyDealOf(saleMoney(sale(), 30))], DEFAULT_SETTINGS.reminders, "2026-12-10");
     expect(list.map((n) => [n.key, n.dealId])).toEqual([["od-NKH7462", "NKH7462"]]);
     expect(list[0].title).toContain("JUAN");
+  });
+});
+
+describe("a sale the sheets call fully paid", () => {
+  it("has no balance and is never overdue, even when the passbook holds only the reservation (NIJ6385)", () => {
+    const m = saleMoney(sale({ agreedPrice: 460000, payments: [{ stage: "reservation", amount: 20000, paidOn: "2026-10-14", bank: null, arNo: null }], paymentStatus: "paid" }), 30);
+    expect(m.balance).toBe(0);
+    expect(m.dueDate).toBeNull();
+    expect(saleStatus(m, "2026-12-01")).not.toBe("overdue");
+    const notYet = saleMoney(sale({ agreedPrice: 460000, payments: [{ stage: "reservation", amount: 20000, paidOn: "2026-10-14", bank: null, arNo: null }], paymentStatus: "partial" }), 30);
+    expect(notYet.balance).toBe(44_000_000);
+  });
+});
+
+describe("in lieu of docs (the passbook's IN LIEU OF DOCS tab)", () => {
+  const sale = (over: Partial<SaleInput>): SaleInput => ({ id: "w", plate: "WOB609", carText: "2013 MITSUBISHI MIRAGE GLS", buyer: "KEVIN DARWIN C. BALAYAN", sales: "SWEET", financing: null, agreedPrice: 210000, soldOn: "2026-10-22", stage: "released", payments: [{ stage: "full", amount: 200000, paidOn: "2026-10-22", bank: "BDO", arNo: null }], ...over });
+  it("is never a balance to chase: WOB609's ₱10,000 in lieu leaves nothing overdue", () => {
+    const m = saleMoney(sale({ inLieu: { amount: 10000, paid: 0, status: "Not Yet Paid" } }), 30);
+    expect(m).toMatchObject({ balance: 0, dueDate: null, lieu: 1_000_000, lieuOpen: 1_000_000, lieuStatus: "Not Yet Paid" });
+    expect(saleStatus(m, "2026-12-02")).toBe("settled");
+  });
+  it("a sale without it still owes what is left", () => {
+    expect(saleMoney(sale({}), 30).balance).toBe(1_000_000);
+  });
+  it("belongs to the same plate and the same buyer (WOB609 was sold twice)", () => {
+    const rows = [{ plate_no: "WOB609", buyer: "PAOLO BENEDICT YLARDE", amount: 6000, paid: 0, status: "Not Yet Paid" }, { plate_no: "WOB609", buyer: "KEVIN DARWIN C. BALAYAN", amount: "10000", paid: "0", status: "Not Yet Paid" }];
+    expect(inLieuOf({ plate: "WOB609", buyer: "KEVIN BALAYAN" }, rows, 2)?.amount).toBe(10000);
+    expect(inLieuOf({ plate: "WOB609", buyer: "PAOLO YLARDE" }, rows, 2)?.amount).toBe(6000);
+    expect(inLieuOf({ plate: "WOB609", buyer: "SOMEONE ELSE" }, rows, 2)).toBeNull();
+    const cua = [{ plate_no: "NBM7701", buyer: "RODRIGO CUA JR. (AR: PAOLO CUA)", amount: 10000, paid: 0, status: "Not Yet Paid" }];
+    expect(inLieuOf({ plate: "NBM7701", buyer: "RODRIGO CUA JR." }, cua, 1)?.amount).toBe(10000);
+    expect(inLieuOf({ plate: "NBM7701", buyer: "PAOLO CUA" }, cua, 1)?.amount).toBe(10000);
+    expect(inLieuOf({ plate: "DBO7181", buyer: "JUAN" }, [{ plate_no: "DBO7181", buyer: "", amount: 10000, paid: 10000, status: "Paid" }], 1)?.paid).toBe(10000);
   });
 });

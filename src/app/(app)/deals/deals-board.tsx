@@ -29,6 +29,8 @@ export interface BoardDeal {
   status: DealStatusKey;
   receiptCount: number;
   searchText: string;
+  /** "₱10,000 in lieu of docs · Not Yet Paid": the part paid once the documents are transferred (IN LIEU OF DOCS tab), never in the balance */
+  lieuText?: string | null;
   /** YYYY-MM of the first payment (or the sale date); null when the sheet has neither */
   month?: string | null;
 }
@@ -87,7 +89,7 @@ export function DealsBoard({ deals, today }: { deals: BoardDeal[]; today: string
                 <dl className="grid grid-cols-3 gap-2 text-sm">
                   <div><dt className="text-xs text-muted-foreground">Price</dt><dd className="tabular-nums">{formatPeso(d.price)}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Received</dt><dd className="tabular-nums">{formatPeso(d.received)}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">Balance</dt><dd className={cn("font-semibold tabular-nums", d.status === "overdue" && "text-destructive")}>{d.status === "cancelled" ? "—" : formatPeso(Math.max(0, d.balance))}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Balance</dt><dd className={cn("font-semibold tabular-nums", d.status === "overdue" && "text-destructive")}>{d.status === "cancelled" ? "—" : formatPeso(Math.max(0, d.balance))}</dd>{d.lieuText && <dd className="text-xs text-muted-foreground">{d.lieuText}</dd>}</div>
                 </dl>
                 <p className="text-xs text-muted-foreground">
                   {d.status === "cancelled" || d.balance <= 0 ? "" : d.dueDate ? <span className={d.status === "overdue" ? "text-destructive" : ""}>Due {formatDate(d.dueDate)} · {relativeDay(d.dueDate, today)} · </span> : d.dueText ? `${d.dueText} · ` : ""}
@@ -110,7 +112,7 @@ export function DealsBoard({ deals, today }: { deals: BoardDeal[]; today: string
                   <td className="px-4 py-3">{d.saleType === "financing" ? <>Financing<p className="text-xs text-muted-foreground">{d.institution}</p></> : "Cash"}</td>
                   <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">{formatPeso(d.price)}</td>
                   <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">{formatPeso(d.received)}</td>
-                  <td className={cn("px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap", d.status === "overdue" && "text-destructive")}>{d.status === "cancelled" ? "—" : formatPeso(Math.max(0, d.balance))}</td>
+                  <td className={cn("px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap", d.status === "overdue" && "text-destructive")}>{d.status === "cancelled" ? "—" : formatPeso(Math.max(0, d.balance))}{d.lieuText && <p className="text-xs font-normal text-muted-foreground">{d.lieuText}</p>}</td>
                   <td className="px-4 py-3">
                     {d.status === "cancelled" || d.balance <= 0 ? "—" : d.dueDate ? <>{formatDate(d.dueDate)}<p className={cn("text-xs", d.status === "overdue" ? "text-destructive" : "text-muted-foreground")}>{relativeDay(d.dueDate, today)}</p></> : (d.dueText ?? "No date")}
                   </td>

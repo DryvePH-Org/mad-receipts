@@ -206,3 +206,37 @@ export function parseSalesTab(rows: string[][], tab: string): SalePayment[] {
   });
   return out;
 }
+
+// ---------------- the in-lieu-of-docs tab ----------------
+
+/** "IN LIEU OF DOCS" only: its backup copy and the payment and split logs are not it. */
+export const isInLieuTab = (name: string) => /^\s*IN\s+LIEU\s+OF\s+DOCS\s*$/i.test(name);
+
+export interface InLieu {
+  tab: string; row: number; status: string; releasedOn: string | null; buyer: string; plate: string;
+  /** Amount In Lieu: the part of the price paid once the documents are transferred */
+  amount: number;
+  /** Actual Amount Paid */
+  paid: number;
+  notes: string; raw: Record<string, string>; problems: string[];
+}
+
+/** The rows of the IN LIEU OF DOCS tab, columns found by header. A row counts when it has a plate and an amount in lieu; the summary beside the table is not read. */
+export function parseInLieuTab(rows: string[][], tab: string): InLieu[] {
+  const hi = rows.slice(0, 5).findIndex((r) => r.some((c) => /plate/i.test(c)) && r.some((c) => /in\s*lieu/i.test(c)));
+  const h = (hi >= 0 ? rows[hi] : rows[0] ?? []).map(clean);
+  const at = (fallback: number, ...names: (string | RegExp)[]) => (hi >= 0 ? findColumn(h, ...names) : fallback);
+  const col = { status: at(0, /^status/i), released: at(1, /date\s*released/i), buyer: at(3, /buyer/i), plate: at(5, /plate/i), amount: at(7, /amount\s*in\s*lieu/i), paid: at(8, /amount\s*paid/i), notes: at(12, /^notes/i) };
+  const out: InLieu[] = [];
+  rows.forEach((r, i) => {
+    if (i <= Math.max(hi, 0)) return;
+    const c = (j: number) => (j >= 0 ? clean(r[j]) : "");
+    const plate = plateOf(c(col.plate)), amountText = c(col.amount), amount = parseMoney(amountText);
+    if (!plate || !amount || amount <= 0) return;
+    const paid = parseMoney(c(col.paid)) ?? 0;
+    const releasedOn = parseSheetDate(c(col.released), new Date().getFullYear());
+    const problems = [...(isPlainMoney(amountText) ? [] : [`amount in lieu read as ${amount} from "${amountText}"`]), ...(c(col.released) && !releasedOn ? [`date released not understood: "${c(col.released)}"`] : [])];
+    out.push({ tab, row: i + 1, status: c(col.status), releasedOn, buyer: c(col.buyer).toUpperCase(), plate, amount, paid: Math.max(0, paid), notes: c(col.notes), raw: rawRow(h, r.slice(0, h.length)), problems });
+  });
+  return out;
+}

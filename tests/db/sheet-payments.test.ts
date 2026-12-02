@@ -118,3 +118,11 @@ describe("requests to the sheet grokbot (migration 85)", () => {
     expect((await db.query("select to_regclass('public.sold_sheet_files') as t")).rows[0]).toEqual({ t: null });
   });
 });
+
+describe("the copy of the IN LIEU OF DOCS tab (migration 93)", () => {
+  it("is replaced in one step like the other tabs, and its copy is tracked", async () => {
+    const n = await db.query<{ n: number }>(`select public.replace_sheet_rows('sheet_in_lieu', 'IN LIEU OF DOCS', '[{"tab":"IN LIEU OF DOCS","row_no":2,"plate_no":"WOB609","buyer":"KEVIN","amount":10000,"status":"Not Yet Paid"}]'::jsonb) as n`);
+    expect(n.rows[0].n).toBe(1);
+    await db.query("insert into public.sheet_sync_tabs (tab, kind) values ('IN LIEU OF DOCS', 'inlieu')");
+  });
+});

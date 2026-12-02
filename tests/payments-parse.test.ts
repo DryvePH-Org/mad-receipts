@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bankName, bankTabInfo, modeOf, parseBankTab, parseSalesTab, salesTabInfo } from "@/lib/payments/parse";
+import { bankName, bankTabInfo, modeOf, parseBankTab, parseInLieuTab, parseSalesTab, salesTabInfo } from "@/lib/payments/parse";
+import { wantedTabs } from "@/lib/payments/plan";
 
 describe("which tab is which", () => {
   it("reads the bank, the account and the month out of a deposit tab's name", () => {
@@ -124,5 +125,22 @@ describe("the columns are found by their header, whatever the month's layout", (
     expect(parseBankTab(mar, "BDO DEPOSIT MONITORING - 3321 (MAR2026)")[0]).toMatchObject({ plate: "DDL5102", credit: 20000, type: "RESERVATION", note: "check the AR" });
     const jul = [BANK[0], ["", "", "", "IN LIEU OF DOCS", "", "", "₱20,000.00", "₱681,456.44", "KARL SALES", "IN LIEU OF DOCS"]];
     expect(parseBankTab(jul, "BDO DEPOSIT MONITORING - 3321 (JULY2026)")).toEqual([expect.objectContaining({ date: null, credit: 20000, type: "IN LIEU OF DOCS", problems: ["no date"] })]);
+  });
+});
+
+describe("the IN LIEU OF DOCS tab", () => {
+  const head = ["Status", "Date Released", "Sales Person", "Buyer Name", "Unit", "Plate Number", "Days Pending", "Amount In Lieu", "Actual Amount Paid", "Bank", "Remaining Balance", "Sales Ref (when sold)", "Notes", "Verif. Flag", "", "IN LIEU OF DOCS – SUMMARY"];
+  it("reads each sale's in-lieu amount and what of it was paid, and not the summary beside it", () => {
+    const rows = [head,
+      ["Not Yet Paid", "10/22/2026", "SWEET", "Kevin Darwin C. Balayan", "2013 MITSUBISHI MIRAGE GLS", "WOB 609", "40", "₱10,000.00", "₱0.00", "", "₱10,000.00", "", "Confirmed by Elli", "", "", "TOTAL OUTSTANDING BALANCE"],
+      ["Paid", "", "", "", "2024 TOYOTA VELOZ", "DBO7181", "", "₱10,000.00", "₱10,000.00", "BDO", "₱0.00"],
+      ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "Paid"]];
+    const got = parseInLieuTab(rows, "IN LIEU OF DOCS");
+    expect(got).toHaveLength(2);
+    expect(got[0]).toMatchObject({ row: 2, status: "Not Yet Paid", releasedOn: "2026-10-22", buyer: "KEVIN DARWIN C. BALAYAN", plate: "WOB609", amount: 10000, paid: 0, problems: [] });
+    expect(got[1]).toMatchObject({ plate: "DBO7181", releasedOn: null, paid: 10000 });
+  });
+  it("is the one tab copied, not its backup or the logs", () => {
+    expect(wantedTabs(["IN LIEU OF DOCS", "IN LIEU OF DOCS (BACKUP 26NOV2026)", "IN LIEU – PAYMENT LOG"])).toEqual([{ tab: "IN LIEU OF DOCS", kind: "inlieu", month: null }]);
   });
 });

@@ -38,8 +38,9 @@ async function Content() {
   const rows: (BoardDeal & { loan: number })[] = sales.map((d) => ({
     id: d.id, href: `/documents/${d.plate}?tab=sale`, dealNo: d.arNos.length ? `AR ${d.arNos.join(", ")}` : "No AR yet", unitName: d.carName, plates: d.plate, buyerName: d.buyer || "No buyer", createdByName: d.sales,
     saleType: d.financed ? "financing" : "cash", institution: d.lender, price: d.price, received: d.received, balance: d.balance, dueDate: d.dueDate, dueText: null,
+    lieuText: d.lieu > 0 ? `${formatPeso(d.lieu)} in lieu of docs${d.lieuStatus ? ` · ${d.lieuStatus}` : ""}` : null,
     status: saleStatus(d, today), receiptCount: d.paymentCount, loan: d.loan, month: d.firstPaid ? d.firstPaid.slice(0, 7) : null,
-    searchText: `${d.carName} ${d.plate} ${d.buyer} ${d.sales} ${d.lender ?? ""} ${d.arNos.join(" ")}`.toLowerCase(),
+    searchText: `${d.carName} ${d.plate} ${d.buyer} ${d.sales} ${d.lender ?? ""} ${d.arNos.join(" ")}${d.lieu > 0 ? " in lieu" : ""}`.toLowerCase(),
   }));
   const owe = rows.filter((r) => r.status !== "cancelled" && r.balance > 0);
   const overdue = rows.filter((r) => r.status === "overdue");

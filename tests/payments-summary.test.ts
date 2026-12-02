@@ -60,9 +60,9 @@ import { dueTabs, wantedTabs } from "@/lib/payments/plan";
 
 describe("which tabs of the sheet are copied, and when", () => {
   const names = ["DI MONITORING 2026", "IN LIEU OF DOCS", "SALES MONITORING NOVEMBER 2026", "SBTC DEPOSIT MONITORING - 5411 (NOV2026)", "BDO DEPOSIT MONITORING - 3321 (NOV2026)", "BDO DEPOSIT MONITORING - 3321 (MAR2026)", "SALES REPORT FEB", "Metrobank"];
-  const wanted = wantedTabs(names);
-  it("takes only the deposit tabs and the monthly sales tabs", () => {
-    expect(wanted.map((w) => [w.kind, w.month])).toEqual([["sales", "2026-11"], ["bank", "2026-11"], ["bank", "2026-11"], ["bank", "2026-03"]]);
+  const all = wantedTabs(names), wanted = all.filter((w) => w.kind !== "inlieu"); // the monthly tabs
+  it("takes only the deposit tabs, the monthly sales tabs and the IN LIEU OF DOCS tab", () => {
+    expect(all.map((w) => [w.kind, w.month])).toEqual([["inlieu", null], ["sales", "2026-11"], ["bank", "2026-11"], ["bank", "2026-11"], ["bank", "2026-03"]]);
   });
   const now = Date.parse("2026-11-28T08:00:00Z"), today = "2026-11-28";
   const at = (minutesAgo: number) => ({ synced_at: new Date(now - minutesAgo * 60_000).toISOString() });
@@ -86,5 +86,9 @@ describe("which tabs of the sheet are copied, and when", () => {
   it("a manual refresh copies every tab", () => {
     const state = new Map(wanted.map((w) => [w.tab, at(1)]));
     expect(dueTabs(wanted, state, today, now, true).length).toBe(4);
+  });
+  it("the IN LIEU OF DOCS tab, one tab for the whole year, is copied again once a day like the current month", () => {
+    expect(dueTabs(all, new Map(all.map((w) => [w.tab, at(60 * 25)])), today, now).map((d) => d.kind)).toContain("inlieu");
+    expect(dueTabs(all, new Map(all.map((w) => [w.tab, at(60)])), today, now)).toEqual([]);
   });
 });

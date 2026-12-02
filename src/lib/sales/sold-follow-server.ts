@@ -13,7 +13,7 @@ import { followSold, sameBuyerLoose, typoSameBuyer, type SoldFollow } from "./so
 const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClient;
 
 /** `sale`: what happened to the car's sale record. "check": MAD has another buyer the sheet never names; nothing is changed, a person decides. */
-export interface SoldFollowChange { plate: string; from: string | null; to: string | null; sale: "made" | "updated" | "cancelled and made" | "check" | null; why: string }
+export interface SoldFollowChange { plate: string; from: string | null; to: string | null; sale: "made" | "updated" | "cancelled and made" | "cancelled" | "check" | null; why: string }
 
 type Row = { tab: string; row_no: number; plate_no: string; status: string; salesman: string[] | null; buyer: string | null; agreed_price: number | null; reservation_date: string | null; release_date: string | null; financing_firm: string | null };
 type Unit = { id: string; plate_no: string; stock_state: string | null; year_model: string | null; make: string | null; model_variant: string | null; color: string | null };
@@ -33,11 +33,22 @@ export async function followSoldTabs(opts: { apply: boolean }): Promise<SoldFoll
 
   const out: SoldFollowChange[] = [];
   for (const f of plan) {
-    if (!f.want || !isRecentSale(f.day, today)) continue;
+    const mine = salesOf.get(f.plate) ?? [];
+    // the latest row is a cancelled sale: MAD's record of that buyer's sale is cancelled too (papers never handed off), whatever its age
+    if (!f.want) {
+      const dead = f.buyer ? mine.filter((s) => s.stage === "in_process" && !s.handed_off_at && sameBuyerLoose(s.buyer, f.buyer)) : [];
+      if (dead.length) {
+        if (opts.apply) for (const d of dead) await client.from("car_sales").update({ stage: "cancelled", note: `Cancelled: the Sell sheet marks this sale CANCELLED (${f.tab} row ${f.row}).`, updated_at: new Date().toISOString() }).eq("id", d.id);
+        out.push({ plate: f.plate, from: null, to: null, sale: "cancelled", why: `${f.tab} row ${f.row}: cancelled` });
+      }
+      continue;
+    }
+    // the car's status in Car Inventory follows only a recent sale (a car sold last spring may be on the lot again); its sale record's payment status follows any
+    const recent = isRecentSale(f.day, today);
     const unit = unitOf.get(f.plate);
     const from = unit?.stock_state ?? null;
-    const to = unit ? carStateFor(from, f.payStatus!) : null;
-    const sale = await saleChange(client, f, salesOf.get(f.plate) ?? [], unit ?? null, opts.apply);
+    const to = recent && unit ? carStateFor(from, f.payStatus!) : null;
+    const sale = recent ? await saleChange(client, f, mine, unit ?? null, opts.apply) : await paidOnly(client, f, mine, opts.apply);
     if (!to && !sale) continue;
     out.push({ plate: f.plate, from, to, sale, why: `${f.tab} row ${f.row}: ${f.want === "Sold" ? "fully paid" : "reserved"} to ${f.buyer || "no buyer written"}` });
     if (opts.apply && unit && to) {
@@ -47,6 +58,14 @@ export async function followSoldTabs(opts: { apply: boolean }): Promise<SoldFoll
     }
   }
   return out;
+}
+
+/** An older sale: only its payment status follows the sheet (no record is made or cancelled from an old row). */
+async function paidOnly(client: SupabaseClient, f: SoldFollow, mine: Sale[], apply: boolean): Promise<SoldFollowChange["sale"]> {
+  const known = mine.find((s) => sameBuyerLoose(s.buyer, f.buyer) || typoSameBuyer(s.buyer, f.buyer));
+  if (!known || !f.payStatus || known.payment_status === f.payStatus || (known.payment_status === "loan_released" && f.payStatus === "paid") || (known.payment_status === "paid" && f.payStatus === "partial")) return null;
+  if (apply) await client.from("car_sales").update({ payment_status: f.payStatus, payment_status_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", known.id);
+  return "updated";
 }
 
 /** The car's sale record follows the sheet: made when MAD has none for this buyer, its payment status and the empty facts filled when it has one. */
