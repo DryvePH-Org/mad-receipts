@@ -260,9 +260,9 @@
   "Ang Telegram ID at role mo"
  ],
  "edit_prompt": [
-  "What should I change? Send a voice note or type it, for example:\n“The plate is ABC 1234”  ·  “Problem 2 will be done on Friday”  ·  “Supplier is Jun”.",
-  "Ano ang babaguhin? Magpadala ng voice note o i-type, halimbawa:\n“Ang plaka ay ABC 1234”  ·  “Matatapos ang problema 2 sa Biyernes”  ·  “Si Jun ang supplier”.",
-  "Ano ang papalitan? Mag-send ng voice note o i-type, halimbawa:\n“Ang plate ay ABC 1234”  ·  “Matatapos ang problem 2 sa Friday”  ·  “Si Jun ang supplier”."
+  "What should I change? Send a voice note or type it, for example:\n“The plate is ABC1234”  ·  “Problem 2 will be done on Friday”  ·  “Supplier is Jun”.",
+  "Ano ang babaguhin? Magpadala ng voice note o i-type, halimbawa:\n“Ang plaka ay ABC1234”  ·  “Matatapos ang problema 2 sa Biyernes”  ·  “Si Jun ang supplier”.",
+  "Ano ang papalitan? Mag-send ng voice note o i-type, halimbawa:\n“Ang plate ay ABC1234”  ·  “Matatapos ang problem 2 sa Friday”  ·  “Si Jun ang supplier”."
  ],
  "help.admin": [
   "Admin",

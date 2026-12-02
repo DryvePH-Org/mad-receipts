@@ -2,7 +2,7 @@ import { z } from "zod";
 import { visionJson } from "@/lib/voice/groq";
 import { grokConfigured, grokVisionJson } from "@/lib/voice/xai";
 import { type ScanKey } from "@/lib/cars/scan-keys";
-import { checkBody, checkFuel, checkMileage, checkWords, checkYear, formatPlate } from "@/lib/cars/standards";
+import { checkBody, checkFuel, checkMileage, checkWords, checkYear, formatPlate, isStandardPlate } from "@/lib/cars/standards";
 
 /** Boxes the staff are told about when the photo did not give them. The others are only filled when the paper has them. */
 const EXPECTED: ScanKey[] = ["plate", "make", "model_variant", "year_model", "color"];
@@ -36,7 +36,7 @@ const caps = (s: string) => s.trim().replace(/\s+/g, " ").toUpperCase();
 export function scanToForm(r: ScanReply): CarScan {
   const values: Partial<Record<ScanKey, string>> = {};
   const plate = formatPlate(r.plate);
-  if (/^[A-Z]{3} \d{3,4}$/.test(plate)) values.plate = plate;
+  if (isStandardPlate(plate)) values.plate = plate;
   const put = (k: ScanKey, raw: unknown, ok: boolean, text: string) => { if (ok && String(raw ?? "").trim()) values[k] = text; };
   put("make", r.make_brand, checkWords("brand", 40)(r.make_brand ?? "").ok, caps(r.make_brand ?? ""));
   put("model_variant", r.series, checkWords("make", 80)(r.series ?? "").ok, caps(r.series ?? ""));

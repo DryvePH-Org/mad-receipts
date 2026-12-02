@@ -350,7 +350,7 @@ async function handleAccepted(request: Request, deps: BotAddDeps): Promise<Respo
   };
   if (Object.keys(tooLong).length) return Response.json({ ok: false, error: "Some details are too long.", fields: tooLong }, { status: 400 });
   const key = plateKey(plate);
-  if (!PLATE_INPUT.test(key)) return Response.json({ ok: false, error: "Type the whole plate number, like NKF 4771." }, { status: 400 });
+  if (!PLATE_INPUT.test(key)) return Response.json({ ok: false, error: "Type the whole plate number, like NKF4771." }, { status: 400 });
 
   const aboutRaw: Record<string, string> = {};
   for (const name of ["spare_key", "casa_maintained", "casa_when", "casa_where", "battery_when", "bought_from", "owner_no", "ev_type", "wall_charger", "portable_charger", "key_card", "charging_card", "note"] as const) {

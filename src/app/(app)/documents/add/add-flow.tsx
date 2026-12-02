@@ -145,7 +145,7 @@ export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { 
           <div className="max-w-xs space-y-1.5">
             <Label htmlFor="add-plate">Plate number *</Label>
             <div className="relative">
-              <Input id="add-plate" value={plate} disabled={queue.busy} autoComplete="off" autoCapitalize="characters" placeholder="e.g. NKF 4771" className="pr-9" onChange={(e) => { setPlate(formatPlate(e.target.value)); setSaved(null); setFinished(null); }} />
+              <Input id="add-plate" value={plate} disabled={queue.busy} autoComplete="off" autoCapitalize="characters" placeholder="e.g. NKF4771" className="pr-9" onChange={(e) => { setPlate(formatPlate(e.target.value)); setSaved(null); setFinished(null); }} />
               {looking && <Loader2 className="absolute top-2.5 right-3 size-4 animate-spin text-muted-foreground" aria-label="Looking" />}
             </div>
             {queue.busy && <p className="text-xs text-muted-foreground">The plate is locked while the photos upload, so none goes to another car.</p>}

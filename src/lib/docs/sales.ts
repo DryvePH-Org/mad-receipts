@@ -28,7 +28,7 @@ export type LookupResult = { ok: true; view: SalesView } | { ok: false; message:
  */
 export async function lookupForSales(plateInput: string, opts: { allowNoSale?: boolean } = {}): Promise<LookupResult> {
   const plate = normalizePlate(plateInput);
-  if (plate.length < 5) return { ok: false, message: "Type the whole plate number, like NKF 4771." };
+  if (plate.length < 5) return { ok: false, message: "Type the whole plate number, like NKF4771." };
   const admin = createAdminClient();
   const { data: unit } = await admin.from("deal_units").select("deal_id, plate_display").eq("plate_no", plate).eq("active", true).maybeSingle();
   const sale = unit ? null : await saleOfPlate(admin, plate).catch(() => null); // no AR: a sale recorded on the car's page does as well

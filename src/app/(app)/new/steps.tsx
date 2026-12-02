@@ -107,7 +107,7 @@ function UnitCard({ ctx, i }: { ctx: Ctx; i: number }) {
           <Input id={unitFieldId(i, "makeType")} value={u.makeType} readOnly={!manual} onClick={() => !manual && setPicker(true)} onKeyDown={(e) => { if (!manual && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setPicker(true); } }}
             onChange={(e) => update({ makeType: e.target.value })} placeholder={manual ? "Type the make and model" : "Tap to search the inventory"} className={cn(!manual && "cursor-pointer bg-muted font-medium")} autoComplete="off" />
           <button type="button" className="mt-1.5 text-xs underline" onClick={() => (manual ? setPicker(true) : setManual(true))}>{manual ? "Pick from the inventory instead" : "Not in the inventory? Type it yourself"}</button></FormField></div>
-        <div className="sm:col-span-2"><FormField id={unitFieldId(i, "plate")} label="Plate number" error={bad(ctx, unitFieldId(i, "plate")) ? "Required" : undefined} hint={manual || typedPlate ? (plateOk ? "Letters and numbers" : "Check the format, e.g. ABC 1234") : "Only plates of this make and type"}>
+        <div className="sm:col-span-2"><FormField id={unitFieldId(i, "plate")} label="Plate number" error={bad(ctx, unitFieldId(i, "plate")) ? "Required" : undefined} hint={manual || typedPlate ? (plateOk ? "Letters and numbers" : "Check the format, e.g. ABC1234") : "Only plates of this make and type"}>
           {!manual && !typedPlate ? (
             <NativeSelect id={unitFieldId(i, "plate")} value={u.plate} disabled={!u.makeType} onChange={(e) => { if (e.target.value === "__type") { setTypedPlate(true); update({ plate: "" }); } else { const x = same.find((y) => y.plate === e.target.value); update({ plate: e.target.value, color: x?.color || u.color }); } }}>
               <option value="">{u.makeType ? "Choose the plate…" : "Pick the make / type first"}</option>
@@ -115,7 +115,7 @@ function UnitCard({ ctx, i }: { ctx: Ctx; i: number }) {
               {u.plate && !same.some((x) => x.plate === u.plate) && <option value={u.plate}>{u.plate}</option>}
               {u.makeType && <option value="__type">Not listed, type it…</option>}
             </NativeSelect>
-          ) : <Input id={unitFieldId(i, "plate")} className="font-mono uppercase" value={u.plate} onChange={(e) => update({ plate: e.target.value.toUpperCase() })} placeholder="ABC 1234" />}</FormField></div>
+          ) : <Input id={unitFieldId(i, "plate")} className="font-mono uppercase" value={u.plate} onChange={(e) => update({ plate: e.target.value.toUpperCase() })} placeholder="ABC1234" />}</FormField></div>
         <div className="space-y-2 sm:col-span-6" id={unitFieldId(i, "color")} tabIndex={-1}>
           <Label>Color{bad(ctx, unitFieldId(i, "color")) && <span className="ml-2 text-xs font-normal text-destructive">Required</span>}</Label>
           {brandColors.length > 0 && <><p className="text-xs text-muted-foreground">{brand} factory colors</p><div className="flex flex-wrap gap-1.5">{brandColors.map(chip)}</div></>}
@@ -213,7 +213,7 @@ export function StepDeal({ ctx }: { ctx: Ctx }) {
               <div className="grid gap-4 sm:grid-cols-6">
                 <div className="sm:col-span-2"><FormField id="tiYear" label="Year model"><Input id="tiYear" inputMode="numeric" maxLength={4} value={s.ti.year} onChange={(e) => set({ ti: { ...s.ti, year: e.target.value.replace(/\D/g, "") } })} placeholder="2016" /></FormField></div>
                 <div className="sm:col-span-4"><FormField id="tiUnit" label="Unit" error={bad(ctx, "tiUnit") ? "Required" : undefined}><Input id="tiUnit" value={s.ti.unit} onChange={(e) => set({ ti: { ...s.ti, unit: e.target.value } })} placeholder="Make and model of the traded car" /></FormField></div>
-                <div className="sm:col-span-2"><FormField id="tiPlate" label="Plate number"><Input id="tiPlate" className="font-mono uppercase" value={s.ti.plate} onChange={(e) => set({ ti: { ...s.ti, plate: e.target.value.toUpperCase() } })} placeholder="ABC 1234" /></FormField></div>
+                <div className="sm:col-span-2"><FormField id="tiPlate" label="Plate number"><Input id="tiPlate" className="font-mono uppercase" value={s.ti.plate} onChange={(e) => set({ ti: { ...s.ti, plate: e.target.value.toUpperCase() } })} placeholder="ABC1234" /></FormField></div>
                 <div className="sm:col-span-2"><FormField id="tiMileage" label="Mileage"><div className="flex"><Input id="tiMileage" inputMode="numeric" className="rounded-r-none text-right font-mono" value={s.ti.mileage} onChange={(e) => set({ ti: { ...s.ti, mileage: e.target.value.replace(/[^\d,]/g, "") } })} /><span className="grid place-items-center rounded-r-lg border border-l-0 bg-muted px-2.5 text-sm text-muted-foreground">km</span></div></FormField></div>
                 <div className="sm:col-span-2"><FormField id="tiValue" label="Trade-in value" error={bad(ctx, "tiValue") ? "Required" : undefined}><MoneyInput id="tiValue" value={s.ti.value} onChange={(v) => set({ ti: { ...s.ti, value: v } })} /></FormField></div>
                 <div className="flex items-center justify-between gap-4 rounded-lg p-3 ring-1 ring-foreground/10 sm:col-span-6">
