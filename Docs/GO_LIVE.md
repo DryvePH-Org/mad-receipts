@@ -64,3 +64,15 @@ Nothing about the price list is read from or written to Google any more: `CARS_S
 5. Tell the staff: say what each paper is at upload; check the OR and CR details against the paper; photos from DocsBot wait for a type.
 6. A month later, if all is well: remove the AI document reader code (`src/lib/docs/reader.ts`, the scanner routines, `bot-scan.ts`) and its settings (`DOCS_READER`, `GROKBOT_SCAN_*`).
 
+## No AI, and three modules switched off (2 Dec 2026)
+
+Nothing in MAD calls an AI service any more: the car papers are read by OCR (above) and Add a car's photo scan uses the same OCR reader.
+The voice receipt, Repairs (with its Telegram bot) and the sold-sheet bot are switched off; each comes back with one setting (`.env.example`, end).
+
+1. After the deploy, on the server: `bash /opt/mad-receipts/deploy/trim-env.sh --dry-run` lists the settings it would drop (names only, never values).
+2. `bash /opt/mad-receipts/deploy/trim-env.sh` saves `.env.backup-<date-time>` (only root can read it), then removes the AI and switched-off settings
+   (GROQ_, XAI_, DOCS_READER, GROKBOT_, ANTHROPIC_API_KEY, REPAIRS_, ELEVENLABS_). Every other line stays as it was.
+3. Restart this project: `cd /opt/mad-receipts && docker compose up -d`.
+4. Keep the backup: it holds the keys to bring a module back. To undo everything: `cp .env.backup-<date-time> .env` and restart.
+5. Staff keep the SOLD INFORMATION sheet by hand again; MAD still copies it every few minutes and shows each car's row.
+
