@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { featureOn } from "@/lib/features";
 import { after } from "next/server";
 import type { TgUpdate } from "@/lib/repairs/bot/flow";
 import { realFlow } from "@/lib/repairs/bot/runtime";
@@ -9,6 +10,7 @@ import { repairsToken, repairsWebhookSecret } from "@/lib/repairs/bot/telegram";
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export async function POST(request: Request) {
+  if (!featureOn("REPAIRS")) return Response.json({ ok: true }); // Repairs is switched off (REPAIRS=on brings it back): Telegram is answered so it stops retrying, and nothing is done
   const token = repairsToken();
   if (!token) return Response.json({ ok: false }, { status: 503 });
   if (!same(request.headers.get("x-telegram-bot-api-secret-token") ?? "", repairsWebhookSecret(token))) return Response.json({ ok: false }, { status: 401 });

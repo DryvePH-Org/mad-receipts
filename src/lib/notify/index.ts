@@ -1,4 +1,5 @@
 import "server-only";
+import { switchedOffModules } from "@/lib/features";
 import { effectiveModules, type ModuleId } from "@/lib/navigation";
 import { roleFromDb, type Role } from "@/lib/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -44,7 +45,7 @@ async function recipients(category: string, roles: readonly Role[], only?: reado
   ]);
   const off = new Set((muted ?? []).map((m) => String(m.user_id)));
   const roleOf = new Map((profiles ?? []).map((p) => [String(p.id), roleFromDb(p.role)]));
-  const has = new Set((profiles ?? []).filter((p) => module && effectiveModules(roleFromDb(p.role), Array.isArray(p.module_grants) ? p.module_grants : [], Array.isArray(p.module_denies) ? p.module_denies : []).includes(module)).map((p) => String(p.id)));
+  const has = new Set((profiles ?? []).filter((p) => module && !switchedOffModules().includes(module) && effectiveModules(roleFromDb(p.role), Array.isArray(p.module_grants) ? p.module_grants : [], Array.isArray(p.module_denies) ? p.module_denies : []).includes(module)).map((p) => String(p.id)));
   if (superOnly) return links.filter((l) => ids.includes(l.userId) && roleOf.get(l.userId) === "super_admin");
   return links.filter((l) => ids.includes(l.userId) && !off.has(l.userId) && (roles.includes(roleOf.get(l.userId) as Role) || has.has(l.userId)));
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { switchedOffModules } from "@/lib/features";
 import { cache } from "react";
 import { forbidden, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -47,7 +48,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     fullName: profile?.full_name ?? null,
     // No profile row means no elevated rights.
     role,
-    modules: effectiveModules(role, grants, denies),
+    modules: effectiveModules(role, grants, denies).filter((m) => !switchedOffModules().includes(m)), // a switched-off module (Repairs) is nobody's
     grants,
     denies,
   };

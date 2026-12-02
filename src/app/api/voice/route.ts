@@ -1,4 +1,5 @@
 import { getSettings } from "@/lib/data";
+import { featureOn } from "@/lib/features";
 import { GroqError } from "@/lib/voice/groq";
 import { readVoiceNote, VoiceError } from "@/lib/voice";
 import { createClient } from "@/lib/supabase/server";
@@ -13,6 +14,7 @@ const recent = new Map<string, number[]>(); // per user, this server process onl
 
 /** A voice note (audio) or a typed note (text) → the receipt fields it mentions, checked against the words. Only the status is logged, never what was said. */
 export async function POST(request: Request) {
+  if (!featureOn("VOICE_RECEIPT")) return fail("Filling a receipt by voice is switched off.", 404); // VOICE_RECEIPT=on brings it back
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return fail("Not logged in", 401);

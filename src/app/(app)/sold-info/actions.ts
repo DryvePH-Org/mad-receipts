@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { featureOn } from "@/lib/features";
 import { requireModule, requireModuleFor } from "@/lib/auth";
 import { editsTransfer, isAdmin } from "@/lib/roles";
 import { normalizePlate } from "@/lib/rules/plate";
@@ -36,6 +37,7 @@ const done = (plate: string) => { revalidatePath(`/documents/${normalizePlate(pl
 
 /** A message to the sheet grokbot in the person's own words. */
 export async function sendSheetMessageAction(plate: string, text: string): Promise<Sent> {
+  if (!featureOn("SOLD_SHEET_BOT")) return { ok: false, message: "The sheet bot is switched off: keep the SOLD INFORMATION sheet by hand." };
   const user = await transferPerson();
   if (!plateOk(plate) || typeof text !== "string" || text.trim().length < 3) return { ok: false, message: "Write what the grokbot should do." };
   const r = await sendSheetMessage(plate, text, { id: user.id, name: user.fullName });
@@ -45,6 +47,7 @@ export async function sendSheetMessageAction(plate: string, text: string): Promi
 
 /** The sales agent of the sale: saved in MAD and written in the sheet. */
 export async function setSalesAgentAction(plate: string, agent: string): Promise<Sent> {
+  if (!featureOn("SOLD_SHEET_BOT")) return { ok: false, message: "The sheet bot is switched off: keep the SOLD INFORMATION sheet by hand." };
   const user = await transferPerson();
   if (!plateOk(plate) || typeof agent !== "string") return { ok: false, message: "Bad request." };
   const r = await setSalesAgent(plate, agent, { id: user.id, name: user.fullName });
@@ -54,6 +57,7 @@ export async function setSalesAgentAction(plate: string, agent: string): Promise
 
 /** A difference between the sheet and MAD, settled one way or the other: the grokbot writes MAD's value, or MAD takes the sheet's. */
 export async function settleDifferenceAction(plate: string, field: string, side: "sheet" | "mad"): Promise<Sent> {
+  if (!featureOn("SOLD_SHEET_BOT")) return { ok: false, message: "The sheet bot is switched off: keep the SOLD INFORMATION sheet by hand." };
   const user = await transferPerson();
   if (!plateOk(plate) || !(CORRECTABLE as readonly string[]).includes(field) || (side !== "sheet" && side !== "mad")) return { ok: false, message: "Bad request." };
   const actor = { id: user.id, name: user.fullName }, f = field as Correctable;

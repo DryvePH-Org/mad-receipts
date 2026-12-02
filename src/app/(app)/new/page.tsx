@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { featureOn } from "@/lib/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageSkeleton } from "@/components/shared/page-skeleton";
 import { requireModule } from "@/lib/auth";
@@ -40,5 +41,5 @@ async function Content({ searchParams }: { searchParams: PageProps<"/new">["sear
     ...units.map((u) => ({ plate: u.plate, makeType: withYear(u.year, u.makeType), color: u.color, status: u.status })),
     ...others.map((u) => ({ plate: u.plate, makeType: withYear(u.year, u.makeType), color: u.color || undefined, status: u.status })), // the cars of Car documents that are not on the sale list
   ];
-  return <ReceiptForm key={cont?.id ?? "new"} userId={user.id} today={manilaToday()} settings={settings} inventory={invUnits} liveDeals={live} continueDeal={cont} isAdmin={isAdmin(user.role)} salespeople={await salespeopleNames()} />;
+  return <ReceiptForm key={cont?.id ?? "new"} userId={user.id} today={manilaToday()} settings={settings} inventory={invUnits} liveDeals={live} continueDeal={cont} isAdmin={isAdmin(user.role)} salespeople={await salespeopleNames()} voice={featureOn("VOICE_RECEIPT")} />;
 }

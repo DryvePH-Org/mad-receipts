@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { featureOn } from "@/lib/features";
 import { ExternalLink } from "lucide-react";
 import { Pill, type Tone } from "@/components/shared/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,7 +49,7 @@ export async function SoldInfoCard({ plate, canEdit = false }: { plate: string; 
       </CardContent>
     </Card>
     )}
-    {(rows.length > 0 || lines.length > 0 || canEdit) && <SheetChat plate={plate} lines={lines} agents={agents} agent={agent} diffs={diffs} canEdit={canEdit} />}
+    {featureOn("SOLD_SHEET_BOT") && (rows.length > 0 || lines.length > 0 || canEdit) && <SheetChat plate={plate} lines={lines} agents={agents} agent={agent} diffs={diffs} canEdit={canEdit} />}
     </>
   );
 }

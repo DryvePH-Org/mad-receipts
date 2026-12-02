@@ -1,4 +1,5 @@
 import "server-only";
+import { featureOn } from "@/lib/features";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SOLD_INFO_SHEET_ID } from "@/lib/dashboard/sheets";
 import { signFileToken } from "@/lib/docs/signed-url";
@@ -48,6 +49,7 @@ export const WAIT_FOR_SALE_DAYS = 3;
 const WAITING = "waiting for the sale details from the passbook";
 
 export async function autoSoldSheet(plate: string, trigger: Trigger, actor: { id: string; name: string | null } | null, release?: { on: string; to: string }, opts: { sendWithoutSale?: boolean } = {}): Promise<{ sent: boolean; reason?: string; jobId?: string }> {
+  if (!featureOn("SOLD_SHEET_BOT")) return { sent: false, reason: "the sheet bot is switched off (SOLD_SHEET_BOT=on brings it back)" };
   const client = db();
   const deps = defaultGrokbotDeps();
   if (!deps.config) return { sent: false, reason: "the grokbot is not set up on this server" };
@@ -122,4 +124,4 @@ export async function sendWaitingSoldRows(now = new Date()): Promise<{ checked: 
 
 /** Never let the sheet stop the work that triggered it: a failure is logged, not thrown. */
 export const autoSoldSheetQuietly = (...args: Parameters<typeof autoSoldSheet>) =>
-  autoSoldSheet(...args).then((r) => { if (!r.sent && r.reason !== "already sent" && r.reason !== WAITING) console.info(`[soldinfo] ${args[1]} for ${args[0]} not sent: ${r.reason}`); }, (e) => console.warn(`[soldinfo] ${args[1]} for ${args[0]} failed: ${e instanceof Error ? e.message : "unknown"}`));
+  autoSoldSheet(...args).then((r) => { if (!r.sent && r.reason !== "already sent" && r.reason !== WAITING && !r.reason?.startsWith("the sheet bot is switched off")) console.info(`[soldinfo] ${args[1]} for ${args[0]} not sent: ${r.reason}`); }, (e) => console.warn(`[soldinfo] ${args[1]} for ${args[0]} failed: ${e instanceof Error ? e.message : "unknown"}`));

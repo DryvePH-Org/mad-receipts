@@ -1,4 +1,5 @@
 import "server-only";
+import { featureOn } from "@/lib/features";
 import { formatDate, manilaToday } from "@/lib/dates";
 import { allReminders } from "@/lib/data";
 import { pesos } from "@/lib/deals";
@@ -29,10 +30,10 @@ export async function runScheduled(now = new Date()): Promise<Record<string, unk
 
   await part("outbox", () => flushOutbox(now));
   await part("alerts", () => problemAlerts(now, today, hour));
-  await part("repairApprovals", async () => (await import("@/lib/repairs/approval-chain")).escalateRepairApprovals(now));
+  if (featureOn("REPAIRS")) await part("repairApprovals", async () => (await import("@/lib/repairs/approval-chain")).escalateRepairApprovals(now)); // Repairs is switched off unless REPAIRS=on
   await part("paymentSheets", async () => { const r = await (await import("@/lib/payments/sync")).syncPaymentSheets({ maxTabs: 3 }); if (r.failed.length) throw new Error(`${r.failed.length} payment tabs failed: ${r.failed[0].error}`); }); // the Dashboard's Payments tab: a few tabs of the payments sheet each run
-  await part("repairsBot", async () => (await import("@/lib/repairs/bot/tick")).repairsBotTick(now));
-  await part("soldInfoRows", async () => (await import("@/lib/soldinfo/auto")).sendWaitingSoldRows(now));
+  if (featureOn("REPAIRS")) await part("repairsBot", async () => (await import("@/lib/repairs/bot/tick")).repairsBotTick(now));
+  if (featureOn("SOLD_SHEET_BOT")) await part("soldInfoRows", async () => (await import("@/lib/soldinfo/auto")).sendWaitingSoldRows(now)); // staff keep the sheet by hand unless SOLD_SHEET_BOT=on
   if (isQuiet(now)) return out; // the morning messages wait for 7:00; they go at their own hour
 
   // The sheets staff and the bots write, followed during the day. A copy compares the sheet's cells with the last copy first (cheap), and MAD's tables are

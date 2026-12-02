@@ -40,7 +40,7 @@ function initial(settings: AppSettings, today: string, cont: ContinueDeal | null
   return { form, fin: { ...emptyFin(), dpIn: prettyMoney(form.dp), feeMode: "amount", feeIn: prettyMoney(form.fee), feeTouched: true } };
 }
 
-export function ReceiptForm({ userId, today, settings, inventory, liveDeals, continueDeal, isAdmin, salespeople }: { isAdmin: boolean; salespeople: string[]; userId: string; today: string; settings: AppSettings; inventory: InvUnit[]; liveDeals: LiveDeal[]; continueDeal: ContinueDeal | null }) {
+export function ReceiptForm({ userId, today, settings, inventory, liveDeals, continueDeal, isAdmin, salespeople, voice = false }: { /** the fill-it-by-voice panel (off unless VOICE_RECEIPT=on) */ voice?: boolean; isAdmin: boolean; salespeople: string[]; userId: string; today: string; settings: AppSettings; inventory: InvUnit[]; liveDeals: LiveDeal[]; continueDeal: ContinueDeal | null }) {
   const router = useRouter();
   const init = useMemo(() => initial(settings, today, continueDeal), [settings, today, continueDeal]);
   const [form, setForm] = useState(init.form);
@@ -150,7 +150,7 @@ export function ReceiptForm({ userId, today, settings, inventory, liveDeals, con
               {dup && !linked && <Button className="ml-auto" size="sm" variant="outline" nativeButton={false} render={<Link href={`/new?deal=${dup.id}`} />}>Continue this deal</Button>}
             </div>
           )}
-          <VoicePanel apply={heard} />
+          {voice && <VoicePanel apply={heard} />}
           {body}
         </div>
 

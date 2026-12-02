@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { featureOn } from "@/lib/features";
 import { z } from "zod";
 import { isOpen } from "@/lib/repairs/model";
 import { decideRepairs, loadRepairs, reportRepairs, updateRepair } from "@/lib/repairs/server";
@@ -26,6 +27,7 @@ const body = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(request: Request) {
+  if (!featureOn("REPAIRS")) return Response.json({ error: "Repairs is switched off." }, { status: 404 });
   if (!authorized(request)) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const plate = normalizePlate(new URL(request.url).searchParams.get("plate"));
   const open = (await loadRepairs(plate || undefined)).filter(isOpen).slice(0, 100);
@@ -33,6 +35,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!featureOn("REPAIRS")) return Response.json({ error: "Repairs is switched off." }, { status: 404 });
   if (!authorized(request)) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const p = body.safeParse(await request.json().catch(() => null));
   if (!p.success) return Response.json({ ok: false, error: "The request is not valid." }, { status: 422 }); // 4xx: Cloudflare hides the body of a 5xx
