@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followSold, sameBuyerLoose, tabOrder, typoSameBuyer, type SoldRowFacts } from "@/lib/sales/sold-follow";
+import { cancelledInMad, followSold, sameBuyerLoose, tabOrder, typoSameBuyer, type SoldRowFacts } from "@/lib/sales/sold-follow";
 
 const row = (over: Partial<SoldRowFacts>): SoldRowFacts => ({ tab: "Nov2026_Sold", row: 1, plate: "NIJ6385", status: "RESERVATION", salesman: ["SWEET"], buyer: "INOCENTES V. AMOROSO", agreedPrice: 460000, reservationDate: "2026-10-14", releaseDate: null, financing: "GDFI", ...over });
 
@@ -46,5 +46,15 @@ describe("the same buyer with a typo", () => {
     expect(typoSameBuyer("JAVE MACEDA", "JAN VIKTOR MACEDA")).toBe(false);
     expect(typoSameBuyer("RODRIGO CUA JR.", "PAOLO CUA")).toBe(false);
     expect(typoSameBuyer("HAZEL SAN JUAN", "ANDRELLE S. VICARIO")).toBe(false);
+  });
+});
+
+describe("a sale MAD cancelled", () => {
+  it("is found by the row it was made from or by its buyer, so the Sold tab never makes it again (CBD5045)", () => {
+    const cancelled = [{ buyer: "JENNYLYN C. HUY", source_key: "sold|Oct2026_Sold|53" }, { buyer: "MATHEW A. DELA CRUZ", source_key: "ft|CBD5045|2026-10-30|JENNYLYNNCRU" }];
+    expect(cancelledInMad({ tab: "Oct2026_Sold", row: 53, buyer: "SOMEONE ELSE" }, cancelled)).toBe(cancelled[0]);
+    expect(cancelledInMad({ tab: "Nov2026_Sold", row: 8, buyer: "JENNYLYN HUY" }, cancelled)).toBe(cancelled[0]);
+    expect(cancelledInMad({ tab: "Nov2026_Sold", row: 8, buyer: "ANDRELLE S. VICARIO" }, cancelled)).toBeNull();
+    expect(cancelledInMad({ tab: "Nov2026_Sold", row: 8, buyer: "" }, cancelled)).toBeNull();
   });
 });

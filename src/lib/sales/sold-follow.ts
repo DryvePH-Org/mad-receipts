@@ -48,6 +48,14 @@ export function typoSameBuyer(a: string | null | undefined, b: string | null | u
   return short.every((s) => long.some((l) => editDistance(s, l) <= (Math.min(s.length, l.length) >= 6 ? 2 : 1)));
 }
 
+/**
+ * MAD's cancelled record of this row's sale (made from this very row, or of the same buyer): the Sold tab alone never makes it again
+ * (CBD5045: the passbook's red row cancelled it while the Sold tab still reads FULLY PAID); a person checks the two sheets.
+ */
+export function cancelledInMad<T extends { buyer: string | null; source_key: string | null }>(f: Pick<SoldFollow, "tab" | "row" | "buyer">, cancelled: readonly T[]): T | null {
+  return cancelled.find((s) => s.source_key === `sold|${f.tab}|${f.row}`) ?? (f.buyer ? cancelled.find((s) => sameBuyerLoose(s.buyer, f.buyer) || typoSameBuyer(s.buyer, f.buyer)) : undefined) ?? null;
+}
+
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 /** Newer tabs rank higher: "Dec2026_Sold" above "Nov2026_Sold"; a year's "Jan-Sept2026_Sold" just below that year's January. */
