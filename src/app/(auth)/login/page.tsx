@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { Camera, FileText, Wrench } from "lucide-react";
+import { Bell, FileText, ShieldCheck } from "lucide-react";
 import { FormField } from "@/components/shared/form-field";
 import { Brand } from "@/components/layout/brand";
 import { Button } from "@/components/ui/button";
@@ -20,9 +20,9 @@ function friendlyError(message: string): string {
 }
 
 const HIGHLIGHTS = [
-  { icon: Camera, text: "Photograph the paper receipt and the form fills itself in." },
   { icon: FileText, text: "Every car's papers in one place, from the first photo to the handoff." },
-  { icon: Wrench, text: "Repairs and reminders reach the right people on Telegram." },
+  { icon: ShieldCheck, text: "The OR and CR details are read for you, and checked by a person." },
+  { icon: Bell, text: "Reminders reach the right people on Telegram." },
 ];
 
 export default function LoginPage() {
