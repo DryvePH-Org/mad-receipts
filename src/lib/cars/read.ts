@@ -9,7 +9,7 @@ import { isOpen } from "@/lib/repairs/model";
 
 // Car Inventory reads the app's own database: the price list (stock rows) joined with each car's record. No Google sheet is involved.
 
-/** Where the ORCR WITH MAD tab can still be opened (it stays in the old workbook for now). Optional: set ORCR_SHEET_URL to the tab's full address. */
+/** Where the ORCR WITH Gold Aces tab can still be opened (it stays in the old workbook for now). Optional: set ORCR_SHEET_URL to the tab's full address. */
 export const orcrSheetUrl = () => process.env.ORCR_SHEET_URL?.trim() || null;
 
 export interface CarsData { cars: CarRow[]; at: number }

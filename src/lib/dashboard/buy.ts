@@ -194,7 +194,7 @@ export function sourceGroup(text: string): string {
   if (t.includes("walk")) return "Walk in";
   if (t.includes("repeat")) return "Repeat client";
   if (t.includes("bank")) return "Banks";
-  if (t.includes("mad")) return "MAD page";
+  if (t.includes("mad")) return "Gold Aces page";
   return clean(text);
 }
 

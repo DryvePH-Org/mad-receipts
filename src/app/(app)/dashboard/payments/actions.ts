@@ -8,7 +8,7 @@ import { PAYMENTS_TAG, syncPaymentSheets } from "@/lib/payments/sync";
 export interface RefreshStep { ok: boolean; since: number; copied: number; rows: number; unchanged: number; /** rows kept with something to check */ problems: number; remaining: number; /** cars whose status followed the sheet in this step */ cars: string[]; failed: { tab: string; error: string }[]; message?: string }
 
 /**
- * The Super Admin copies the payments sheet into MAD now, four tabs per step (the page calls this again until nothing remains, so no request is long).
+ * The Super Admin copies the payments sheet into Gold Aces now, four tabs per step (the page calls this again until nothing remains, so no request is long).
  * `since` (null on the first call, then the one returned) is when the refresh began: every tab not copied since then is still to do; `skip` are the tabs that already failed in this refresh.
  */
 export async function refreshPaymentsAction(sinceIn: number | null, skip: string[]): Promise<RefreshStep> {

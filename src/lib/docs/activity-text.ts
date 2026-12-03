@@ -42,7 +42,7 @@ export function describeActivity(action: string, afterRaw: unknown): string {
     case "docs.admin_handoff_undo": return "An Admin took the handoff back";
     case "docs.admin_handoff_edit": return "An Admin changed the handoff";
     case "docs.admin_step_back": return "An Admin took the last step back";
-    case "unit.remove": return "The car was taken out of MAD";
+    case "unit.remove": return "The car was taken out of Gold Aces";
     default: return action.replace(/^docs\./, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   }
 }

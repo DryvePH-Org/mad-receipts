@@ -1,7 +1,7 @@
 import type { Hold, Purchase } from "./buy";
 import type { Entry, Sale } from "./sell";
 
-// Which tabs of the Buy and Sell sheets are copied into MAD, and how each parsed row becomes a row of its table. Pure.
+// Which tabs of the Buy and Sell sheets are copied into Gold Aces, and how each parsed row becomes a row of its table. Pure.
 
 export type CopiedSheet = "buy" | "sell";
 export type CopyKind = "purchases" | "hold" | "sold" | "entries";

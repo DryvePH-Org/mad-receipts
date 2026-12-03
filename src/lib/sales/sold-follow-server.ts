@@ -6,13 +6,13 @@ import { allRows } from "@/lib/supabase/select-all";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { followSold, sameBuyerLoose, typoSameBuyer, type SoldFollow } from "./sold-follow";
 
-// The Sold tabs of the Sell sheet (MAD Consolidated), as copied into sheet_sold_rows, move each car the way the AR bot in Telegram moved the sheet:
-// Car Inventory's status (Reserved, then Sold) and the car's sale record (made when MAD has none, its payment status kept true). Like the passbook
+// The Sold tabs of the Sell sheet (Gold Aces Consolidated), as copied into sheet_sold_rows, move each car the way the AR bot in Telegram moved the sheet:
+// Car Inventory's status (Reserved, then Sold) and the car's sale record (made when Gold Aces has none, its payment status kept true). Like the passbook
 // import (payments/sales-import.ts): only recent sales (45 days), never a car that is not for sale, for repair or shipped, and never back.
 
 const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClient;
 
-/** `sale`: what happened to the car's sale record. "check": MAD has another buyer the sheet never names; nothing is changed, a person decides. */
+/** `sale`: what happened to the car's sale record. "check": Gold Aces has another buyer the sheet never names; nothing is changed, a person decides. */
 export interface SoldFollowChange { plate: string; from: string | null; to: string | null; sale: "made" | "updated" | "cancelled and made" | "cancelled" | "check" | null; why: string }
 
 type Row = { tab: string; row_no: number; plate_no: string; status: string; salesman: string[] | null; buyer: string | null; agreed_price: number | null; reservation_date: string | null; release_date: string | null; financing_firm: string | null };
@@ -34,7 +34,7 @@ export async function followSoldTabs(opts: { apply: boolean }): Promise<SoldFoll
   const out: SoldFollowChange[] = [];
   for (const f of plan) {
     const mine = salesOf.get(f.plate) ?? [];
-    // the latest row is a cancelled sale: MAD's record of that buyer's sale is cancelled too (papers never handed off), whatever its age
+    // the latest row is a cancelled sale: Gold Aces' record of that buyer's sale is cancelled too (papers never handed off), whatever its age
     if (!f.want) {
       const dead = f.buyer ? mine.filter((s) => s.stage === "in_process" && !s.handed_off_at && sameBuyerLoose(s.buyer, f.buyer)) : [];
       if (dead.length) {
@@ -68,7 +68,7 @@ async function paidOnly(client: SupabaseClient, f: SoldFollow, mine: Sale[], app
   return "updated";
 }
 
-/** The car's sale record follows the sheet: made when MAD has none for this buyer, its payment status and the empty facts filled when it has one. */
+/** The car's sale record follows the sheet: made when Gold Aces has none for this buyer, its payment status and the empty facts filled when it has one. */
 async function saleChange(client: SupabaseClient, f: SoldFollow, mine: Sale[], unit: Unit | null, apply: boolean): Promise<SoldFollowChange["sale"]> {
   // the same buyer with a typo: the sheet's spelling wins, and any open Data check item about it is settled
   const typo = mine.find((s) => s.buyer && !sameBuyerLoose(s.buyer, f.buyer) && typoSameBuyer(s.buyer, f.buyer));
@@ -89,7 +89,7 @@ async function saleChange(client: SupabaseClient, f: SoldFollow, mine: Sale[], u
     const near = others.some((s) => !s.sold_on || !f.soldOn || Math.abs(Date.parse(s.sold_on) - Date.parse(f.soldOn)) <= 60 * 86_400_000);
     if (near) {
       // one open item in the data check, not a new one every 5 minutes
-      const message = `The Sell sheet (${f.tab} row ${f.row}) says ${f.plate} was sold to ${f.buyer}; MAD's sale record says ${others.map((s) => s.buyer ?? "no buyer").join(", ")}. The same buyer spelled differently, or another sale? Correct the buyer on the car's Sale and transfer tab.`;
+      const message = `The Sell sheet (${f.tab} row ${f.row}) says ${f.plate} was sold to ${f.buyer}; Gold Aces' sale record says ${others.map((s) => s.buyer ?? "no buyer").join(", ")}. The same buyer spelled differently, or another sale? Correct the buyer on the car's Sale and transfer tab.`;
       if (apply) {
         const { data: open } = await client.from("docs_review_items").select("id").eq("plate_no", f.plate).eq("kind", "other").eq("status", "open").eq("message", message).limit(1);
         if (!open?.length) await client.from("docs_review_items").insert({ plate_no: f.plate, unit_id: unit?.id ?? null, kind: "other", message });

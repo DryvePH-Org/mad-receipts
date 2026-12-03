@@ -83,7 +83,7 @@ export async function sendOut(plate: string, note: string, checked: string[], ac
   const now = new Date().toISOString();
   await save(r.id, { handed_off_at: now, handed_off_by: actor, handoff_note: note.trim().slice(0, 300) || null, handoff_checked: checked, back_at: null, back_by: null, released_on: null, delivered_on: null, done_on: null, stage: "in_process", last_reminded_at: now, originals_at: receiver ? `with ${receiver}` : null }, actor);
 }
-/** The originals are back at MAD with the new CR. */
+/** The originals are back at Gold Aces with the new CR. */
 export async function markBack(plate: string, actor: string): Promise<void> {
   const r = await rowAt(plate, "back");
   await save(r.id, { back_at: new Date().toISOString(), back_by: actor, stage: "transferred", originals_at: "on hand at MAD" }, actor);

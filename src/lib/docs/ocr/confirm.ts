@@ -46,7 +46,7 @@ export async function confirmOrcr(fileId: string, input: ConfirmInput, actor: st
   const kind = kindOfFile(file);
   if (!kind) return { ok: false, error: "This paper is not an OR or CR." };
 
-  // every value: in the form MAD keeps it, or as printed when the person said so; the required boxes filled
+  // every value: in the form Gold Aces keeps it, or as printed when the person said so; the required boxes filled
   const values: Partial<Record<OrcrField, string>> = {};
   const fields: Partial<Record<OrcrField, string>> = {};
   for (const field of FIELDS_OF[kind]) {

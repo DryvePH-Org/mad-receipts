@@ -5,11 +5,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { stepsOf } from "@/lib/transfers/steps";
 import { sheetSteps } from "./chat-plan";
 
-// The SOLD INFORMATION sheet's colours and remarks decide MAD's own transfer steps (yellow: with Sir Jep or back at MAD; green: released): the sheet
-// wins (the owner's rule, 1 Dec 2026). MAD moves forward to what the sheet tells, and back when the sheet tells an earlier step, with two guards:
-// a row that tells nothing (white, no dated remark) never erases MAD's steps, and a step a person set in MAD in the last 24 hours is not taken back
-// (the sheet grokbot may not have written it yet). "Delivered" is MAD's own last step (the sheet has no colour for it): it counts as released.
-// A car with no sale record in MAD is left alone. Run after every copy of the sheet.
+// The SOLD INFORMATION sheet's colours and remarks decide Gold Aces' own transfer steps (yellow: with Sir Jep or back at Gold Aces; green: released): the sheet
+// wins (the owner's rule, 1 Dec 2026). Gold Aces moves forward to what the sheet tells, and back when the sheet tells an earlier step, with two guards:
+// a row that tells nothing (white, no dated remark) never erases Gold Aces' steps, and a step a person set in Gold Aces in the last 24 hours is not taken back
+// (the sheet grokbot may not have written it yet). "Delivered" is Gold Aces' own last step (the sheet has no colour for it): it counts as released.
+// A car with no sale record in Gold Aces is left alone. Run after every copy of the sheet.
 
 const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClient;
 const noon = (day: string) => `${day}T04:00:00.000Z`; // noon in Manila
@@ -54,18 +54,18 @@ export async function followSheetSteps(opts: { apply: boolean }): Promise<StepCh
       if (told.released.to) { patch.originals_at = `with ${told.released.to}`; patch.next_step = `Released to ${told.released.to}${told.released.on ? ` on ${told.released.on}` : ""}`; }
       steps.push(`released${told.released.on ? ` on ${told.released.on}` : ""}${told.released.to ? ` to ${told.released.to}` : ""}`);
     }
-    // the sheet tells an earlier step than MAD has: MAD goes back to it (not a step a person set in the last day, which the sheet may not show yet)
+    // the sheet tells an earlier step than Gold Aces has: Gold Aces goes back to it (not a step a person set in the last day, which the sheet may not show yet)
     const madLevel = done("released") ? 3 : done("back") ? 2 : done("out") ? 1 : 0;
     const toldLevel = furthest ? LEVEL[furthest] : 0;
     const recent = !!s.updated_at && Date.now() - Date.parse(s.updated_at) < DAY_MS;
-    // only a clear row takes MAD back: yellow or green (a red row needs attention, its words may be out of date; a white one tells nothing)
+    // only a clear row takes Gold Aces back: yellow or green (a red row needs attention, its words may be out of date; a white one tells nothing)
     const clear = r.state === "transferred" || r.state === "released";
     if (clear && toldLevel > 0 && madLevel > toldLevel && !recent) {
       if (toldLevel < 3) Object.assign(patch, { released_on: null, delivered_on: null, done_on: null, next_step: null });
       if (toldLevel < 2) Object.assign(patch, { back_at: null, back_by: null, originals_at: "with the liaison" });
       patch.stage = toldLevel === 2 ? "transferred" : "in_process";
       if (toldLevel === 1 && !s.handed_off_at) { patch.handed_off_at = told.out?.on ? noon(told.out.on) : now; patch.handoff_note = from; patch.last_reminded_at = now; }
-      steps.push(`back to "${furthest === "out" ? "with Sir Jep" : "back at MAD"}", as the sheet shows`);
+      steps.push(`back to "${furthest === "out" ? "with Sir Jep" : "back at Gold Aces"}", as the sheet shows`);
     }
     if (!steps.length) continue;
     out.push({ plate, row: r.row_no, steps });

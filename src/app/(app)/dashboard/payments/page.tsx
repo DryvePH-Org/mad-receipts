@@ -27,7 +27,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ month?: strin
   if (!data || data.lines.length === 0) {
     return (
       <div className="space-y-4">
-        <Empty>Nothing has been copied from the payments sheet yet. {data ? `${data.synced.tabs} tabs are known${data.synced.failing ? `, ${data.synced.failing} with a problem` : ""}.` : "MAD could not read its copy (has migration 78 been applied?)."} {canCopy ? "Press the button to copy the newest months; the older ones follow by themselves." : "It copies itself in the background; check back in a few minutes."} The sheet must be reachable through the Google Apps Script bridge (its ALLOWED_SHEET_IDS), and the script&apos;s Google account must be able to open it.</Empty>
+        <Empty>Nothing has been copied from the payments sheet yet. {data ? `${data.synced.tabs} tabs are known${data.synced.failing ? `, ${data.synced.failing} with a problem` : ""}.` : "Gold Aces could not read its copy (has migration 78 been applied?)."} {canCopy ? "Press the button to copy the newest months; the older ones follow by themselves." : "It copies itself in the background; check back in a few minutes."} The sheet must be reachable through the Google Apps Script bridge (its ALLOWED_SHEET_IDS), and the script&apos;s Google account must be able to open it.</Empty>
         {canCopy && <RefreshPayments />}
       </div>
     );

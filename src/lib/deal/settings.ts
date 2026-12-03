@@ -37,7 +37,7 @@ export const DEFAULT_SETTINGS = {
   minDownPct: "20",
   copyNames: ["Customer's copy", "Office copy", "Accounting copy", "File copy", "Extra copy"],
   company: {
-    name: "Manila Auto Display",
+    name: "Gold Aces",
     tagline: "Acknowledgement of Payment",
     address: "Doing Business under the Name and Style of MAD Parking and Management Solutions Inc.,\n#29 A San Rafael cor. San Clemente St., Brgy. Kapitolyo, Pasig City",
   },

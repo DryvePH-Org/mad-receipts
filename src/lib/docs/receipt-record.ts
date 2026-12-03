@@ -9,9 +9,9 @@ const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&
 const peso = (v: string) => toCentavos(v) ?? 0;
 
 /** What the printout says at the top when it is the copy put in a car's folder: the signed paper is a separate thing. */
-export const UNSIGNED_BANNER = "UNSIGNED COPY from MAD. The signed paper copy is uploaded separately by Sales.";
+export const UNSIGNED_BANNER = "UNSIGNED COPY from Gold Aces. The signed paper copy is uploaded separately by Sales.";
 /** And when it is the audit copy kept in the receipts folder. */
-export const AUDIT_BANNER = "AUDIT COPY from MAD, kept when the receipt was saved.";
+export const AUDIT_BANNER = "AUDIT COPY from Gold Aces, kept when the receipt was saved.";
 
 /** The printout of a saved receipt; a receipt saved without its form (an old or hand-made one) gets a short plain record instead of a failure. */
 export function receiptPageHtml(r: { receiptNo: string; receiptDate: string; amount: unknown; snapshot: unknown }, company: AppSettings["company"], banner: string): string {

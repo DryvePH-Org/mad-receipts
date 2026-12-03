@@ -14,7 +14,7 @@ async function Nav() {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="space-y-6">
-      <PageHeader title="Dashboard" description="Straight from the team's Google Sheets. Buy and Sell are read again each time you open or refresh; Payments is a copy MAD keeps of the payments sheet. Nothing is typed here." />
+      <PageHeader title="Dashboard" description="Straight from the team's Google Sheets. Buy and Sell are read again each time you open or refresh; Payments is a copy Gold Aces keeps of the payments sheet. Nothing is typed here." />
       <Suspense fallback={<DashboardNav buyUrl={sheetUrl(BUY_SHEET_ID)} sellUrl={sheetUrl(SELL_SHEET_ID)} />}><Nav /></Suspense>
       {children}
     </div>

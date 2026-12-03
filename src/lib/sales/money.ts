@@ -29,15 +29,15 @@ export function saleMoney(s: SaleInput, balanceDays: number): SaleMoney {
   const firstPaid = dates[0] ?? s.soldOn ?? null;
   const payout = s.payments.filter((p) => p.stage === "financing");
   const financed = !!s.financing || payout.length > 0;
-  // a split is MAD passing the money on to KMA, not money in; a trade-in is part of what the buyer paid
+  // a split is Gold Aces passing the money on to KMA, not money in; a trade-in is part of what the buyer paid
   const received = cents(s.payments.filter((p) => p.stage !== "split").reduce((n, p) => n + p.amount, 0));
   const price = s.agreedPrice !== null ? cents(s.agreedPrice) : 0;
-  // a sale the sheets call fully paid (the Sold tab of MAD Consolidated, where the AR bot writes the last payment) has nothing left, even when the
+  // a sale the sheets call fully paid (the Sold tab of Gold Aces Consolidated, where the AR bot writes the last payment) has nothing left, even when the
   // passbook holds only the reservation; a sale without a price on the sheet has no balance to chase
   const paidInFull = s.paymentStatus === "paid" || s.paymentStatus === "loan_released" || s.sheetState === "done";
   // the in-lieu part is followed on its own tab (paid once the documents are transferred), so it is never part of the balance, paid or not
   const lieu = s.inLieu ? cents(s.inLieu.amount) : 0, lieuOpen = s.inLieu ? Math.max(0, lieu - cents(s.inLieu.paid)) : 0;
-  // the passbook's own BALANCE wins over MAD's sum (it knows the trade-ins, refunds and corrections); without it, the price less what came in
+  // the passbook's own BALANCE wins over Gold Aces' sum (it knows the trade-ins, refunds and corrections); without it, the price less what came in
   const owed = s.sheetBalance !== null && s.sheetBalance !== undefined ? cents(s.sheetBalance) : price > 0 ? price - received : 0;
   const balance = !paidInFull ? Math.max(0, owed - lieu) : 0;
   return {

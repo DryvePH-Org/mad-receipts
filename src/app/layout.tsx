@@ -16,9 +16,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "MAD App", template: "%s · MAD App" },
-  description: "Receipts, cars, car documents and repairs for Manila Auto Display.",
-  applicationName: "MAD App",
+  title: { default: "Gold Aces", template: "%s · Gold Aces" },
+  description: "Receipts, cars, car documents and repairs for Gold Aces.",
+  applicationName: "Gold Aces",
   icons: {
     // the browser tab: white art on a dark tab bar, dark art on a light one
     icon: [
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
       { url: "/icons/favicon-light.png", media: "(prefers-color-scheme: dark)" },
     ],
   },
-  appleWebApp: { capable: true, title: "MAD", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Gold Aces", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

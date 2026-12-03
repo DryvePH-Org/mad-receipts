@@ -14,7 +14,7 @@ const HINT: Partial<Record<OrcrField, string>> = { plate: "Like NKF4771 (blank o
 
 /**
  * The OR/CR check (Docs/OCR_READER_DESIGN.md): every detail OCR read, in a box the person checks against the paper in their hand. A box OCR was
- * unsure of is marked; a value that does not fit MAD's format can still be kept when the paper really says it. Nothing counts until Confirm.
+ * unsure of is marked; a value that does not fit Gold Aces' format can still be kept when the paper really says it. Nothing counts until Confirm.
  */
 export function OrcrCheck({ fileId, kind, values: read, unsure, unavailable, copy: copyRead, onDone }: {
   fileId: string; kind: OrcrKind; values: Partial<Record<OrcrField, string>>; unsure: OrcrField[]; unavailable: boolean; copy: "original" | "photocopy" | null; onDone?: () => void;

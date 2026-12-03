@@ -32,7 +32,7 @@ export function InventoryPicker({ open, onOpenChange, units, onPick }: { open: b
   }, [units, q, make, availableOnly]);
 
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Search the cars" description="Every car of MAD, sold or not. Type the plate or the car, or pick the make and type, then choose the plate.">
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Search the cars" description="Every car of Gold Aces, sold or not. Type the plate or the car, or pick the make and type, then choose the plate.">
       <div className="space-y-3">
         <div className="grid gap-2 sm:grid-cols-[1fr_9rem]">
           <div className="relative"><Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />

@@ -5,7 +5,7 @@ import { manilaToday } from "@/lib/dates";
 import { buildDetailRows, buildPriceListRows, DETAIL_WIDTHS, WIDTHS } from "@/lib/pricelist/export";
 import { loadPriceList } from "@/lib/pricelist/load";
 
-/** The price list as an Excel file in the layout of the MAD Price List (sheet 1) plus what the Docs Bible and About the car know (sheet 2). */
+/** The price list as an Excel file in the layout of the Gold Aces Price List (sheet 1) plus what the Docs Bible and About the car know (sheet 2). */
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return new Response("Not logged in", { status: 401 });
@@ -13,7 +13,7 @@ export async function GET() {
   try {
     const today = manilaToday();
     const { rows, details } = await loadPriceList();
-    const main = buildPriceListRows(rows, today, `MAD PRICELIST · exported ${today}`);
+    const main = buildPriceListRows(rows, today, `Gold Aces PRICELIST · exported ${today}`);
     const second = buildDetailRows(details);
     const file = await writeXlsxFile([
       { data: main.data, sheet: "INVENTORY 2026", columns: WIDTHS.map((width) => ({ width })), stickyRowsCount: main.stickyRowsCount },
@@ -21,7 +21,7 @@ export async function GET() {
     ] as never, { fontFamily: "Times New Roman", fontSize: 10 } as never).toBuffer();
     return new Response(new Uint8Array(file), { headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="MAD-Pricelist-${today}.xlsx"`,
+      "Content-Disposition": `attachment; filename="Gold-Aces-Pricelist-${today}.xlsx"`,
       "Cache-Control": "no-store",
     } });
   } catch (e) {

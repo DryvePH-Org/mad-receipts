@@ -13,7 +13,7 @@ import { SoldInfoBoard } from "./sold-info-board";
 export default function SoldInfoPage() {
   return (
     <div className="space-y-6">
-      <PageHeader title="Sold information" description="The SOLD INFORMATION sheet's SOLD - FOR TRANSFER tab, as MAD copied it: every sold car, its buyer and how far its transfer got. The sheet grokbot keeps the sheet; MAD reads it. Open a row for its details and the car's Sale and transfer." />
+      <PageHeader title="Sold information" description="The SOLD INFORMATION sheet's SOLD - FOR TRANSFER tab, as Gold Aces copied it: every sold car, its buyer and how far its transfer got. The sheet grokbot keeps the sheet; Gold Aces reads it. Open a row for its details and the car's Sale and transfer." />
       <Suspense fallback={<PageSkeleton />}><Content /></Suspense>
     </div>
   );
@@ -28,7 +28,7 @@ async function Content() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3 text-sm">
-        <p className="min-w-0 flex-1">{data === null ? "MAD could not read its copy of the sheet (has migration 83 been applied?)." : data.copiedAt ? `Copied ${when(data.copiedAt)}: ${data.rows.length} rows.` : `Not copied yet: ${isAdmin(user.role) ? "press the button" : "ask an Admin to copy it"}.`}</p>
+        <p className="min-w-0 flex-1">{data === null ? "Gold Aces could not read its copy of the sheet (has migration 83 been applied?)." : data.copiedAt ? `Copied ${when(data.copiedAt)}: ${data.rows.length} rows.` : `Not copied yet: ${isAdmin(user.role) ? "press the button" : "ask an Admin to copy it"}.`}</p>
         <Button type="button" size="sm" variant="ghost" nativeButton={false} render={<a href={sheetUrl(SOLD_INFO_SHEET_ID)} target="_blank" rel="noreferrer" />}><ExternalLink /> Open the sheet</Button>
         {isAdmin(user.role) && <CopySoldInfoButton />}
       </div>

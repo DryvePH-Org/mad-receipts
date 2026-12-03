@@ -39,7 +39,7 @@ export async function importSheetSales(tab: string, dryRun = false): Promise<Sal
     if (unit && to) out.carStates.push({ plate: p.plate, from: (unit.stock_state as string | null) ?? null, to });
     if (dryRun) { if (p.action === "create") out.created++; else out.updated++; out.payments += p.payments.length; continue; }
     if (unit && to) await client.from("docs_units").update({ stock_state: to, last_change_source: "sheet" }).eq("id", unit.id as string).eq("stock_state", (unit.stock_state as string | null) ?? "");
-    // what the sheet says follows it; what the sheet leaves empty is not erased in MAD
+    // what the sheet says follows it; what the sheet leaves empty is not erased in Gold Aces
     const facts: Record<string, unknown> = { buyer: p.buyer, payment_status: p.status, payment_status_at: new Date().toISOString() };
     if (p.agreedPrice !== null) facts.agreed_price = p.agreedPrice;
     if (p.soldOn) facts.sold_on = p.soldOn;
@@ -77,7 +77,7 @@ const toRow = (r: Record<string, unknown>): SheetSaleRow => ({
 
 /**
  * Migration 94 on: the sales of the cars of one tab, each from its latest row in any month (a yellow row goes on in a later tab, which writes its earlier
- * payments again), so importing an older month never undoes a newer one. A red or cancelled row cancels MAD's record of that buyer's sale while its papers have not moved.
+ * payments again), so importing an older month never undoes a newer one. A red or cancelled row cancels Gold Aces' record of that buyer's sale while its papers have not moved.
  */
 async function importSheetSalesWhole(tab: string, dryRun: boolean): Promise<SalesImport> {
   const client = db();

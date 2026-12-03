@@ -6,7 +6,7 @@ import { docsDb } from "./review-server";
 
 type Car = NonNullable<Awaited<ReturnType<typeof loadCar>>>;
 
-// Paper columns of the car's row in MAD register: the register's own names for the columns the checklist fills.
+// Paper columns of the car's row in Gold Aces register: the register's own names for the columns the checklist fills.
 const COLUMN: Record<Exclude<DocsField, "remarks_1">, string> = { classification: "classification", cr: "cr", or: "or_receipt", deed: "deed", sellers_id: "sellers_id", sec_cert: "sec_cert", sec_ids: "sec_ids", boards_reso: "boards_reso", encumbered: "encumbered", chattel: "chattel", promissory: "promissory", stencil: "stencil" };
 
 /**

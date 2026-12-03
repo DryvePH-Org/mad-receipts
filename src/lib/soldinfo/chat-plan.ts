@@ -1,4 +1,4 @@
-// The car's row of SOLD INFORMATION next to MAD's own sale record, and the transfer steps the sheet's colours and remarks tell. Pure (tested).
+// The car's row of SOLD INFORMATION next to Gold Aces' own sale record, and the transfer steps the sheet's colours and remarks tell. Pure (tested).
 import type { Correctable } from "./request-plan";
 
 export interface SheetSide { agent: string; dateSold: string | null; agreedPrice: number | null; buyer: string }
@@ -8,8 +8,8 @@ export interface Difference { field: Correctable; sheet: string; mad: string }
 const words = (s: string | null | undefined) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
 
 /**
- * Where the sheet and MAD say different things about the same sale. A value only one side has is a difference too (the other side can take it).
- * The buyer is the same when every word MAD has is in the sheet's name ("EDGAR BUTON" and "EDGAR ARSONADO BUTON").
+ * Where the sheet and Gold Aces say different things about the same sale. A value only one side has is a difference too (the other side can take it).
+ * The buyer is the same when every word Gold Aces has is in the sheet's name ("EDGAR BUTON" and "EDGAR ARSONADO BUTON").
  */
 export function differences(sheet: SheetSide, mad: MadSide): Difference[] {
   const out: Difference[] = [];
@@ -43,9 +43,9 @@ const DAY = String.raw`(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)`;
 /**
  * The steps of the transfer the sheet tells, from its remarks and its colour (how the documentation staff write them today):
  *   "LTO - SUBMITTED TO JEP ON 10/23/26", "ORIG DOCS AT S' JEP FOR TRANSFER 10/16/26"  → with the liaison since that day
- *   "11/23 DOCS ON HAND"                                                            → back at MAD that day
+ *   "11/23 DOCS ON HAND"                                                            → back at Gold Aces that day
  *   "11/28/2026 RELEASE TO CLIENT", "11/24/26 RECEIVED BY GDFI STEF"                 → released that day (to whom, when written)
- * Yellow means the papers are with Sir Jep (when the remarks name him and say nothing of docs on hand) or back with MAD; green means released.
+ * Yellow means the papers are with Sir Jep (when the remarks name him and say nothing of docs on hand) or back with Gold Aces; green means released.
  * A colour with no dated remark still counts, without a day. Each later step means the earlier ones are done too.
  */
 export function sheetSteps(r: SheetRowText): SheetSteps {

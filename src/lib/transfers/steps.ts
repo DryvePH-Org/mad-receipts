@@ -1,9 +1,9 @@
 // The steps of a transfer, from the dates kept on its record (migration 48). Pure, so the rules are tested; the saving is in handoff.ts.
-//   With the liaison  ->  Back at MAD  ->  Released  ->  Delivered
-// "With the liaison" is the old documents handoff and "Back at MAD" its old "Mark as done".
+//   With the liaison  ->  Back at Gold Aces  ->  Released  ->  Delivered
+// "With the liaison" is the old documents handoff and "Back at Gold Aces" its old "Mark as done".
 
 export type StepKey = "out" | "back" | "released" | "delivered";
-export const STEP_LABEL: Record<StepKey, string> = { out: "With the liaison", back: "Back at MAD", released: "Released", delivered: "Delivered" };
+export const STEP_LABEL: Record<StepKey, string> = { out: "With the liaison", back: "Back at Gold Aces", released: "Released", delivered: "Delivered" };
 export const STEP_ORDER: StepKey[] = ["out", "back", "released", "delivered"];
 
 export interface StepDates { handedOffAt: string | null; backAt: string | null; releasedOn: string | null; deliveredOn: string | null }

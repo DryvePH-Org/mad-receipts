@@ -25,8 +25,8 @@ const shown = (d: Difference, side: "sheet" | "mad") => { const v = d[side]; if 
 const HINTS = ["Check the date sold against the deed.", "Read the CR again: the owner's name looks wrong.", "This row is under the wrong month: move it to the month it was sold."];
 
 /**
- * The car's conversation with the SOLD INFORMATION sheet grokbot: what MAD sent by itself and what people asked, each with the grokbot's answer.
- * Documentation and the Admins can write to it, choose the sale's agent, and settle where the sheet and MAD differ.
+ * The car's conversation with the SOLD INFORMATION sheet grokbot: what Gold Aces sent by itself and what people asked, each with the grokbot's answer.
+ * Documentation and the Admins can write to it, choose the sale's agent, and settle where the sheet and Gold Aces differ.
  */
 export function SheetChat({ plate, lines, agents, agent, diffs, canEdit }: { plate: string; lines: ChatLine[]; agents: string[]; agent: string | null; diffs: Difference[]; canEdit: boolean }) {
   const router = useRouter();
@@ -42,19 +42,19 @@ export function SheetChat({ plate, lines, agents, agent, diffs, canEdit }: { pla
     <Card id="sheet-chat">
       <CardHeader><CardTitle className="flex items-center gap-2"><Bot className="size-5" aria-hidden /> The sheet grokbot</CardTitle></CardHeader>
       <CardContent className="space-y-5 text-sm">
-        <p className="text-muted-foreground">It writes this car&apos;s row of SOLD INFORMATION. MAD tells it each step by itself; when it did not answer or wrote something wrong, tell it here.</p>
+        <p className="text-muted-foreground">It writes this car&apos;s row of SOLD INFORMATION. Gold Aces tells it each step by itself; when it did not answer or wrote something wrong, tell it here.</p>
 
         {diffs.length > 0 && (
           <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
-            <p className="font-medium">The sheet and MAD say different things</p>
+            <p className="font-medium">The sheet and Gold Aces say different things</p>
             <ul className="space-y-2">
               {diffs.map((d) => (
                 <li key={d.field} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="min-w-28 font-medium">{CORRECTABLE_LABEL[d.field]}</span>
-                  <span>Sheet: <b>{shown(d, "sheet")}</b></span><span>MAD: <b>{shown(d, "mad")}</b></span>
+                  <span>Sheet: <b>{shown(d, "sheet")}</b></span><span>Gold Aces: <b>{shown(d, "mad")}</b></span>
                   {canEdit && <span className="flex flex-wrap gap-2">
                     {d.sheet && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => settleDifferenceAction(plate, d.field, "sheet"))}>The sheet is right</Button>}
-                    {d.mad && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => settleDifferenceAction(plate, d.field, "mad"))}>MAD is right: fix the sheet</Button>}
+                    {d.mad && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => settleDifferenceAction(plate, d.field, "mad"))}>Gold Aces is right: fix the sheet</Button>}
                   </span>}
                 </li>
               ))}
@@ -80,7 +80,7 @@ export function SheetChat({ plate, lines, agents, agent, diffs, canEdit }: { pla
                 <div className="flex gap-2">
                   <UserRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <div className="min-w-0 flex-1 rounded-lg bg-muted px-3 py-2">
-                    <p className="text-xs text-muted-foreground">{l.who ?? "MAD, by itself"} · {when(l.at)}</p>
+                    <p className="text-xs text-muted-foreground">{l.who ?? "Gold Aces, by itself"} · {when(l.at)}</p>
                     <p className="whitespace-pre-wrap break-words">{l.text}</p>
                   </div>
                 </div>

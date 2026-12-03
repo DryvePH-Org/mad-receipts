@@ -1,4 +1,6 @@
-# MAD App
+# Gold Aces (formerly MAD App)
+
+The server and code names (`mad-receipts`, `/opt/mad-receipts`, `mad.dryveph.io`) still say MAD.
 
 Staff fill in an **Acknowledgement of Payment** by hand, attach proofs, and save it. A saved receipt is final: nobody approves it. The car's status is set in the database at once, the AR goes to the receipts audit folder in Drive and Telegram is told. Google Sheets are not written.
 

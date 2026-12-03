@@ -43,7 +43,7 @@ export function askText(r: AskReport, level: number, waitMinutes: number, who: s
 export const askButtons = (askId: string, openUrl: string) => ({
   inline_keyboard: [
     [{ text: "✅ Approve", callback_data: `ra:${askId}:ok` }, { text: "❌ Reject", callback_data: `ra:${askId}:no` }],
-    [{ text: "Open in MAD", url: openUrl }],
+    [{ text: "Open in Gold Aces", url: openUrl }],
   ],
 });
 

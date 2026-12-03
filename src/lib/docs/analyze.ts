@@ -53,7 +53,7 @@ export interface FolderContext { plate: string; caseType: CaseType | null; unit?
 /** `linked`: an AR (deal) is attached to this car. Without one, the buyer is taken from a signed deed and the AR line is left out. */
 export interface DealContext { buyerName: string | null; hasReceipt: boolean; linked?: boolean }
 
-const DEALER_NAMES = ["manila auto display", "mad parking", "mad auto", "dryve"];
+const DEALER_NAMES = ["gold aces", "manila auto display", "mad parking", "mad auto", "dryve"]; // Gold Aces now; MAD (Manila Auto Display) on the older deeds
 const squash = (v: string | null | undefined) => (v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 /** The reader can misread a character or two in small print; only a clear difference is a real mismatch. */
 const nearlySame = (a: string, b: string, maxEdits: number) => a === b || a.includes(b) || b.includes(a) || editDistance(a, b) <= maxEdits;

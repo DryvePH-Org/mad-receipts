@@ -1,4 +1,4 @@
-// What MAD sends the sheet grokbot (Docs/SOLD_SHEET_GROKBOT.md): the events, the papers, the details from MAD's records, and the job they become. Pure.
+// What Gold Aces sends the sheet grokbot (Docs/SOLD_SHEET_GROKBOT.md): the events, the papers, the details from Gold Aces' records, and the job they become. Pure.
 
 export const KINDS = ["new_sale", "transferred_cr", "transferred_orcr", "release", "message", "correction"] as const;
 export type SoldSheetKind = (typeof KINDS)[number];
@@ -8,10 +8,10 @@ export const KIND_LABEL: Record<SoldSheetKind, string> = {
   transferred_orcr: "The transferred OR/CR is back (docs on hand)",
   release: "Released to the client",
   message: "A message to the grokbot",
-  correction: "A correction from MAD's records",
+  correction: "A correction from Gold Aces' records",
 };
 
-/** The cells a correction can set, by what MAD calls them (the grokbot knows their columns: A sales agent, V agreed price, W date sold, X buyer). */
+/** The cells a correction can set, by what Gold Aces calls them (the grokbot knows their columns: A sales agent, V agreed price, W date sold, X buyer). */
 export const CORRECTABLE = ["sales_agent", "date_sold", "agreed_price", "buyer"] as const;
 export type Correctable = (typeof CORRECTABLE)[number];
 export const CORRECTABLE_LABEL: Record<Correctable, string> = { sales_agent: "Sales agent", date_sold: "Date sold", agreed_price: "Agreed price", buyer: "Buyer" };

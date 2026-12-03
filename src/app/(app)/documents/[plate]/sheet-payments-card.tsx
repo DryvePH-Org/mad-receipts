@@ -12,7 +12,7 @@ const FOR: Record<string, string> = { ...STAGE_LABEL, split: "Split to KMA (not 
 const STATE: Record<string, string> = { done: "done (green)", carried: "goes on in a later month (yellow)", verify: "paid, something to check (orange)", cancelled: "cancelled (red)", open: "in progress" };
 const STATUS: Record<string, { label: string; tone: "emerald" | "amber" | "zinc" }> = { paid: { label: "Fully paid", tone: "emerald" }, loan_released: { label: "Loan released", tone: "emerald" }, partial: { label: "Partly paid", tone: "amber" }, unpaid: { label: "Unpaid", tone: "zinc" } };
 
-/** The payments of the car's sale as the Sales Passbook sheet has them (the sheet is the source: fix a wrong line there; MAD copies it). Nothing is typed here. */
+/** The payments of the car's sale as the Sales Passbook sheet has them (the sheet is the source: fix a wrong line there; Gold Aces copies it). Nothing is typed here. */
 export async function SheetPaymentsCard({ plate }: { plate: string }) {
   const db = createAdminClient() as unknown as SupabaseClient;
   // the sale that has this plate's payments from the sheet (a record made earlier keeps its own source, so the payments are the sign)
@@ -25,7 +25,7 @@ export async function SheetPaymentsCard({ plate }: { plate: string }) {
   if (!sale) return null;
   const { data } = await db.from("car_sale_payments").select("id, stage, bank, paid_on, amount, ar_no").eq("sale_id", sale.id as string).order("paid_on", { nullsFirst: false });
   const rows = (data ?? []) as { id: string; stage: string; bank: string | null; paid_on: string | null; amount: number | string; ar_no: string | null }[];
-  const paid = rows.filter((r) => r.stage !== "split").reduce((n, r) => n + Number(r.amount), 0); // the split is MAD passing the money on
+  const paid = rows.filter((r) => r.stage !== "split").reduce((n, r) => n + Number(r.amount), 0); // the split is Gold Aces passing the money on
   const price = sale.agreed_price === null ? null : Number(sale.agreed_price);
   const sheetBalance = sale.passbook_balance === null || sale.passbook_balance === undefined ? null : Number(sale.passbook_balance);
   const balance = sheetBalance ?? (price !== null ? price - paid : null);
@@ -34,7 +34,7 @@ export async function SheetPaymentsCard({ plate }: { plate: string }) {
     <Card id="sheet-payments">
       <CardHeader><CardTitle className="flex flex-wrap items-center gap-3">Payments from the sheet <Pill tone={st.tone}>{st.label}</Pill></CardTitle></CardHeader>
       <CardContent className="space-y-3 text-sm">
-        <p className="text-muted-foreground">From the Sales Passbook sheet{sale.buyer ? <>, buyer <b className="text-foreground">{String(sale.buyer)}</b></> : null}. To change a line, change it in the sheet; MAD copies it again each day, or press Copy from the sheet now in Dashboard → Payments.{sale.passbook_row ? <> Read from {String(sale.passbook_row).replace("SALES MONITORING ", "")}{sale.passbook_state ? `, ${STATE[String(sale.passbook_state)] ?? String(sale.passbook_state)}` : ""}.</> : null}</p>
+        <p className="text-muted-foreground">From the Sales Passbook sheet{sale.buyer ? <>, buyer <b className="text-foreground">{String(sale.buyer)}</b></> : null}. To change a line, change it in the sheet; Gold Aces copies it again each day, or press Copy from the sheet now in Dashboard → Payments.{sale.passbook_row ? <> Read from {String(sale.passbook_row).replace("SALES MONITORING ", "")}{sale.passbook_state ? `, ${STATE[String(sale.passbook_state)] ?? String(sale.passbook_state)}` : ""}.</> : null}</p>
         <div className="overflow-x-auto"><table className="w-full text-left">
           <thead className="text-xs text-muted-foreground"><tr><th className="py-1 pr-3 font-medium">Date</th><th className="pr-3 font-medium">For</th><th className="pr-3 font-medium">Bank</th><th className="pr-3 font-medium">AR</th><th className="text-right font-medium">Amount</th></tr></thead>
           <tbody className="divide-y">{rows.map((r) => <tr key={r.id}><td className="py-1.5 pr-3">{day(r.paid_on)}</td><td className="pr-3">{FOR[r.stage] ?? r.stage}</td><td className="pr-3">{r.bank || "—"}</td><td className="pr-3">{r.ar_no || "—"}</td><td className="text-right tabular-nums">{peso(Number(r.amount))}</td></tr>)}</tbody>

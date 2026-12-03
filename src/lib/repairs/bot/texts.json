@@ -160,9 +160,9 @@
   "I-check ang details, tapos i-tap ang <b>Submit</b>.\nPara may baguhin, i-tap ang <b>I-edit</b> at sabihin kung ano ang papalitan."
  ],
  "card.in_inv": [
-  "found in MAD",
-  "nasa MAD",
-  "nasa MAD"
+  "found in Gold Aces",
+  "nasa Gold Aces",
+  "nasa Gold Aces"
  ],
  "card.issue": [
   "Issue",
@@ -175,9 +175,9 @@
   "KAILANGAN PUNAN BAGO MAG-SUBMIT"
  ],
  "card.not_in_inv": [
-  "NOT found in MAD",
-  "WALA sa MAD",
-  "WALA sa MAD"
+  "NOT found in Gold Aces",
+  "WALA sa Gold Aces",
+  "WALA sa Gold Aces"
  ],
  "card.not_said": [
   "not said",
@@ -195,9 +195,9 @@
   "Plate"
  ],
  "card.plate_not_in_inv": [
-  "This plate is not in MAD's car list.",
-  "Wala sa listahan ng sasakyan ng MAD ang plakang ito.",
-  "Wala sa car list ng MAD ang plate na ito."
+  "This plate is not in Gold Aces' car list.",
+  "Wala sa listahan ng sasakyan ng Gold Aces ang plakang ito.",
+  "Wala sa car list ng Gold Aces ang plate na ito."
  ],
  "card.problem": [
   "PROBLEM",
@@ -980,9 +980,9 @@
   "Hindi na-match sa kahit anong open job:"
  ],
  "users.how": [
-  "To add or remove someone, an admin changes the list in MAD → Repairs people.",
-  "Para magdagdag o magtanggal ng tao, binabago ng admin ang listahan sa MAD → Repairs people.",
-  "Para mag-add o mag-remove ng tao, binabago ng admin ang list sa MAD → Repairs people."
+  "To add or remove someone, an admin changes the list in Gold Aces → Repairs people.",
+  "Para magdagdag o magtanggal ng tao, binabago ng admin ang listahan sa Gold Aces → Repairs people.",
+  "Para mag-add o mag-remove ng tao, binabago ng admin ang list sa Gold Aces → Repairs people."
  ],
  "users.none": [
   "No one is registered yet.",

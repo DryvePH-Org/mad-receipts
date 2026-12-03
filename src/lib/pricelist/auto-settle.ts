@@ -6,7 +6,7 @@ import type { SyncField } from "./import";
 
 // The Data check items the price list decides by itself (the owner's rule, 1 Dec 2026: the Google sheet wins, its prices are the repriced ones):
 //   a price (list, target, reprice, retarget) that differs     → the car record takes the sheet's price
-//   a car sold in MAD that the price list no longer lists      → it leaves MAD's sale list too (the AR bot took it off the sheet)
+//   a car sold in Gold Aces that the price list no longer lists      → it leaves Gold Aces' sale list too (the AR bot took it off the sheet)
 //   a DOCS code kept as typed (nothing to decide)              → noted
 // Everything else (a model, a mileage, a plate only one side has) still waits for a person. Run after each copy of the price list.
 
@@ -29,7 +29,7 @@ export async function settleObvious(): Promise<{ prices: number; offList: number
       if (!error) { await done(i.id, value === null ? "The price list wins: cleared, as on the sheet" : `The price list wins: ₱${value.toLocaleString("en-PH")}`); out.prices++; }
     } else if (i.field === "not_on_list" && i.unit_id && i.docs_value === "Sold") {
       const { error } = await client.from("docs_units").update({ in_stock: false, last_change_source: "pricelist" }).eq("id", i.unit_id).eq("stock_state", "Sold");
-      if (!error) { await done(i.id, "Sold and off the price list: taken off MAD's sale list too (kept for reference)"); out.offList++; }
+      if (!error) { await done(i.id, "Sold and off the price list: taken off Gold Aces' sale list too (kept for reference)"); out.offList++; }
     } else if (i.field === "docs_code" && !i.docs_value) {
       await done(i.id, "Noted: the DOCS code is kept as typed"); out.notes++;
     }

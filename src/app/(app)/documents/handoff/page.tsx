@@ -26,7 +26,7 @@ async function Content() {
   const days = (iso: string) => Math.max(0, daysBetween(iso.slice(0, 10), today));
   return (
     <>
-      <PageHeader title={`Documents with ${print.transmittalReceiver || "the receiver"}`} description="Sold cars whose papers were handed off and have not come back. Open a car to mark them as back at MAD, and then to release and deliver them. A reminder goes to Telegram every 3 days while they are out." />
+      <PageHeader title={`Documents with ${print.transmittalReceiver || "the receiver"}`} description="Sold cars whose papers were handed off and have not come back. Open a car to mark them as back at Gold Aces, and then to release and deliver them. A reminder goes to Telegram every 3 days while they are out." />
       {!rows.length ? <p className="text-sm text-muted-foreground">Nothing is out on handoff.</p> : (
         <ul className="divide-y rounded-xl ring-1 ring-foreground/10">
           {rows.map((r) => (

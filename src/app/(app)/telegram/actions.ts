@@ -45,7 +45,7 @@ export async function sendTestAction(): Promise<Result> {
   const user = await requireUser();
   const link = await getLink(user.id);
   if (!link) return { ok: false, error: "Connect Telegram first." };
-  try { await sendTo(link.chatId, `✅ Test from MAD. This is how your messages will look.\n${appUrl("/")}`); } catch (e) { return fail(e); }
+  try { await sendTo(link.chatId, `✅ Test from Gold Aces. This is how your messages will look.\n${appUrl("/")}`); } catch (e) { return fail(e); }
   return { ok: true, message: "Sent. Look at Telegram." };
 }
 
@@ -59,7 +59,7 @@ export async function setUpBotAction(): Promise<Result> {
   const url = `${host && !host.startsWith("localhost") ? `https://${host}` : appUrl()}/api/telegram/webhook`;
   try {
     const now = await webhookInfo();
-    if (now.url && now.url !== url) return { ok: false, error: `This bot already sends its messages to another address (${new URL(now.url).host}). Setting it here would stop that. Create a second bot in BotFather for MAD and put its token in TELEGRAM_USER_BOT_TOKEN on the server.` };
+    if (now.url && now.url !== url) return { ok: false, error: `This bot already sends its messages to another address (${new URL(now.url).host}). Setting it here would stop that. Create a second bot in BotFather for Gold Aces and put its token in TELEGRAM_USER_BOT_TOKEN on the server.` };
     await setWebhook(url, webhookSecret(token));
   } catch (e) { return fail(e); }
   revalidatePath("/telegram");

@@ -7,7 +7,7 @@ import { fingerprint, readTabsAtOnce, replaceTabRows } from "./fast-copy";
 import { parseEntries, parseSold } from "./sell";
 import { BUY_SHEET_ID, loadTabInfo, SELL_SHEET_ID } from "./sheets";
 
-// Copies the Buy and Sell sheets into MAD's own tables, one clean row for each row of the sheet (sheet to MAD only; nothing is ever written to the sheet).
+// Copies the Buy and Sell sheets into Gold Aces' own tables, one clean row for each row of the sheet (sheet to Gold Aces only; nothing is ever written to the sheet).
 // Copied when the button on the dashboard is pressed, a few tabs per step: the tabs of a step are read in one call, a tab whose cells have not changed since the last
 // copy is not written again, and each tab's rows are replaced in one step, so a failure leaves the last good copy as it was.
 

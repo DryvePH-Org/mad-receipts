@@ -39,7 +39,7 @@ export async function addUnit(plateTyped: string, details: UnitDetailsInput, act
   const checked = checkNewUnit(details, manilaToday(), required);
   if (!checked.ok) return { ok: false, message: "Some details are missing or wrong.", errors: checked.errors };
   const status = await unitStatus(key);
-  if (status.exists && !secondArrival) return { ok: false, message: `${key} is already in MAD (${status.name}).`, exists: { id: status.id, name: status.name } };
+  if (status.exists && !secondArrival) return { ok: false, message: `${key} is already in Gold Aces (${status.name}).`, exists: { id: status.id, name: status.name } };
   const row = { plate_no: key, plate_display: formatPlate(plateTyped), ...checked.fields, arrival_raw: checked.fields.arrival_date, source: "app", last_change_source: "add", created_by: actor, updated_by: actor };
   const r = await docsDb().from("docs_units").insert({ ...row, stock_state: "Onhand" }).select("id").single(); // the one status
   if (r.error) return { ok: false, message: `Could not add the car: ${r.error.message}` };
@@ -50,6 +50,6 @@ export async function addUnit(plateTyped: string, details: UnitDetailsInput, act
     const { data: last } = await docsDb().from("docs_units").select("stock_order").order("stock_order", { ascending: false }).limit(1);
     await docsDb().from("docs_units").update({ in_stock: false }).eq("plate_no", key).eq("in_stock", true).neq("id", r.data.id);
     await docsDb().from("docs_units").update({ in_stock: true, stock_order: Number(last?.[0]?.stock_order ?? 0) + 1 }).eq("id", r.data.id);
-  } catch { /* the car is in MAD; it can be put on the sale list later */ }
+  } catch { /* the car is in Gold Aces; it can be put on the sale list later */ }
   return { ok: true, id: r.data.id as string, plate: key };
 }

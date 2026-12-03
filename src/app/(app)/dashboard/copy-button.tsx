@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import type { CopiedSheet } from "@/lib/dashboard/copy-plan";
 import { copySheetAction } from "./copy-actions";
 
-/** Copies the Buy or Sell sheet into MAD's database, six tabs per step, showing how far it is; a tab that fails is reported and left out of the rest. */
+/** Copies the Buy or Sell sheet into Gold Aces' database, six tabs per step, showing how far it is; a tab that fails is reported and left out of the rest. */
 export function CopySheetButton({ sheet }: { sheet: CopiedSheet }) {
   const router = useRouter();
   const [progress, setProgress] = useState<string | null>(null);

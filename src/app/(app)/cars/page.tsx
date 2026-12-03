@@ -80,7 +80,7 @@ async function Content() {
       )}
       {(openChecks > 0 || (canCheck && inApp > 0)) && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
-          <p className="min-w-0 flex-1">{openChecks > 0 ? `${openChecks} ${openChecks === 1 ? "thing" : "things"} to check: the price list and MAD do not say the same thing, a plate is only on one of them, or a value could not be read.` : "The price list and MAD agree."}</p>
+          <p className="min-w-0 flex-1">{openChecks > 0 ? `${openChecks} ${openChecks === 1 ? "thing" : "things"} to check: the price list and Gold Aces do not say the same thing, a plate is only on one of them, or a value could not be read.` : "The price list and Gold Aces agree."}</p>
           <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/data-check?tab=differences" />}>Open the data check</Button>
         </div>
       )}

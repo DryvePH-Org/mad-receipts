@@ -10,7 +10,7 @@ import { unreadLayout } from "./sync-check";
 import { dueTabs, wantedTabs } from "./plan";
 import type { Line, Pay } from "./summary";
 
-// Copies the tabs of the 2026 Sales Passbook Monitoring sheet into MAD (sheet to MAD only; nothing is ever written to the sheet). Tabs are copied a few at a time, the first copy
+// Copies the tabs of the 2026 Sales Passbook Monitoring sheet into Gold Aces (sheet to Gold Aces only; nothing is ever written to the sheet). Tabs are copied a few at a time, the first copy
 // of the whole year fills in by itself over a few runs; after that only the current month is copied, once a day. The Super Admin's refresh button copies every tab.
 // The tabs of a run are read in one call, a tab whose cells have not changed since the last copy is not written again, and each tab's rows are replaced in one step
 // (a failure leaves the last good copy as it was). Rows typed another way are kept, with their cells as typed and what to check (`problems`).
@@ -89,7 +89,7 @@ export async function syncPaymentSheets(opts: { maxTabs?: number; force?: boolea
 /** The Payments dashboard's copy in this server's memory: read from the database once, then again only after a copy brought something new. */
 export const PAYMENTS_TAG = "payments-copy";
 
-/** Everything the Payments tab needs, read from MAD's own copy (fast), and kept in memory between copies (every month click used to read it all again). */
+/** Everything the Payments tab needs, read from Gold Aces' own copy (fast), and kept in memory between copies (every month click used to read it all again). */
 export async function loadPaymentsData(): Promise<{ lines: Line[]; pays: (Pay & { bank: string })[]; synced: { tabs: number; latest: string | null; failing: number } }> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 900, expire: 86_400 });

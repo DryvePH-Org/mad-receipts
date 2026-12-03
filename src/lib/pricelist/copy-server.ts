@@ -10,12 +10,12 @@ import { allRows } from "@/lib/supabase/select-all";
 // The button on Car Inventory (and the 5-minute run during the day): copies the MAD PRICE LIST's INVENTORY 2026 tab into MAD (sheet_inventory_rows, all or nothing)
 // and brings the Data check up to date. A difference becomes a Data check item; the obvious ones are then settled by the sheet (auto-settle.ts: its prices win),
 // the rest waits for a person.
-// The comparison runs on every press (MAD may have changed even when the sheet has not); the copy table is only rewritten when the sheet changed.
+// The comparison runs on every press (Gold Aces may have changed even when the sheet has not); the copy table is only rewritten when the sheet changed.
 
 const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClient;
 const UNIT_COLS = "id, plate_no, plate_display, in_stock, stock_state, year_model, make, model_variant, color, trans, fuel, spare_key, mileage, encumbrance, arrival_date, papers_with, list_price, target_price, reprice, retarget, location, tools, stock_note, or_expiry";
 
-export interface PriceListCopy { rows: number; rowsToCheck: number; unchanged: boolean; added: number; closed: number; open: number; /** prices MAD took from the sheet, and sold cars taken off the sale list */ fromSheet?: number }
+export interface PriceListCopy { rows: number; rowsToCheck: number; unchanged: boolean; added: number; closed: number; open: number; /** prices Gold Aces took from the sheet, and sold cars taken off the sale list */ fromSheet?: number }
 
 /** `whenChanged`: stop after the copy when the sheet's cells did not change (the 5-minute run: the comparison reads every car, so it runs only when needed). */
 export async function copyPriceList(opts: { whenChanged?: boolean } = {}): Promise<PriceListCopy> {
@@ -38,7 +38,7 @@ export async function copyPriceList(opts: { whenChanged?: boolean } = {}): Promi
   await client.from("sheet_copy_tabs").upsert({ sheet: "pricelist", tab: INVENTORY_TAB, kind: "inventory", rows_copied: copies.length, synced_at: stamp, error: null, cells_hash: hash }, { onConflict: "sheet,tab" });
   if (opts.whenChanged && unchanged) return { rows: copies.length, rowsToCheck: 0, unchanged, added: 0, closed: 0, open: -1 };
 
-  // 2. the car records: every car on the sheet, and every car MAD has in stock
+  // 2. the car records: every car on the sheet, and every car Gold Aces has in stock
   const plates = [...new Set(normalized.map((n) => n.stock?.plate).filter((p): p is string => !!p))];
   const [onSheet, inStock] = await Promise.all([
     client.from("docs_units_current").select(UNIT_COLS).in("plate_no", plates.length ? plates : ["-"]).limit(5000),
@@ -60,7 +60,7 @@ export async function copyPriceList(opts: { whenChanged?: boolean } = {}): Promi
     if (error) throw new Error(`Could not add to the Data check: ${error.message}`);
   }
   const stale = (existing ?? []).filter((i) => i.status === "open" && i.source === "pricelist_copy" && !now.has(checkKey({ plate: i.plate_no as string | null, field: i.field as string, listValue: i.list_value as string | null, docsValue: i.docs_value as string | null })));
-  if (stale.length) await client.from("car_sync_items").update({ status: "settled", decision: "No longer different: the price list and MAD agree now", settled_at: stamp }).in("id", stale.map((i) => i.id as string)).eq("status", "open");
+  if (stale.length) await client.from("car_sync_items").update({ status: "settled", decision: "No longer different: the price list and Gold Aces agree now", settled_at: stamp }).in("id", stale.map((i) => i.id as string)).eq("status", "open");
   const settled = await (await import("./auto-settle")).settleObvious().catch((e) => { console.warn(`[pricelist] auto-settle failed: ${e instanceof Error ? e.message : "unknown"}`); return null; }); // the sheet's prices win
   const { count } = await client.from("car_sync_items").select("id", { count: "exact", head: true }).eq("status", "open");
   return { rows: copies.length, rowsToCheck: copies.filter((c) => (c.row.problems as string[]).length).length, unchanged, added: fresh.length, closed: stale.length, open: count ?? 0, fromSheet: settled ? settled.prices + settled.offList : 0 };

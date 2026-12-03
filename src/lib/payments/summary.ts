@@ -1,8 +1,8 @@
 import { MODES, STAGE_LABEL, type BankLine, type SalePayment, type Stage } from "./parse";
 
-// What the Payments tab shows, worked out from the bank lines and the sale payments kept in MAD. Pure.
+// What the Payments tab shows, worked out from the bank lines and the sale payments kept in Gold Aces. Pure.
 
-/** A bank line with its date (the lines whose date could not be read are kept in MAD's copy, but are not in the month by month numbers). */
+/** A bank line with its date (the lines whose date could not be read are kept in Gold Aces' copy, but are not in the month by month numbers). */
 export type Line = Pick<BankLine, "account" | "debit" | "credit" | "balance" | "type" | "mode" | "plate" | "row" | "tab"> & { date: string };
 export type Pay = Pick<SalePayment, "stage" | "bank" | "amount" | "arNo" | "date" | "buyer" | "plate" | "tab" | "row">;
 

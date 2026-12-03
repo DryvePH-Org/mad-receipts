@@ -1,6 +1,6 @@
 import { sameBuyer } from "./match";
 
-// What the Sold tabs of the Sell sheet (MAD Consolidated: "Dec2026_Sold", written by the AR bot in Telegram) say about each car right now: its latest row
+// What the Sold tabs of the Sell sheet (Gold Aces Consolidated: "Dec2026_Sold", written by the AR bot in Telegram) say about each car right now: its latest row
 // is its latest sale. Pure (tested); sold-follow-server.ts applies it to the car's status in Car Inventory and to its sale record.
 
 export interface SoldRowFacts {
@@ -16,7 +16,7 @@ export interface SoldFollow {
   day: string | null;
   agent: string | null; buyer: string; agreedPrice: number | null; soldOn: string | null; financing: string | null;
   payStatus: "paid" | "partial" | null;
-  /** buyers of this car's cancelled rows (not the latest buyer): a sale record in MAD for one of them is a sale that did not happen */
+  /** buyers of this car's cancelled rows (not the latest buyer): a sale record in Gold Aces for one of them is a sale that did not happen */
   cancelledBuyers: string[];
 }
 

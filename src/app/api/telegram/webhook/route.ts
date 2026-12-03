@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   const cb = update?.callback_query;
   if (cb) {
     const chatId = cb.message?.chat?.id;
-    const shown = chatId && cb.message?.chat?.type === "private" ? await answerButton(cb.data, chatId).catch(() => "Something went wrong. Open MAD → Repairs.") : "Not available here.";
+    const shown = chatId && cb.message?.chat?.type === "private" ? await answerButton(cb.data, chatId).catch(() => "Something went wrong. Open Gold Aces → Repairs.") : "Not available here.";
     await answerCallback(cb.id, shown).catch(() => undefined);
     revalidatePath("/repairs"); revalidatePath("/cars");
     return Response.json({ ok: true });
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   const chat = update?.message?.chat, text = (update?.message?.text ?? "").trim();
   // the reason typed after pressing Reject
   if (chat?.type === "private" && text && !text.startsWith("/") && update?.message?.reply_to_message?.message_id) {
-    const said = await answerReason(chat.id, update.message.reply_to_message.message_id, text).catch(() => "Something went wrong. Open MAD → Repairs.");
+    const said = await answerReason(chat.id, update.message.reply_to_message.message_id, text).catch(() => "Something went wrong. Open Gold Aces → Repairs.");
     if (said) { await sendTo(chat.id, said).catch(() => undefined); revalidatePath("/repairs"); revalidatePath("/cars"); return Response.json({ ok: true }); }
   }
   if (!chat || chat.type !== "private" || !text.startsWith("/")) return Response.json({ ok: true });
@@ -43,20 +43,20 @@ export async function POST(request: Request) {
 
   if (cmd === "/start" && arg) {
     const userId = readLinkToken(token, arg);
-    if (!userId) { await reply("This link has expired. Open MAD → My Telegram and press Connect again."); return Response.json({ ok: true }); }
+    if (!userId) { await reply("This link has expired. Open Gold Aces → My Telegram and press Connect again."); return Response.json({ ok: true }); }
     const { data: p } = await notifyDb().from("profiles").select("full_name, role").eq("id", userId).maybeSingle();
-    if (!p) { await reply("I could not find your MAD account. Ask the Admin."); return Response.json({ ok: true }); }
+    if (!p) { await reply("I could not find your Gold Aces account. Ask the Admin."); return Response.json({ ok: true }); }
     await saveLink(userId, chat.id, update?.message?.from?.username ?? null);
     const mine = categoriesForRole(roleFromDb(p.role));
-    await reply(`✅ Connected${p.full_name ? `, ${p.full_name}` : ""}.\nYou will get your MAD messages here:\n${mine.map((c) => `• ${c.label}`).join("\n")}\n\nChoose what you get in MAD → My Telegram. Send /stop to disconnect.`);
+    await reply(`✅ Connected${p.full_name ? `, ${p.full_name}` : ""}.\nYou will get your Gold Aces messages here:\n${mine.map((c) => `• ${c.label}`).join("\n")}\n\nChoose what you get in Gold Aces → My Telegram. Send /stop to disconnect.`);
   } else if (cmd === "/stop") {
     const had = await removeLinkOfChat(chat.id);
-    await reply(had ? "Disconnected. You will not get MAD messages here any more." : "This chat was not connected.");
+    await reply(had ? "Disconnected. You will not get Gold Aces messages here any more." : "This chat was not connected.");
   } else if (cmd === "/status") {
     const { data } = await notifyDb().from("telegram_links").select("user_id").eq("chat_id", chat.id).maybeSingle();
-    await reply(data ? "✅ This chat is connected to your MAD account." : "This chat is not connected. Open MAD → My Telegram and press Connect.");
+    await reply(data ? "✅ This chat is connected to your Gold Aces account." : "This chat is not connected. Open Gold Aces → My Telegram and press Connect.");
   } else {
-    await reply("To connect, open MAD → My Telegram and press Connect Telegram. Commands: /status, /stop.");
+    await reply("To connect, open Gold Aces → My Telegram and press Connect Telegram. Commands: /status, /stop.");
   }
   return Response.json({ ok: true });
 }

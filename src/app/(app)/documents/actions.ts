@@ -386,7 +386,7 @@ export async function previewAddAction(plate: string): Promise<FolderPreview> {
   catch (err) { return { state: "invalid", message: docsErrorText(err) }; }
 }
 
-/** Is this plate already in MAD? (Asked when the plate is checked on the Add a car page.) */
+/** Is this plate already in Gold Aces? (Asked when the plate is checked on the Add a car page.) */
 export async function unitStatusAction(plate: string): Promise<UnitStatus> {
   await requireModule("documents");
   const p = z.string().min(1).max(20).safeParse(plate);
@@ -455,7 +455,7 @@ export async function fileDealReceiptsAction(dealId: string): Promise<Done> {
 
 // ---------------- the Docs Bible register ----------------
 
-/** Fills the car's row in MAD from its scan and checklist, now. Documentation and Admin. Needs the case chosen by a person. */
+/** Fills the car's row in Gold Aces from its scan and checklist, now. Documentation and Admin. Needs the case chosen by a person. */
 export async function updateRegisterAction(plate: string): Promise<Done> {
   const user = await requireModule("documents");
   const p = plateSchema.safeParse(plate);
@@ -467,7 +467,7 @@ export async function updateRegisterAction(plate: string): Promise<Done> {
   }, (message) => ({ ok: false as const, message }));
 }
 
-/** Admin only: take a car out of MAD (entered by mistake). Archived, not destroyed; refused while the car has an AR. */
+/** Admin only: take a car out of Gold Aces (entered by mistake). Archived, not destroyed; refused while the car has an AR. */
 export async function removeUnitAction(plate: string): Promise<Done> {
   const user = await requireAdmin();
   const p = plateSchema.safeParse(plate);
@@ -579,12 +579,12 @@ export async function approveTransferAction(plate: string, confirmIncomplete: bo
     }
     const r = await approveStage(p.data, "transfer", { id: user.id, name: user.fullName ?? "Someone" });
     if (!r.ok) return { ok: false as const, message: r.error };
-    // the papers are back and checked: the transfer moves to "Back at MAD" by itself (and "Handed off" first, when it was never recorded: Documentation may be setting an older car in place)
+    // the papers are back and checked: the transfer moves to "Back at Gold Aces" by itself (and "Handed off" first, when it was never recorded: Documentation may be setting an older car in place)
     const before = await handoffOf(p.data).catch(() => null);
     if (before && !before.handedOffAt) await handoffUnit(p.data, "Recorded when the papers back from the transfer were approved.", user.id, true).catch(() => undefined);
     await returnUnit(p.data, user.id).catch(() => undefined);
     revalidatePath("/documents", "layout");
-    return { ok: true as const, message: "The papers are approved and back at MAD. The car is ready to be released to the buyer." };
+    return { ok: true as const, message: "The papers are approved and back at Gold Aces. The car is ready to be released to the buyer." };
   }, (message) => ({ ok: false as const, message }));
 }
 

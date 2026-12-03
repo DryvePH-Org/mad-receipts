@@ -25,7 +25,7 @@ export function ChainPanel({ candidates, initial, open = false }: { candidates: 
     <details open={open} className="rounded-xl ring-1 ring-foreground/10">
       <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Who approves repair reports on Telegram, in what order ({rows.length})</summary>
       <div className="space-y-3 border-t px-4 py-4 text-sm">
-        <p className="text-muted-foreground">A new report goes to the first person, with Approve and Reject buttons in their MAD Notification chat. If nobody decides in the time shown, the next person is asked, and so on; after the last, it goes round again. Nothing is sent from 21:00 to 07:00. With nobody in the list, everyone who can decide is told, as before.</p>
+        <p className="text-muted-foreground">A new report goes to the first person, with Approve and Reject buttons in their Gold Aces Notification chat. If nobody decides in the time shown, the next person is asked, and so on; after the last, it goes round again. Nothing is sent from 21:00 to 07:00. With nobody in the list, everyone who can decide is told, as before.</p>
         {rows.length > 0 && (
           <ol className="divide-y rounded-lg ring-1 ring-foreground/10">
             {rows.map((r, i) => {

@@ -12,7 +12,7 @@ export interface SoldRowPayload {
   fillUnit: Record<string, string>;         // the chassis and engine, for the car when it has none
 }
 
-/** A person typed the plate of a sold list row: the sale is recorded, linked to the car when MAD has it. */
+/** A person typed the plate of a sold list row: the sale is recorded, linked to the car when Gold Aces has it. */
 export async function createSaleFromRow(payload: SoldRowPayload, plate: string, actor: string): Promise<{ ok: true } | { ok: false; message: string }> {
   const db = docsDb();
   const key = `${payload.keyParts.tab === "transfer tab" ? "ft" : "s26"}|${plate}|${payload.keyParts.date ?? payload.rowKey}|${payload.keyParts.buyer}`;

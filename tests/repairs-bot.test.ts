@@ -74,7 +74,7 @@ describe("repairs bot flow", () => {
     const t = setup();
     await t.say(1, "/report"); await t.say(1, "NAS 3571 flat tire, vulcanize by Mang Jun, Friday");
     const card = t.edits.at(-1)!;
-    expect(card.text).toContain("DRAFT REPORT"); expect(card.text).toContain("NAS 3571"); expect(card.text).toContain("Flat tire"); expect(card.text).toContain("found in MAD");
+    expect(card.text).toContain("DRAFT REPORT"); expect(card.text).toContain("NAS 3571"); expect(card.text).toContain("Flat tire"); expect(card.text).toContain("found in Gold Aces");
     expect(JSON.stringify(card.keyboard)).toContain(":submit");
     expect(draftOf(t).state).toBe("ready");
   });
@@ -312,7 +312,7 @@ describe("understanding checks against MAD's cars", () => {
   });
   it("says when the car is Sold or not on the sale list", () => {
     const sold = [{ plate: "NAS3571", display: "NAS 3571", label: "Mazda CX-5", state: "Sold", inStock: false }];
-    expect(ground({ ...base, plate: "NAS3571" }, sold).warnings).toContain("NAS 3571 is marked Sold in MAD.");
+    expect(ground({ ...base, plate: "NAS3571" }, sold).warnings).toContain("NAS 3571 is marked Sold in Gold Aces.");
     const off = [{ plate: "NAS3571", display: "NAS 3571", label: "Mazda CX-5", state: "Onhand", inStock: false }];
     expect(ground({ ...base, plate: "NAS3571" }, off).warnings.join(" ")).toContain("not on the sale list");
     const fine = [{ plate: "NAS3571", display: "NAS 3571", label: "Mazda CX-5", state: "Onhand", inStock: true }];

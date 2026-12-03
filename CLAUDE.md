@@ -1,4 +1,6 @@
-# Working rules for this project (MAD Receipts)
+# Working rules for this project (Gold Aces, formerly MAD Receipts)
+
+The project belongs to **Gold Aces** now (3 Dec 2026): the app says Gold Aces. The server and code names still say MAD (`mad-receipts`, `/opt/mad-receipts`, `mad.dryveph.io`) and stay so unless the owner asks for that move.
 
 ## Only this project. Never touch another project on the server.
 

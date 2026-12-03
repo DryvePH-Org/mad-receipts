@@ -1,7 +1,7 @@
 import { sameBuyer } from "../sales/match";
 import { salesTabInfo, type RowState, type SalePayment } from "./parse";
 
-// From the payments of a monthly SALES MONITORING tab to the sale records of MAD. The sheet is the source: the buyer, the price, the date and the
+// From the payments of a monthly SALES MONITORING tab to the sale records of Gold Aces. The sheet is the source: the buyer, the price, the date and the
 // payment of a sale follow it; the transfer fields of the record (liaison, stage, originals...) are never touched. Pure.
 
 export interface ExistingSale { id: string; plate: string; buyer: string | null; sourceKey: string | null; stage: string | null; handedOff?: boolean }
@@ -16,7 +16,7 @@ export interface SalePlan {
 
 export const saleKey = (tab: string, plate: string) => `sheet|${tab}|${plate}`;
 
-/** What the buyer (and the lender) paid: a split is MAD passing the money on to KMA, never money in. */
+/** What the buyer (and the lender) paid: a split is Gold Aces passing the money on to KMA, never money in. */
 export const moneyIn = (list: SalePayment[]): number => Math.round(list.filter((p) => p.stage !== "split").reduce((n, p) => n + p.amount, 0) * 100) / 100;
 
 /** Paid in full when what came in covers the price; a financed sale stays "partly paid" until the lender's payout is there. */
@@ -137,15 +137,15 @@ export function planSheetSale(sale: SheetSale, pays: SalePayment[], existing: Ex
   // a red row, or the Sold tab's CANCELLED for this buyer (NEZ6982: the buyer traded the car back in for another one, while the passbook row still reads paid)
   if (r.state === "cancelled" || /CANCEL/i.test(sold?.status ?? "")) {
     const target = buyer ? mine.find((e) => sameBuyer(e.buyer, buyer)) : undefined;
-    if (!target) return { ...plan, action: "skip", reason: "cancelled on the sheet, and MAD has no open record of this buyer's sale" };
+    if (!target) return { ...plan, action: "skip", reason: "cancelled on the sheet, and Gold Aces has no open record of this buyer's sale" };
     if (target.handedOff || (target.stage && target.stage !== "in_process")) return { ...plan, action: "skip", saleId: target.id, reason: "cancelled on the sheet, but the papers already moved: a person checks it" };
     return { ...plan, action: "cancel", saleId: target.id };
   }
   if (known && !buyer) return { ...plan, action: "update", saleId: known.id, buyer: known.buyer ?? "" }; // no name on the sheet row: the record keeps its buyer
   if (!buyer) return { ...plan, action: "skip", reason: "no buyer written on the sheet row" };
-  // MAD already cancelled this sale (the record of this row or of this buyer): the passbook row alone never brings it back, nor makes it twice
+  // Gold Aces already cancelled this sale (the record of this row or of this buyer): the passbook row alone never brings it back, nor makes it twice
   const gone = existing.find((e) => e.plate === plate && e.stage === "cancelled" && (sale.rows.some((x) => e.sourceKey === saleKey(x.tab, plate)) || sameBuyer(e.buyer, buyer)));
-  if (!known && gone) return { ...plan, action: "skip", saleId: gone.id, reason: "MAD has this sale cancelled while the passbook row still shows it: a person checks the sheets" };
+  if (!known && gone) return { ...plan, action: "skip", saleId: gone.id, reason: "Gold Aces has this sale cancelled while the passbook row still shows it: a person checks the sheets" };
   if (known) return { ...plan, action: "update", saleId: known.id };
   if (newest && mine.length) return { ...plan, action: "update", saleId: mine[0].id, reason: `the sheet has another buyer than the record had (${mine[0].buyer ?? "?"}): the sheet wins` };
   return plan;

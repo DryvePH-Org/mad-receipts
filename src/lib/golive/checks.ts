@@ -93,7 +93,7 @@ async function docsBibleDatabase(): Promise<Check[]> {
   const A = "Car documents (database)", db = createAdminClient() as unknown as { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
   const cars = await db.from("docs_units_current").select("id", { count: "exact", head: true });
   const open = await db.from("docs_review_items").select("id", { count: "exact", head: true }).eq("status", "open");
-  const out: Check[] = [cars.count ? ok(A, "Cars in MAD", `${cars.count}`) : fail(A, "Cars in MAD", "none: the data was not moved yet", "Restore the cars from a saved copy (Car documents → Saved copies).")];
+  const out: Check[] = [cars.count ? ok(A, "Cars in Gold Aces", `${cars.count}`) : fail(A, "Cars in Gold Aces", "none: the data was not moved yet", "Restore the cars from a saved copy (Car documents → Saved copies).")];
   out.push((open.count ?? 0) === 0 ? ok(A, "Data check", "nothing is waiting for a decision") : warn(A, "Data check", `${open.count} item${open.count === 1 ? "" : "s"} still need a decision`, "Car documents → Data check."));
   const { data: files } = await createAdminClient().storage.from("docs-backups").list("", { limit: 5, sortBy: { column: "name", order: "desc" } });
   out.push(files?.length ? ok(A, "Daily saved copy", `the latest is ${files[0].name}`) : warn(A, "Daily saved copy", "no saved copy yet", "Apply migration 32; the scheduled run saves one a day."));

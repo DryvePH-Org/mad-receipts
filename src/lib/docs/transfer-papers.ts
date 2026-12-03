@@ -1,4 +1,4 @@
-// The papers that go to the NEW OWNER when the transfer is done (Sir Jep gives the originals back, MAD gives them to the buyer). Each one is kept as a digital
+// The papers that go to the NEW OWNER when the transfer is done (Sir Jep gives the originals back, Gold Aces gives them to the buyer). Each one is kept as a digital
 // copy in the car's Drive folder and listed here. They are not the IN papers (the old owner's OR and CR the car came with): they are tagged as an archive
 // ("transfer") so they never count towards the IN checklist. The scanner does not read them: the staff say what each is, with a default worked out for them. Pure.
 

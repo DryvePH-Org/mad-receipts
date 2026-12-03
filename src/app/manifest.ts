@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 // Lets phones install the app to the home screen.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "MAD App",
-    short_name: "MAD",
-    description: "Receipts, cars, car documents and repairs for Manila Auto Display.",
+    name: "Gold Aces",
+    short_name: "Gold Aces",
+    description: "Receipts, cars, car documents and repairs for Gold Aces.",
     start_url: "/",
     display: "standalone",
     orientation: "portrait",

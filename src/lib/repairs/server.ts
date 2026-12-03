@@ -29,7 +29,7 @@ async function event(repairId: string, kind: string, detail: string | null, by: 
   await docsDb().from("repair_events").insert({ repair_id: repairId, kind, detail, by_name: by.name, by_user: by.userId ?? null });
 }
 
-/** The car record of a plate (its latest arrival), if the plate is in MAD. */
+/** The car record of a plate (its latest arrival), if the plate is in Gold Aces. */
 async function carOf(plate: string): Promise<{ id: string; state: string | null } | null> {
   const { data } = await docsDb().from("docs_units").select("id, stock_state").eq("plate_no", plate).is("archived_at", null).order("arrival_date", { ascending: false, nullsFirst: false }).limit(1);
   const u = data?.[0];

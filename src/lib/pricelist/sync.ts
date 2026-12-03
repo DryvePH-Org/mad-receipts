@@ -17,14 +17,14 @@ export type Choice = "list" | "docs" | "noted" | "add" | "plate";
 /** A code with nothing to compare it with (or an odd value) can only be noted; two different codes can be chosen between. */
 export const choicesFor = (field: SyncField, hasRecordValue = true): Choice[] => (field === "unmatched" ? ["add", "plate", "noted"] : field === "odd_value" || field === "not_on_list" || (field === "docs_code" && !hasRecordValue) ? ["noted"] : ["list", "docs", "noted"]);
 
-export interface SettlePlan { decision: string; docsPatch?: Record<string, string | null>; /** a car that is only on the price list: make its Docs Bible row from Car Inventory row */ addUnit?: boolean; /** ...or link its price list row to this plate, which is already in MAD */ linkPlate?: string }
+export interface SettlePlan { decision: string; docsPatch?: Record<string, string | null>; /** a car that is only on the price list: make its Docs Bible row from Car Inventory row */ addUnit?: boolean; /** ...or link its price list row to this plate, which is already in Gold Aces */ linkPlate?: string }
 
 const yy = (v: string) => { const d = v.replace(/\D/g, ""); return d.length >= 2 ? d.slice(-2) : d; };
 
 export function planSettle(field: SyncField, choice: Choice, item: { listValue: string | null; docsValue: string | null }, input: { plate?: string } = {}): SettlePlan | { error: string } {
   if (!choicesFor(field, !!item.docsValue).includes(choice)) return { error: "That choice is not available for this item." };
-  if (choice === "noted") return { decision: field === "unmatched" ? "Left out: not a car of MAD" : "Noted, left as it is" };
-  if (choice === "add") return { decision: "The car was added to MAD from Car Inventory", addUnit: true };
+  if (choice === "noted") return { decision: field === "unmatched" ? "Left out: not a car of Gold Aces" : "Noted, left as it is" };
+  if (choice === "add") return { decision: "The car was added to Gold Aces from Car Inventory", addUnit: true };
   if (choice === "plate") {
     const plate = normalizePlate(input.plate);
     return plate.length >= 5 ? { decision: `Linked to the car with plate ${plate}`, linkPlate: plate } : { error: "Type the whole plate number." };

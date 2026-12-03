@@ -8,7 +8,7 @@ import { copySheet, type CopiedSheet } from "@/lib/dashboard/copy";
 export interface CopyStep { ok: boolean; since: number; copied: number; rows: number; unchanged: number; /** rows kept with something to check */ problems: number; remaining: number; failed: { tab: string; error: string }[]; message?: string }
 
 /**
- * Copies the Buy or Sell sheet into MAD's tables now (purchases and holds; sold rows and leads), a few tabs at a time (the button calls this again until nothing remains, so no request is long).
+ * Copies the Buy or Sell sheet into Gold Aces' tables now (purchases and holds; sold rows and leads), a few tabs at a time (the button calls this again until nothing remains, so no request is long).
  * `since` (null on the first call, then the one returned) is when the copy began; `skip` are the tabs that already failed in it.
  */
 export async function copySheetAction(sheet: CopiedSheet, sinceIn: number | null, skip: string[]): Promise<CopyStep> {

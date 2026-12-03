@@ -17,7 +17,7 @@ const STATE: Record<SoldInfoView["state"], { label: string; tone: Tone }> = {
 const peso = (n: number) => pesoAmount(n, 2);
 
 /**
- * The car's row of the SOLD INFORMATION sheet (SOLD - FOR TRANSFER), as MAD last copied it, and what MAD sent the sheet grokbot for it. Nothing is typed here:
+ * The car's row of the SOLD INFORMATION sheet (SOLD - FOR TRANSFER), as Gold Aces last copied it, and what Gold Aces sent the sheet grokbot for it. Nothing is typed here:
  * approving the OUT documents, the transfer papers being read and marking the originals released send the grokbot what it needs by themselves.
  */
 export async function SoldInfoCard({ plate, canEdit = false }: { plate: string; /** Documentation and the Admins: talk to the sheet grokbot, set the sales agent */ canEdit?: boolean }) {

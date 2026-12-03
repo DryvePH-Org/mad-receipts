@@ -1,7 +1,7 @@
 import { parseMoney, parseSheetDate } from "@/lib/cars/model";
 import { checkFuel, checkMileage, checkTrans } from "@/lib/cars/standards";
 
-// Taking the INVENTORY 2026 tab of the MAD Price List over: one snapshot row in, one clean car out, plus what a person must look at.
+// Taking the INVENTORY 2026 tab of the Gold Aces Price List over: one snapshot row in, one clean car out, plus what a person must look at.
 // Pure code; the reading of the workbook is scripts/pricelist-snapshot.py and the one-time saving (pricelist-apply.ts, now removed: the data lives in the car record) was run once.
 
 export type SnapshotRow = Record<string, string | number | null | undefined> & { _row: number; _group?: string | null; _order?: number };
@@ -9,7 +9,7 @@ export type SnapshotRow = Record<string, string | number | null | undefined> & {
 export type SyncField = "arrival_date" | "model" | "color" | "mileage" | "fuel" | "encumbrance" | "year" | "brand" | "trans" | "spare_key" | "status" | "docs_code" | "unmatched" | "odd_value" | "or_expiry"
   | "list_price" | "target_price" | "reprice" | "retarget" | "location" | "tools" | "stock_note" | "not_on_list";
 /** One place where Car Inventory and Car documents do not say the same thing (or something a person must know): a row of the data check. */
-export interface SyncItem { plate: string | null; field: SyncField; listValue: string | null; docsValue: string | null; sourceRow: number; message: string; /** for a car not in MAD: its price list row, so a person can add it or link it to the right plate later */ payload?: unknown }
+export interface SyncItem { plate: string | null; field: SyncField; listValue: string | null; docsValue: string | null; sourceRow: number; message: string; /** for a car not in Gold Aces: its price list row, so a person can add it or link it to the right plate later */ payload?: unknown }
 export type PriceIssue = SyncItem;
 
 export interface StockInput {
@@ -91,11 +91,11 @@ const sameEncumbrance = (a: string, b: string) => norm(a.replace(/\(.*$/, "")) =
 
 export const FIELD_LABELS: Record<SyncField, string> = {
   arrival_date: "Arrival date", model: "Model", color: "Color", mileage: "Mileage", fuel: "Fuel", encumbrance: "Encumbrance", year: "Year", brand: "Brand", trans: "Transmission",
-  spare_key: "Spare key", status: "Status", docs_code: "Papers-with code (DOCS)", unmatched: "Not in MAD", odd_value: "Odd value", or_expiry: "OR expiry",
+  spare_key: "Spare key", status: "Status", docs_code: "Papers-with code (DOCS)", unmatched: "Not in Gold Aces", odd_value: "Odd value", or_expiry: "OR expiry",
   list_price: "Price", target_price: "Target price", reprice: "Reprice", retarget: "Re-target", location: "Location", tools: "Tools", stock_note: "Remarks", not_on_list: "Not on the price list",
 };
 
-const said = (label: string, listV: string, docsV: string) => `${label}: the price list sheet says "${listV}", MAD says "${docsV}".`;
+const said = (label: string, listV: string, docsV: string) => `${label}: the price list sheet says "${listV}", Gold Aces says "${docsV}".`;
 
 /** Every place Car Inventory and Car documents say something different about the same car (both sides filled in; a blank is not a difference). */
 export function compareWithDocs(s: StockInput, u: UnitIdentity): SyncItem[] {

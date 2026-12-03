@@ -1,4 +1,4 @@
-// Turns what people typed in MAD into clean values for the database. Pure functions, no network.
+// Turns what people typed in Gold Aces into clean values for the database. Pure functions, no network.
 // The original text is always kept next to the clean value by the caller:
 // a value that cannot be understood is NEVER guessed, it becomes null and an issue for the staff to look at.
 import { normalizePlate } from "@/lib/rules/plate";

@@ -407,3 +407,12 @@ describe("the checked OR and CR against Car Inventory", () => {
   });
 });
 
+
+describe("the dealership on a deed", () => {
+  it("is Gold Aces now, and still MAD on older deeds", () => {
+    for (const buyerName of ["GOLD ACES", "Manila Auto Display"]) {
+      const a = analyze([file([det("deed_of_sale", { sellerName: OWNER, buyerName })])], folder, deal);
+      expect(types(a, 0)).toEqual(["deed_owner_to_dealer"]);
+    }
+  });
+});

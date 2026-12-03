@@ -70,7 +70,7 @@ export async function saveDetails(plate: string, data: unknown, actor: string, d
   const db = docsDb();
   let id = (await db.from("docs_units_current").select("id, spare_key").eq("plate_no", key).maybeSingle()).data as { id: string; spare_key: string | null } | null;
   if (!id) {
-    // the answers are about a car of MAD: a car that only has a folder gets its record now (the case is the one the staff chose, else not classified)
+    // the answers are about a car of Gold Aces: a car that only has a folder gets its record now (the case is the one the staff chose, else not classified)
     const { data: folder } = await db.from("unit_folders").select("plate_display, case_type").eq("plate_no", key).maybeSingle();
     const made = await db.from("docs_units").insert({ plate_no: key, plate_display: (folder?.plate_display as string | null) || key, source: "app", last_change_source: "about", created_by: actor, updated_by: actor }).select("id, spare_key").single();
     if (made.error || !made.data) throw new Error("Could not save. Try again.");
@@ -194,7 +194,7 @@ export function buildHandoffReminder(rows: HandoffRow[], today: string, to: stri
   const days = (iso: string) => Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${iso.slice(0, 10)}T00:00:00Z`)) / 86_400_000));
   // each car with its link, straight to its handoff steps
   const lines = rows.slice(0, 40).map((r) => `• ${r.name} · handed off ${formatDate(r.since.slice(0, 10))} (${days(r.since)} days)\n  ${appUrl(`/documents/${r.plate}?tab=sale#handoff`)}`);
-  return [`📋 Documents still with ${to}`, "Not yet returned. Open the car and press “Papers are back at MAD” once they are.", lines.join("\n"), rows.length > 40 ? `…and ${rows.length - 40} more.` : ""].filter(Boolean).join("\n\n");
+  return [`📋 Documents still with ${to}`, "Not yet returned. Open the car and press “Papers are back at Gold Aces” once they are.", lines.join("\n"), rows.length > 40 ? `…and ${rows.length - 40} more.` : ""].filter(Boolean).join("\n\n");
 }
 
 /** Run once a day: one message listing every handed-off car whose last reminder (or handoff) was 3 or more days ago. */

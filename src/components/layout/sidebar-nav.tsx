@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogOut, Send } from "lucide-react";
-import { Brand, PoweredBy } from "@/components/layout/brand";
+import { Brand } from "@/components/layout/brand";
 import { InstallButton } from "@/components/pwa/install-button";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Badge } from "@/components/ui/badge";
@@ -96,7 +96,6 @@ function View({ role, modules, name, badges = {}, pathname }: Props & { pathname
             </form>
           </div>
         </div>
-        <PoweredBy className="justify-center pt-1" />
       </div>
     </div>
   );

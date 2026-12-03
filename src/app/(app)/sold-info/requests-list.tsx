@@ -11,7 +11,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { month: "sh
 /** What was sent to the sheet grokbot and what it answered: the summary, what to check, or why it could not. Newest first. */
 export async function SoldSheetRequests({ plate, limit = 10 }: { plate?: string; limit?: number }) {
   const rows = await loadSoldSheetRequests(plate, limit).catch(() => []);
-  if (!rows.length) return <p className="text-sm text-muted-foreground">Nothing sent to the sheet grokbot from MAD yet{plate ? " for this car" : ""}.</p>;
+  if (!rows.length) return <p className="text-sm text-muted-foreground">Nothing sent to the sheet grokbot from Gold Aces yet{plate ? " for this car" : ""}.</p>;
   return (
     <ul className="space-y-3">
       {rows.map((r) => {

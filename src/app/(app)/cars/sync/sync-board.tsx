@@ -35,7 +35,7 @@ function ItemRow({ item }: { item: SyncRow }) {
       {showValues ? (
         <div className="grid gap-2 text-sm sm:grid-cols-2">
           <div className="rounded-lg bg-muted p-2.5"><p className="text-xs text-muted-foreground">{multiSource ? "The other sheet says" : "The price list sheet says"}</p><p className="font-medium break-words">{item.listValue || "—"}</p></div>
-          <div className="rounded-lg bg-muted p-2.5"><p className="text-xs text-muted-foreground">{multiSource ? "The car record says" : "MAD says"}</p><p className="font-medium break-words">{item.docsValue || "—"}</p></div>
+          <div className="rounded-lg bg-muted p-2.5"><p className="text-xs text-muted-foreground">{multiSource ? "The car record says" : "Gold Aces says"}</p><p className="font-medium break-words">{item.docsValue || "—"}</p></div>
         </div>
       ) : <p className="text-sm">{item.message}</p>}
       {showValues && multiSource && <p className="text-xs text-muted-foreground">{item.message}</p>}
@@ -43,8 +43,8 @@ function ItemRow({ item }: { item: SyncRow }) {
       {item.status === "open" && (
         <div className="flex flex-wrap gap-2">
           {choices.includes("list") && <Button size="sm" disabled={pending} onClick={() => run("list")}>{pending && <Loader2 className="animate-spin" />} {multiSource ? "Use the other sheet&apos;s" : "Use the price list&apos;s"}</Button>}
-          {choices.includes("docs") && <Button size="sm" variant="outline" disabled={pending} onClick={() => run("docs")}>{multiSource ? "Use the car record&apos;s" : "Keep MAD&apos;s"}</Button>}
-          {item.field === "unmatched" && <Button size="sm" disabled={pending} onClick={() => run("add")}>{pending && <Loader2 className="animate-spin" />} Add this car to MAD</Button>}
+          {choices.includes("docs") && <Button size="sm" variant="outline" disabled={pending} onClick={() => run("docs")}>{multiSource ? "Use the car record&apos;s" : "Keep Gold Aces&apos;s"}</Button>}
+          {item.field === "unmatched" && <Button size="sm" disabled={pending} onClick={() => run("add")}>{pending && <Loader2 className="animate-spin" />} Add this car to Gold Aces</Button>}
           {item.field === "unmatched" && (
             <span className="flex items-center gap-1.5">
               <Input value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())} placeholder="Right plate, e.g. NKF4771" aria-label="The right plate" className="h-8 w-48" />

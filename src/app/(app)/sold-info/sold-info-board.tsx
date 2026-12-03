@@ -7,7 +7,7 @@ import { formatDate } from "@/lib/dates";
 import { Board, type Column, type Detail, type Filter } from "../dashboard/boards";
 import { peso } from "../dashboard/parts";
 
-// The SOLD - FOR TRANSFER tab as MAD copied it: newest first, a search box, filters, and each row opening its details and the car's Sale and transfer tab.
+// The SOLD - FOR TRANSFER tab as Gold Aces copied it: newest first, a search box, filters, and each row opening its details and the car's Sale and transfer tab.
 
 const STATE: Record<SoldInfoView["state"], { label: string; tone: Tone }> = {
   open: { label: "In process", tone: "zinc" },

@@ -50,7 +50,7 @@ const RAW_COLUMNS: Omit<Col, "name">[] = [
   { key: "stencil", label: "STENCIL", letter: "AL", kind: "paper", width: 84, edit: "papers" },
   { key: "paper_status", label: "PAPER STATUS", letter: "AN", kind: "text", width: 130, edit: "papers" },
   { key: "remarks", label: "REMARKS", letter: "AO", kind: "remarks", width: 300, edit: "papers" },
-  // new in MAD (they were in the old REMARKS register): where the original papers are, and the registry of deeds
+  // new in Gold Aces (they were in the old REMARKS register): where the original papers are, and the registry of deeds
   { key: "papers_with", label: "PAPERS WITH", letter: "AQ", kind: "text", width: 150, edit: "papers" },
   { key: "registry_of_deeds", label: "REGISTRY OF DEEDS", letter: "AR", kind: "text", width: 150, edit: "papers" },
   // the one status of the car

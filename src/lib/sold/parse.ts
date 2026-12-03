@@ -50,7 +50,7 @@ export function salesperson(raw: unknown): { name: string | null; problem?: stri
 }
 
 export type TransferStage = "in_process" | "transferred" | "released" | "delivered" | "unknown" | "cancelled";
-export const STAGE_LABEL: Record<TransferStage, string> = { in_process: "In process at LTO", transferred: "Transferred, with MAD", released: "Released (to the buyer or the financing company)", delivered: "Delivered and confirmed", unknown: "Not known: check", cancelled: "Cancelled (the deal was cancelled)" };
+export const STAGE_LABEL: Record<TransferStage, string> = { in_process: "In process at LTO", transferred: "Transferred, with Gold Aces", released: "Released (to the buyer or the financing company)", delivered: "Delivered and confirmed", unknown: "Not known: check", cancelled: "Cancelled (the deal was cancelled)" };
 
 /**
  * The stage the team kept as the row's color: white = in process, yellow = transferred, red = released, green = delivered.
@@ -89,7 +89,7 @@ export function liaisonIn(...texts: (string | null | undefined)[]): string | nul
   return names.length === 1 ? names[0] : null;
 }
 
-/** MAD keeps the model year as two digits. */
+/** Gold Aces keeps the model year as two digits. */
 export function yearModel(raw: unknown): string | null {
   const n = Number(String(raw ?? "").replace(/\D/g, ""));
   if (!Number.isFinite(n) || n <= 0) return null;
@@ -108,7 +108,7 @@ export function edit(a: string, b: string, max = 2): number {
   return prev[b.length];
 }
 
-/** A make spelled like one MAD already knows ("MERCEDES BENZ" → "MERCEDES-BENZ", "MITSUBIHSI" → "MITSUBISHI"); anything else is kept as typed. */
+/** A make spelled like one Gold Aces already knows ("MERCEDES BENZ" → "MERCEDES-BENZ", "MITSUBIHSI" → "MITSUBISHI"); anything else is kept as typed. */
 export function fixMake(raw: unknown, known: readonly string[]): string {
   const t = String(raw ?? "").trim().toUpperCase().replace(/\s+/g, " ");
   if (!t) return "";
@@ -118,7 +118,7 @@ export function fixMake(raw: unknown, known: readonly string[]): string {
   return near ?? t;
 }
 
-/** MAD's fuel words: GAS, DSL, GAS - HYBRID, ELECTRIC. */
+/** Gold Aces' fuel words: GAS, DSL, GAS - HYBRID, ELECTRIC. */
 export function fuelOf(raw: unknown): string | null {
   const t = String(raw ?? "").trim().toUpperCase();
   if (!t) return null;

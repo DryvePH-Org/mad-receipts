@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readAnswer, type SoldSheetDetails, type SoldSheetKind } from "./request-plan";
 
-// The SOLD INFORMATION sheet's requests (made by auto.ts when staff approve, upload or release in MAD): the grokbot's answer, and the list of them.
+// The SOLD INFORMATION sheet's requests (made by auto.ts when staff approve, upload or release in Gold Aces): the grokbot's answer, and the list of them.
 
 const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClient;
 

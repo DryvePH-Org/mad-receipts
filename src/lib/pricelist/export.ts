@@ -1,7 +1,7 @@
 import { parseStatus } from "@/lib/inventory/remarks";
 
 // The Excel export of the price list: the same columns, order, headings, colours and number formats as the INVENTORY 2026 tab of the
-// MAD Price List, so the staff find things where they are used to finding them. Pure code: rows in, cells out. The file is written in
+// Gold Aces Price List, so the staff find things where they are used to finding them. Pure code: rows in, cells out. The file is written in
 // src/app/api/cars/export/route.ts.
 
 export interface PriceRow {

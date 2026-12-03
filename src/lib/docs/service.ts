@@ -181,7 +181,7 @@ export async function refreshFolders(deps: DocsDeps = defaultDocsDeps()): Promis
     if (!plate) { skipped++; continue; }
     byPlate.set(plate, [...(byPlate.get(plate) ?? []), folder]);
   }
-  // a car an Admin removed from MAD stays out, even though its Drive folder is still there
+  // a car an Admin removed from Gold Aces stays out, even though its Drive folder is still there
   const register = deps.admin as unknown as { from: (t: string) => { select: (c: string) => { in: (c: string, v: string[]) => Promise<{ data: { plate_no: string; archived_at: string | null }[] | null }> } } };
   const { data: rows } = await register.from("docs_units").select("plate_no, archived_at").in("plate_no", [...byPlate.keys()].slice(0, 2000));
   const alive = new Set((rows ?? []).filter((r) => !r.archived_at).map((r) => r.plate_no));

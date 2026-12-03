@@ -6,7 +6,7 @@ import { allRows } from "@/lib/supabase/select-all";
 export interface RegisterCar { plate: string; year: string; makeType: string; color: string; status: "Available" | "Reserved" | "Sold" }
 
 /**
- * Every car of MAD that is not on the sale list (sold before, or only in Car documents): a receipt can be made for any of them. The sale list's own cars
+ * Every car of Gold Aces that is not on the sale list (sold before, or only in Car documents): a receipt can be made for any of them. The sale list's own cars
  * come from the inventory; these are the rest, so no car of Car documents is missing from the picker.
  */
 export async function registerCarsOffTheList(onList: ReadonlySet<string>): Promise<RegisterCar[]> {

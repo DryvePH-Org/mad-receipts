@@ -8,11 +8,11 @@ import { defaultGrokbotDeps } from "@/lib/grokbot/store";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jobFields, type JobFile, type SoldSheetDetails, type SoldSheetDoc, type SoldSheetKind } from "./request-plan";
 
-// The SOLD INFORMATION sheet follows what staff already do in MAD, with nothing to type (Docs/SOLD_SHEET_GROKBOT.md):
+// The SOLD INFORMATION sheet follows what staff already do in Gold Aces, with nothing to type (Docs/SOLD_SHEET_GROKBOT.md):
 //   Sales approve the OUT documents  -> a new sale: the car's OR and CR (IN documents), the buyer's ID and the deed (OUT), the sale from the passbook
 //   the transfer scanner reads the new OR/CR (Sale and transfer)  -> the transferred CR is back, or the OR/CR are on hand
 //   Documentation marks the originals released  -> released to the client
-// MAD sends the sheet grokbot one job; the grokbot writes the sheet as before. The photos stay in the car's Drive folder: the grokbot gets the same
+// Gold Aces sends the sheet grokbot one job; the grokbot writes the sheet as before. The photos stay in the car's Drive folder: the grokbot gets the same
 // short-lived links the scanners use. The same photos (or the same release) are never sent twice.
 
 const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClient;
@@ -74,7 +74,7 @@ export async function autoSoldSheet(plate: string, trigger: Trigger, actor: { id
   });
   if (same) return { sent: false, reason: "already sent" };
 
-  // what the grokbot used to be told in the chat, from MAD's own records: the sale (from the passbook) and the car
+  // what the grokbot used to be told in the chat, from Gold Aces' own records: the sale (from the passbook) and the car
   const [{ data: sale }, { data: car }] = await Promise.all([
     client.from("car_sales").select("sold_on, agreed_price, sales, address").eq("plate_no", plate).eq("is_reference", false).order("sold_on", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
     client.from("docs_units_current").select("trans").eq("plate_no", plate).maybeSingle(),

@@ -11,7 +11,7 @@ export interface VoiceVocabulary { institutions: string[]; wallets: string[]; ba
 
 export function voicePrompt(v: VoiceVocabulary): string {
   const list = (x: string[]) => (x.length ? x.join(", ") : "(none)");
-  return `You read a transcript of a staff member at a Philippine car dealership (Manila Auto Display) saying, in English, Tagalog or a mix of both, the details of an "Acknowledgement of Payment" receipt for a car sale.
+  return `You read a transcript of a staff member at a Philippine car dealership (Gold Aces) saying, in English, Tagalog or a mix of both, the details of an "Acknowledgement of Payment" receipt for a car sale.
 
 Return ONLY a JSON object with exactly these keys (null when not said; [] for an empty list):
 {

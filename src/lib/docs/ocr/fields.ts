@@ -29,7 +29,7 @@ type Check = { ok: true; value: string } | { ok: false; reason: string };
 const words = (v: string) => v.toUpperCase().replace(/\s+/g, " ").trim();
 const fromChecked = (r: { ok: true; value: string | null } | { ok: false; error: string }, fallback: string): Check => (r.ok ? { ok: true, value: r.value ?? fallback } : { ok: false, reason: r.error });
 
-/** A value in the form MAD keeps it, or why it does not fit. A person can still confirm a value that does not fit, as printed. */
+/** A value in the form Gold Aces keeps it, or why it does not fit. A person can still confirm a value that does not fit, as printed. */
 export function checkOrcrValue(field: OrcrField, raw: string): Check {
   const v = words(raw);
   if (!v) return { ok: false, reason: "Empty." };

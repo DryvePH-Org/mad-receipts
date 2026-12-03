@@ -6,8 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { SOLD_INFO_TAB, soldInfoRows, type SoldInfoState } from "./parse";
 import { allRows } from "@/lib/supabase/select-all";
 
-// The button on Sold Information: copies the SOLD INFORMATION sheet's SOLD - FOR TRANSFER tab into MAD (sheet_sold_info_rows, all or nothing).
-// The sheet grokbot writes the sheet; MAD only reads it. No car or sale record is changed by the copy.
+// The button on Sold Information: copies the SOLD INFORMATION sheet's SOLD - FOR TRANSFER tab into Gold Aces (sheet_sold_info_rows, all or nothing).
+// The sheet grokbot writes the sheet; Gold Aces only reads it. No car or sale record is changed by the copy.
 
 const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClient;
 

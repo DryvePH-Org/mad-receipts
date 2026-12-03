@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { copySoldInfoAction } from "./actions";
 
-/** Copies the SOLD INFORMATION sheet's SOLD - FOR TRANSFER tab into MAD. */
+/** Copies the SOLD INFORMATION sheet's SOLD - FOR TRANSFER tab into Gold Aces. */
 export function CopySoldInfoButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

@@ -29,7 +29,7 @@ export async function countOpenSyncItems(): Promise<number> {
   return error ? 0 : count ?? 0;
 }
 
-/** Settles one item: copies the price list's value into MAD, keeps the Docs Bible's, or only notes it. Saves who and when. */
+/** Settles one item: copies the price list's value into Gold Aces, keeps the Docs Bible's, or only notes it. Saves who and when. */
 export async function settleSyncItem(id: string, choice: Choice, actor: string, input: { plate?: string } = {}): Promise<{ ok: true; decision: string } | { ok: false; error: string }> {
   const db = docsDb();
   const { data: item } = await db.from("car_sync_items").select("id, unit_id, field, list_value, docs_value, status, payload").eq("id", id).maybeSingle();
@@ -46,7 +46,7 @@ export async function settleSyncItem(id: string, choice: Choice, actor: string, 
       const made = newUnitFromList(stock, manilaToday());
       if ("missing" in made) return { ok: false, error: `The Car Inventory row has no ${made.missing.join(", ")}. Add the car with Add a car instead.` };
       const exists = await db.from("docs_units").select("id").eq("plate_no", stock.plate).limit(1);
-      if (exists.data?.length) return { ok: false, error: `${stock.plateDisplay} is already in MAD.` };
+      if (exists.data?.length) return { ok: false, error: `${stock.plateDisplay} is already in Gold Aces.` };
       const ins = await db.from("docs_units").insert({ ...made.fields, arrival_raw: made.fields.arrival_date, source: "app", last_change_source: "pricelist", created_by: actor, updated_by: actor }).select("id").single();
       if (ins.error || !ins.data) return { ok: false, error: `Could not add the car: ${ins.error?.message ?? "unknown"}` };
       unitId = ins.data.id as string;
@@ -54,7 +54,7 @@ export async function settleSyncItem(id: string, choice: Choice, actor: string, 
       if (st.error) { await db.from("docs_units").delete().eq("id", unitId); return { ok: false, error: `Could not save the Car Inventory row: ${st.error.message}` }; }
     } else {
       const { data: unit } = await db.from("docs_units_current").select("id, plate_no, year_model, make, model_variant, color, trans, fuel, spare_key, mileage, encumbrance, arrival_date").eq("plate_no", plan.linkPlate!).maybeSingle();
-      if (!unit) return { ok: false, error: `${plan.linkPlate} is not in MAD. Add the car first, or choose "Add this car".` };
+      if (!unit) return { ok: false, error: `${plan.linkPlate} is not in Gold Aces. Add the car first, or choose "Add this car".` };
       const taken = await db.from("docs_units").select("id").eq("id", unit.id).eq("in_stock", true).maybeSingle();
       if (taken.data) return { ok: false, error: `${plan.linkPlate} is already in Car Inventory.` };
       const linked: StockInput = { ...stock, plate: unit.plate_no as string };
@@ -64,7 +64,7 @@ export async function settleSyncItem(id: string, choice: Choice, actor: string, 
     }
   }
   if (plan.docsPatch) {
-    if (!item.unit_id) return { ok: false, error: "This item has no car in MAD." };
+    if (!item.unit_id) return { ok: false, error: "This item has no car in Gold Aces." };
     const { error } = await db.from("docs_units").update({ ...plan.docsPatch, last_change_source: "pricelist", updated_by: actor }).eq("id", item.unit_id);
     if (error) return { ok: false, error: `Could not change the car record: ${error.message}` };
   }

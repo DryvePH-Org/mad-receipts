@@ -38,26 +38,26 @@ const num = (v: number | null | undefined) => (v === null || v === undefined ? n
 const money = (v: number | null) => (v === null ? "" : pesoAmount(v));
 const same = (a: unknown, b: unknown) => clean(a).toUpperCase().replace(/[^A-Z0-9]/g, "") === clean(b).toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-/** What MAD's car record holds for the stock details the price list also has. */
+/** What Gold Aces' car record holds for the stock details the price list also has. */
 export interface UnitStock extends UnitIdentity {
   id: string; plate_no: string; plate_display: string | null; in_stock: boolean; stock_state: string | null;
   list_price: number | string | null; target_price: number | string | null; reprice: number | string | null; retarget: number | string | null;
   location: string | null; tools: string | null; stock_note: string | null; or_expiry: string | null;
 }
 
-const said = (field: SyncField, list: string, mad: string) => `${FIELD_LABELS[field]}: the price list sheet says "${list}", MAD says "${mad}".`;
+const said = (field: SyncField, list: string, mad: string) => `${FIELD_LABELS[field]}: the price list sheet says "${list}", Gold Aces says "${mad}".`;
 
 /** The stock details the price list and the car record both have and do not agree on (a blank on either side is not a difference). */
 export function compareStock(s: StockInput, u: UnitStock, orText: string | null): SyncItem[] {
   const out: SyncItem[] = [];
   const add = (field: SyncField, list: string, mad: string, message?: string) => out.push({ plate: s.plate, field, listValue: list, docsValue: mad, sourceRow: s.sourceRow, message: message ?? said(field, list, mad) });
   const prices: [SyncField, number | null, number | string | null][] = [["list_price", s.listPrice, u.list_price], ["target_price", s.targetPrice, u.target_price], ["reprice", s.reprice, u.reprice], ["retarget", s.retarget, u.retarget]];
-  // the price list's prices win (the owner's rule): a price MAD lacks is a difference too, and a reprice or retarget only MAD has (the sheet's was cleared) as well;
+  // the price list's prices win (the owner's rule): a price Gold Aces lacks is a difference too, and a reprice or retarget only Gold Aces has (the sheet's was cleared) as well;
   // a blank list or target price on the sheet is not taken as "no price"
   for (const [field, list, mad] of prices) {
     const m = num(mad as number) === null ? null : Number(mad);
     if (list !== null && (m === null || Math.round(list) !== Math.round(m))) add(field, String(list), m === null ? "" : String(m), said(field, money(list), m === null ? "no price" : money(m)));
-    else if (list === null && m !== null && (field === "reprice" || field === "retarget")) add(field, "", String(m), `${field === "reprice" ? "Reprice" : "Retarget"}: the price list has none now, MAD says ${money(m)}.`);
+    else if (list === null && m !== null && (field === "reprice" || field === "retarget")) add(field, "", String(m), `${field === "reprice" ? "Reprice" : "Retarget"}: the price list has none now, Gold Aces says ${money(m)}.`);
   }
   const texts: [SyncField, string | null, string | null][] = [["location", s.location, u.location], ["tools", s.tools, u.tools], ["stock_note", s.remarks, u.stock_note]];
   for (const [field, list, mad] of texts) if (list && mad && !same(list, mad)) add(field, list, mad);
@@ -91,8 +91,8 @@ export function copyRow(r: SnapshotRow, header: string[], cells: string[]): Copy
 export interface CheckItem extends SyncItem { unitId: string | null; payload?: unknown }
 
 /**
- * Everything the Data check should hold after this copy: for each car row, its odd values, a plate MAD does not have, and every difference with the car record;
- * for each car MAD has in stock that the sheet does not list, one item saying so.
+ * Everything the Data check should hold after this copy: for each car row, its odd values, a plate Gold Aces does not have, and every difference with the car record;
+ * for each car Gold Aces has in stock that the sheet does not list, one item saying so.
  */
 export function planChecks(rows: { r: SnapshotRow; stock: StockInput | null; skipped?: string; issues: SyncItem[] }[], units: UnitStock[]): CheckItem[] {
   const byPlate = new Map<string, UnitStock>();
@@ -107,14 +107,14 @@ export function planChecks(rows: { r: SnapshotRow; stock: StockInput | null; ski
     listed.add(stock.plate);
     const u = byPlate.get(stock.plate);
     for (const i of issues) out.push({ ...i, unitId: u?.id ?? null });
-    if (!u) { out.push({ plate: stock.plate, field: "unmatched", listValue: [stock.identity.ym, stock.identity.brand, stock.identity.make, stock.identity.color].filter(Boolean).join(" "), docsValue: null, sourceRow: stock.sourceRow, message: `${stock.plateDisplay} is on the price list but not in MAD. Add it, link it to the right plate, or note it.`, unitId: null, payload: { stock } }); continue; }
-    if (!u.in_stock) out.push({ plate: stock.plate, field: "odd_value", listValue: "on the price list", docsValue: u.stock_state ?? "not in stock", sourceRow: stock.sourceRow, message: `${stock.plateDisplay} is on the price list, but MAD has it out of stock${u.stock_state ? ` (${u.stock_state})` : ""}. Check which one is right.`, unitId: u.id });
+    if (!u) { out.push({ plate: stock.plate, field: "unmatched", listValue: [stock.identity.ym, stock.identity.brand, stock.identity.make, stock.identity.color].filter(Boolean).join(" "), docsValue: null, sourceRow: stock.sourceRow, message: `${stock.plateDisplay} is on the price list but not in Gold Aces. Add it, link it to the right plate, or note it.`, unitId: null, payload: { stock } }); continue; }
+    if (!u.in_stock) out.push({ plate: stock.plate, field: "odd_value", listValue: "on the price list", docsValue: u.stock_state ?? "not in stock", sourceRow: stock.sourceRow, message: `${stock.plateDisplay} is on the price list, but Gold Aces has it out of stock${u.stock_state ? ` (${u.stock_state})` : ""}. Check which one is right.`, unitId: u.id });
     for (const i of [...compareWithDocs(stock, u), ...compareStock(stock, u, clean(r["OR EXP"]) || null)]) out.push({ ...i, unitId: u.id });
   }
   for (const u of units) {
     // Car Inventory keeps the sold cars too (the Sold tile), and the cars sent to Cebu: only a car still for sale here should be on the price list
     if (!u.in_stock || listed.has(u.plate_no) || u.stock_state === "Sold" || u.stock_state === "Shipped to Cebu") continue;
-    out.push({ plate: u.plate_no, field: "not_on_list", listValue: null, docsValue: u.stock_state ?? "in stock", sourceRow: 0, message: `${u.plate_display ?? u.plate_no} is in stock in MAD${u.stock_state ? ` (${u.stock_state})` : ""}, but the price list does not list it. If it was sold or moved, update it in Car Inventory.`, unitId: u.id });
+    out.push({ plate: u.plate_no, field: "not_on_list", listValue: null, docsValue: u.stock_state ?? "in stock", sourceRow: 0, message: `${u.plate_display ?? u.plate_no} is in stock in Gold Aces${u.stock_state ? ` (${u.stock_state})` : ""}, but the price list does not list it. If it was sold or moved, update it in Car Inventory.`, unitId: u.id });
   }
   return out;
 }

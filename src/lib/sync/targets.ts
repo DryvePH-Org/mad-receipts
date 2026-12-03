@@ -96,7 +96,7 @@ export const syncTargets: Record<SyncTarget, (ctx: SyncContext, deps: SyncDeps) 
   async sheets() { return; },
 
   async telegram(ctx, deps) {
-    if (!groupFeed.on) return; // the shared group feed is off (the owner's decision, 27 Nov 2026): people get their own messages from MAD Notification instead. Old queued jobs for this target just end.
+    if (!groupFeed.on) return; // the shared group feed is off (the owner's decision, 27 Nov 2026): people get their own messages from Gold Aces Notification instead. Old queued jobs for this target just end.
     if (isQuietDay(ctx)) return; // a quiet day: nothing is posted
     if (ctx.event === "confirm") {
       const image = (await ctx.proofs()).find((p) => p.mime.startsWith("image/"));
