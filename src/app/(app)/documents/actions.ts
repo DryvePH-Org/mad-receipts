@@ -14,7 +14,7 @@ import { approveStage, loadStageApprovals, withdrawStage } from "@/lib/docs/stag
 import { isTransferTag } from "@/lib/docs/transfer-papers";
 import { outCheck, transferCheck } from "@/lib/docs/stage-checks";
 import { allowed } from "@/lib/docs/stage";
-import { stageFor } from "@/lib/docs/stage-server";
+import { handoffRules, stageFor } from "@/lib/docs/stage-server";
 import { fileCarReceipts, fileDealReceipts } from "@/lib/docs/receipts-drive";
 import { carAdded } from "@/lib/notify/events";
 import { unitForFolder } from "@/lib/docsbible/unit-lookup";
@@ -22,8 +22,7 @@ import { removeUnit } from "@/lib/docsbible/remove-unit-server";
 import { addUnit, unitStatus, type AddUnitResult, type UnitStatus } from "@/lib/docsbible/add-unit-server";
 import { markRegisterSold, recordHandoff, setRegisterClassification, syncRegister } from "@/lib/docsbible/sync";
 import { releaseTransfer, deliverTransfer } from "@/lib/transfers/steps-server";
-import { handoffOf, isSoldCar } from "@/lib/transfers/handoff";
-import type { Rule } from "@/lib/docs/stage";
+import { handoffOf } from "@/lib/transfers/handoff";
 import { adminFix, afterReading, approveUnit, handoffUnit, returnUnit, saveDetails, setHandoffChecked, type StepResult } from "@/lib/docs/workflow";
 import { normalizePlate } from "@/lib/rules/plate";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -36,17 +35,6 @@ async function rulesFor(plate: string) {
   const stage = await stageFor(plate);
   if (!stage) throw new Error("This car is not in Car documents.");
   return stage.rules;
-}
-
-/** The rules of the handoff steps: from the car's documents stage when it has a folder, otherwise from the handoff itself (a sold car with no folder goes through the transfer too). */
-async function handoffRules(plate: string): Promise<{ handoff: Rule; markReturned: Rule }> {
-  const stage = await stageFor(plate);
-  if (stage) return stage.rules;
-  const h = await handoffOf(plate), out = !!h?.handedOffAt && !h.backAt;
-  return {
-    handoff: !(await isSoldCar(plate)) ? { allowed: false, reason: "Mark the car as Sold first.", adminOverride: false } : out ? { allowed: false, reason: "Already handed off.", adminOverride: false } : { allowed: true, reason: null },
-    markReturned: out ? { allowed: true, reason: null } : { allowed: false, reason: h?.backAt ? "The papers are already back." : "The papers have not been handed off.", adminOverride: false },
-  };
 }
 
 async function guard<T>(fn: () => Promise<T>, fail: (message: string) => T): Promise<T> {

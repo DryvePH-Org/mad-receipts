@@ -5,7 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isScanning } from "./bot-scan";
 import type { Car } from "./car";
 import { loadCar } from "./service";
-import { deriveStage, type StageInput, type StageModel } from "./stage";
+import { handoffOf, isSoldCar } from "@/lib/transfers/handoff";
+import { deriveStage, type Rule, type StageInput, type StageModel } from "./stage";
 import { loadWorkflow } from "./workflow";
 
 /** What the stage rules need to know about a car, worked out from what is already read (no database calls). */
@@ -35,4 +36,15 @@ export async function loadStageInput(plate: string, admin = createAdminClient())
 export async function stageFor(plate: string, admin = createAdminClient()): Promise<StageModel | null> {
   const input = await loadStageInput(plate, admin);
   return input ? deriveStage(input) : null;
+}
+
+/** The rules of the handoff steps: from the car's documents stage when it has a folder, otherwise from the handoff itself (a sold car with no folder goes through the transfer too). */
+export async function handoffRules(plate: string): Promise<{ handoff: Rule; markReturned: Rule }> {
+  const stage = await stageFor(plate);
+  if (stage) return stage.rules;
+  const h = await handoffOf(plate), out = !!h?.handedOffAt && !h.backAt;
+  return {
+    handoff: !(await isSoldCar(plate)) ? { allowed: false, reason: "Mark the car as Sold first.", adminOverride: false } : out ? { allowed: false, reason: "Already handed off.", adminOverride: false } : { allowed: true, reason: null },
+    markReturned: out ? { allowed: true, reason: null } : { allowed: false, reason: h?.backAt ? "The papers are already back." : "The papers have not been handed off.", adminOverride: false },
+  };
 }
