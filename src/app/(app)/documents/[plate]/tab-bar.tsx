@@ -19,7 +19,12 @@ export function TabBar({ tabs, active }: { tabs: TabItem[]; active: string }) {
       const id = window.location.hash.slice(1);
       const tab = TAB_OF_ANCHOR[id];
       if (tab && tab !== params.get("tab") && tabs.some((t) => t.key === tab)) router.replace(`${path}?tab=${tab}#${id}`, { scroll: false });
-      else if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
+      else if (id) requestAnimationFrame(() => {
+        // a part that is folded away (the sheets, the activity) opens, with every folded part around it
+        const el = document.getElementById(id);
+        for (let d = el?.closest("details") ?? null; d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+        el?.scrollIntoView({ block: "start" });
+      });
     };
     go();
     window.addEventListener("hashchange", go);

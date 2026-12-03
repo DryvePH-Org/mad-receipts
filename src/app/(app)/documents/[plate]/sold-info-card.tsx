@@ -19,9 +19,10 @@ const peso = (n: number) => pesoAmount(n, 2);
  * The car's row of the SOLD INFORMATION sheet (SOLD - FOR TRANSFER), as MAD last copied it, and what MAD sent the sheet grokbot for it. Nothing is typed here:
  * approving the OUT documents, the transfer papers being read and marking the originals released send the grokbot what it needs by themselves.
  */
-export async function SoldInfoCard({ plate, canEdit = false }: { plate: string; /** Documentation and the Admins: talk to the sheet grokbot, set the sales agent */ canEdit?: boolean }) {
+export async function SoldInfoCard({ plate, canEdit = false, ...loaded }: { plate: string; /** Documentation and the Admins: talk to the sheet grokbot, set the sales agent */ canEdit?: boolean;
+  /** already read by the page (sheets-section.tsx), so they are not read twice */ rows?: SoldInfoView[]; diffs?: Awaited<ReturnType<typeof sheetVsMad>> }) {
   const [rows, lines, diffs, agent, agents] = await Promise.all([
-    soldInfoOf(plate).catch(() => []), loadSheetChat(plate).catch(() => []), sheetVsMad(plate).catch(() => []),
+    loaded.rows ?? soldInfoOf(plate).catch(() => []), loadSheetChat(plate).catch(() => []), loaded.diffs ?? sheetVsMad(plate).catch(() => []),
     madSalesAgent(plate).catch(() => null), canEdit ? salesAgents().catch(() => []) : Promise.resolve([]),
   ]);
   return (

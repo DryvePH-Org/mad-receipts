@@ -74,7 +74,7 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   await docs.getByLabel("Search cars").fill("");
 
   // several folders: choose one
-  await docs.getByRole("link", { name: /ZZT-7002|ZZT 7002/ }).first().click();
+  await docs.getByRole("link", { name: /ZZT.?7002/ }).first().click();
   await openTab(docs, "IN documents");
   await expect(docs.getByText("More than one folder matches this plate")).toBeVisible();
   await docs.getByRole("button", { name: "Use this one" }).first().click();
@@ -195,7 +195,7 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   // Sales see their own upload on Home: the car, the stage, and where it is (the stand-in reader answers at once, so the photos are read)
   await sales.goto("/home");
   const mine = sales.getByRole("region", { name: "My work right now" });
-  await expect(mine).toContainText("ZZT 7001", { timeout: 30_000 });
+  await expect(mine).toContainText("ZZT7001", { timeout: 30_000 });
   await expect(mine).toContainText("OUT documents");
   await expect(mine.getByRole("list", { name: "Where it is" }).first()).toContainText("Uploaded");
 
@@ -240,7 +240,8 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   await expect.poll(async () => (await (adminClient() as unknown as { from: (t: string) => any }).from("docs_units_current").select("stock_state").eq("plate_no", "ZZT7001").maybeSingle()).data, { timeout: 15_000 }).toMatchObject({ stock_state: "Sold" }); // eslint-disable-line @typescript-eslint/no-explicit-any
   await docs.goto("/documents/ZZT7001?tab=sale");
   await expect(docs.getByText("Handoff to").first()).toBeVisible();
-  // Documentation can talk to the SOLD INFORMATION sheet grokbot and choose the sale's agent here
+  // Documentation can talk to the SOLD INFORMATION sheet grokbot and choose the sale's agent here, under From the sheets (folded unless the sheet needs attention)
+  if (!(await docs.locator("#sheets details").evaluate((d) => (d as HTMLDetailsElement).open))) await docs.locator("#sheets summary").click();
   await expect(docs.getByText("The sheet grokbot").first()).toBeVisible();
   await expect(docs.getByLabel("Tell the grokbot")).toBeVisible();
   await expect(docs.getByLabel("Sales agent of this sale")).toBeVisible();
@@ -264,10 +265,13 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   await expect.poll(async () => ((await adminClient().from("docs_units_current" as never).select("condition_note" as never).eq("plate_no", "ZZT7001").maybeSingle()) as unknown as { data: { condition_note?: string } | null }).data?.condition_note, { timeout: 20_000 }).toBe("Corrected by the Admin");
   // the handoff: change the note, then take it back
   await openTab(admin, "Sale and transfer");
+  const adminFixes = async () => { if (!(await admin.locator("#handoff-admin").evaluate((d) => (d as HTMLDetailsElement).open))) await admin.locator("#handoff-admin summary").click(); }; // folded under the step
+  await adminFixes();
   await admin.locator("#ho-note-admin").fill("Fixed note");
   await admin.getByRole("button", { name: "Save the ticks and note" }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Yes, save the changes" }).click();
   await expect(admin.getByText(/Handed off on .*Fixed note/)).toBeVisible({ timeout: 20_000 });
+  await adminFixes();
   await admin.getByRole("button", { name: "Undo the handoff" }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Yes, undo it" }).click();
   await expect(admin.getByText("Not handed off").first()).toBeVisible({ timeout: 20_000 });
@@ -302,6 +306,7 @@ test("an AR finds its car folder; Documentation checks the papers, Sales adds th
   expect((await rec())[0].done_on).toBeTruthy();
   const boss = await as(browser, "admin");  // an Admin can take the last step back
   await boss.goto("/documents/ZZT7001?tab=sale");
+  await boss.locator("#handoff-admin summary").click(); // the corrections are folded under the step
   await boss.getByRole("button", { name: "Go back one step" }).click();
   await boss.getByRole("dialog").getByRole("button", { name: "Yes, go back one step" }).click();
   await expect.poll(async () => (await rec())[0].stage, { timeout: 20_000 }).toBe("released");

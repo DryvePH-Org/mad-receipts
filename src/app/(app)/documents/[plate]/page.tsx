@@ -32,8 +32,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { loadRegisterRow } from "@/lib/docsbible/grid-server";
 import { registerDiff } from "@/lib/docsbible/sync";
 import { AboutCard } from "./about-card";
-import { SheetPaymentsCard } from "./sheet-payments-card";
-import { SoldInfoCard } from "./sold-info-card";
+import { SheetsSection } from "./sheets-section";
 import { ApprovalCard } from "./approval-card";
 import { CarLive } from "./car-live";
 import { CarTop, FolderBox } from "./car-top";
@@ -204,15 +203,21 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
     ...(transfers ? [{ key: "sale" as CarTab, label: "Sale and transfer", badge: sale ? STAGE_LABEL[sale.stage].split(" (")[0].split(",")[0].replace("In process at LTO", "In process") : null, tone: (sale?.flags.length ? "amber" : "zinc") as Tone2, node: (
       <div className="space-y-6">
         <HandoffCard isAdmin={data.isAdmin} canEdit={canTransfer} rules={stage.rules} data={handData} />
-        {isSuper(user.role) && <Suspense fallback={null}><SheetPaymentsCard plate={key} /></Suspense>}
-        {user.modules.includes("soldinfo") && <Suspense fallback={null}><SoldInfoCard plate={key} canEdit={canTransfer && editsTransfer(user.role)} /></Suspense>}
         {data.botMode && linked ? (
-          <StagePanel stage="transfer" title="Papers back from the transfer" intro="When Sir Jep gives the originals back: upload the new OR, the new CR, the PNP clearance and the macro-etching. The transfer scanner puts each in its place; Documentation reviews and approves, and the car is ready to release to the buyer." plate={key} items={transferStageItems} loose={transferLoose}
+          <StagePanel stage="transfer" title="Papers back from the transfer" intro="The new OR, CR, PNP clearance and macro-etching when the originals come back. The scanner sorts them; Documentation approves." plate={key} items={transferStageItems} loose={transferLoose}
             pending={transferCheck.pending} failed={transferCheck.failed} scanning={scanningTransfer} botName="The transfer scanner" approval={approvals.transfer} rule={stageApprovalRule(transferCheck)} canEdit={canTransfer} canApprove={canTransfer} isAdmin={data.isAdmin} uploadTitle="Upload the papers back from the transfer" uploadDescription="The new OR, the new CR, the PNP clearance and the macro-etching: photos or PDFs, in any order. The transfer scanner puts each in its place." uploader={<TransferUploader plate={key} />} />
         ) : (
           <TransferPapersCard plate={key} files={newOwnerFiles} canEdit={canTransfer} isAdmin={data.isAdmin} folderLinked={linked} backAtMad={!!flow.workflow.handoffReturnedAt} />
         )}
-        <Card id="transfer-activity"><CardHeader><CardTitle>Activity on the transfer</CardTitle></CardHeader><CardContent><ActivityList entries={transferActivity} /></CardContent></Card>
+        <Suspense fallback={null}><SheetsSection plate={key} sale={sale} payments={isSuper(user.role)} soldInfo={user.modules.includes("soldinfo")} canEdit={canTransfer && editsTransfer(user.role)} /></Suspense>
+        <Card id="transfer-activity" className="gap-0 py-0">
+          <details className="group">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 p-4 font-heading text-base font-medium">Activity on the transfer
+              {transferActivity.length > 0 && <span className="text-sm font-normal text-muted-foreground">{transferActivity.length}</span>}
+              <span className="ml-auto text-xs font-normal text-muted-foreground group-open:hidden">Show</span></summary>
+            <CardContent className="pb-4"><ActivityList entries={transferActivity} /></CardContent>
+          </details>
+        </Card>
       </div>) }] : []),
     ...(canUpload && (receipts.length > 0 || data.deal) ? [{ key: "receipts" as CarTab, label: "Receipts", badge: receipts.length ? String(receipts.length) : null, tone: "zinc" as Tone2, node: (
       <div className="space-y-6">
@@ -308,8 +313,7 @@ async function RegisterOnly({ plate, role, modules, canAct, canUpload, wanted }:
     ...(transfers ? [{ key: "sale" as CarTab, label: "Sale and transfer", badge: sale ? STAGE_LABEL[sale.stage].split(" (")[0].split(",")[0].replace("In process at LTO", "In process") : null, tone: (sale?.flags.length ? "amber" : "zinc") as Tone2, node: (
       <div className="space-y-6">
         <HandoffCard isAdmin={isAdmin(role)} canEdit={modules.includes("transfer")} rules={rules} data={handData} />
-        {isSuper(role) && <Suspense fallback={null}><SheetPaymentsCard plate={key} /></Suspense>}
-        {modules.includes("soldinfo") && <Suspense fallback={null}><SoldInfoCard plate={key} /></Suspense>}
+        <Suspense fallback={null}><SheetsSection plate={key} sale={sale} payments={isSuper(role)} soldInfo={modules.includes("soldinfo")} /></Suspense>
       </div>) }] : []),
     { key: "details", label: "Details", node: (
       <div className="space-y-6">

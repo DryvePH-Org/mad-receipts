@@ -84,7 +84,7 @@ export function HandoffCard({ data, rules, isAdmin = false, canEdit = true }: { 
             {canEdit && next === "released" && (
               <>
                 {data.transferApproved && <p className="rounded-lg bg-emerald-50 p-3 font-medium text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">The papers back from the transfer are checked and approved: ready for release to the buyer.</p>}
-                <p>The originals are back at MAD{data.returnedAt ? "" : " (the date was not recorded)"}. When they are given to the buyer or to the financing company, say who and when (this is the record of the release).</p>
+                <p>The originals are back at MAD{data.returnedAt ? "" : " (the date was not recorded)"}. When they are given out, say to whom and when.</p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5"><Label htmlFor="rel-to">Given to</Label><Input id="rel-to" value={to} maxLength={70} placeholder="The buyer, GDFI, SAFC…" onChange={(e) => setTo(e.target.value)} /></div>
                   <div className="space-y-1.5"><Label htmlFor="rel-on">Date</Label><Input id="rel-on" type="date" value={when} onChange={(e) => setWhen(e.target.value)} /></div>
@@ -106,8 +106,10 @@ export function HandoffCard({ data, rules, isAdmin = false, canEdit = true }: { 
         )}
 
         {isAdmin && canEdit && !!data.at && soldCar && (
-          <div className="space-y-3 border-t pt-4">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Admin: correct this transfer</p>
+          // folded: the corrections are rare, and the day's step stays alone on the card
+          <details id="handoff-admin" className="group space-y-3 border-t pt-4">
+            <summary className="cursor-pointer list-none text-xs font-medium tracking-wide text-muted-foreground uppercase">Admin: correct this transfer <span className="normal-case tracking-normal group-open:hidden">· Show</span></summary>
+            <div className="mt-3 space-y-3">
             {(out || data.returnedAt) && (
               <>
                 <ul className="divide-y rounded-lg ring-1 ring-foreground/10">
@@ -125,7 +127,8 @@ export function HandoffCard({ data, rules, isAdmin = false, canEdit = true }: { 
               {data.returnedAt && <AdminFixButton plate={data.plate} fix={{ kind: "handoff-reopen" }} label="The papers are not back after all" title="Mark the papers as not back?" warning="The handoff is open again, anything after it is cleared, and the Telegram reminder every 3 days starts again." confirmLabel="Yes, reopen it" />}
               <AdminFixButton plate={data.plate} fix={{ kind: "handoff-undo" }} label="Undo the handoff" title="Undo the handoff?" warning="The car goes back to Not handed off, with no reminders and none of the later steps. It can be handed off again afterwards. The record in the history stays." confirmLabel="Yes, undo it" />
             </div>
-          </div>
+            </div>
+          </details>
         )}
         {dialog}
       </CardContent>
