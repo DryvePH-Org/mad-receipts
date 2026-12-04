@@ -48,6 +48,21 @@ export function typoSameBuyer(a: string | null | undefined, b: string | null | u
   return short.every((s) => long.some((l) => editDistance(s, l) <= (Math.min(s.length, l.length) >= 6 ? 2 : 1)));
 }
 
+/** Another person, not the same buyer spelled differently: a record taken over by them must not keep the earlier buyer's address, contact or agent (NDZ7659). */
+export function otherBuyer(before: string | null | undefined, after: string | null | undefined): boolean {
+  return !!before?.trim() && !!after?.trim() && !sameBuyerLoose(before, after) && !typoSameBuyer(before, after);
+}
+
+/**
+ * The day the car was released to this buyer: the release date of the newest Sold-tab row of the same car and buyer. This is the SOLD INFORMATION sheet's
+ * DATE SOLD (NDZ7659: reserved 11/23, released 11/26, and the sheet says 11/26). Null until the car is released; then the reservation date is the date sold.
+ */
+export function releaseDayOf(rows: readonly { tab: string; row: number; plate: string; buyer: string; releaseDate: string | null }[], plate: string, buyer: string | null): string | null {
+  if (!buyer?.trim()) return null;
+  const same = rows.filter((r) => r.plate === plate && r.releaseDate && (sameBuyerLoose(r.buyer, buyer) || typoSameBuyer(r.buyer, buyer)));
+  return same.sort((a, b) => tabOrder(b.tab) - tabOrder(a.tab) || b.row - a.row)[0]?.releaseDate ?? null;
+}
+
 /**
  * MAD's cancelled record of this row's sale (made from this very row, or of the same buyer): the Sold tab alone never makes it again
  * (CBD5045: the passbook's red row cancelled it while the Sold tab still reads FULLY PAID); a person checks the two sheets.

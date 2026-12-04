@@ -5,6 +5,7 @@ import { signFileToken } from "@/lib/docs/signed-url";
 import { enqueueJob, SOLD_SHEET_ACTION } from "@/lib/grokbot/client";
 import { defaultGrokbotDeps } from "@/lib/grokbot/store";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { dateSoldForSheet } from "@/lib/sales/sold-follow-server";
 import { jobFields, type JobFile, type SoldSheetDetails, type SoldSheetDoc, type SoldSheetKind } from "./request-plan";
 
 // The SOLD INFORMATION sheet follows what staff already do in MAD, with nothing to type (Docs/SOLD_SHEET_GROKBOT.md):
@@ -74,13 +75,15 @@ export async function autoSoldSheet(plate: string, trigger: Trigger, actor: { id
 
   // what the grokbot used to be told in the chat, from MAD's own records: the sale (from the passbook) and the car
   const [{ data: sale }, { data: car }] = await Promise.all([
-    client.from("car_sales").select("sold_on, agreed_price, sales, address").eq("plate_no", plate).eq("is_reference", false).order("sold_on", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
+    client.from("car_sales").select("sold_on, agreed_price, sales, address, buyer").eq("plate_no", plate).eq("is_reference", false).order("sold_on", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
     client.from("docs_units_current").select("trans").eq("plate_no", plate).maybeSingle(),
   ]);
   // a new sale's row is written once, so it waits for the passbook's sale (the 5-minute run sends it when it arrives, or after WAIT_FOR_SALE_DAYS without it)
   if (kind === "new_sale" && !opts.sendWithoutSale && !(sale?.sales && sale?.sold_on && sale?.agreed_price !== null && sale?.agreed_price !== undefined)) return { sent: false, reason: WAITING };
+  // the sheet's DATE SOLD is the day the car was released to the buyer (the Sold tabs), not the reservation MAD keeps as the sale date (NDZ7659)
+  const dateSold = sale ? await dateSoldForSheet(plate, (sale.buyer as string | null) ?? null, (sale.sold_on as string | null) ?? null) : null;
   const details: SoldSheetDetails = {
-    sales_agent: (sale?.sales as string | null)?.trim().toUpperCase() || null, date_sold: (sale?.sold_on as string | null) ?? null, transmission: (car?.trans as string | null)?.toUpperCase() || null,
+    sales_agent: (sale?.sales as string | null)?.trim().toUpperCase() || null, date_sold: dateSold, transmission: (car?.trans as string | null)?.toUpperCase() || null,
     agreed_price: sale?.agreed_price === null || sale?.agreed_price === undefined ? null : Number(sale.agreed_price), buyer_address: (sale?.address as string | null)?.trim() || null,
     row: null, between: null, replace: false, note: null, released_on: release?.on ?? null, released_to: release?.to ?? null, file_ids: fileIds,
   };

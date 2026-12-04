@@ -4,7 +4,7 @@ import { manilaToday } from "@/lib/dates";
 import { carStateFor, isRecentSale } from "@/lib/payments/sales-plan";
 import { allRows } from "@/lib/supabase/select-all";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { cancelledInMad, followSold, sameBuyerLoose, typoSameBuyer, type SoldFollow } from "./sold-follow";
+import { cancelledInMad, followSold, releaseDayOf, sameBuyerLoose, typoSameBuyer, type SoldFollow } from "./sold-follow";
 
 // The Sold tabs of the Sell sheet (MAD Consolidated), as copied into sheet_sold_rows, move each car the way the AR bot in Telegram moved the sheet:
 // Car Inventory's status (Reserved, then Sold) and the car's sale record (made when MAD has none, its payment status kept true). Like the passbook
@@ -110,7 +110,8 @@ async function saleChange(client: SupabaseClient, f: SoldFollow, mine: Sale[], c
   }
   const patch: Record<string, unknown> = {};
   if (f.payStatus && known.payment_status !== f.payStatus && !(known.payment_status === "loan_released" && f.payStatus === "paid") && !(known.payment_status === "paid" && f.payStatus === "partial")) { patch.payment_status = f.payStatus; patch.payment_status_at = new Date().toISOString(); }
-  if (!known.sales && f.agent) patch.sales = f.agent;
+  // the Sold tab's agent wins (the AR bot writes it): an agent MAD kept from an earlier sale or import is replaced, not only an empty one (NDZ7659: SWEET → ELLA)
+  if (f.agent && (known.sales ?? "").trim().toUpperCase() !== f.agent) patch.sales = f.agent;
   if ((known.agreed_price === null || known.agreed_price === undefined) && f.agreedPrice !== null) patch.agreed_price = f.agreedPrice;
   if (!known.buyer && f.buyer) patch.buyer = f.buyer;
   if (!Object.keys(patch).length) return null;
@@ -122,4 +123,12 @@ async function saleChange(client: SupabaseClient, f: SoldFollow, mine: Sale[], c
 async function openCheck(client: SupabaseClient, plate: string, unit: Unit | null, message: string): Promise<void> {
   const { data: open } = await client.from("docs_review_items").select("id").eq("plate_no", plate).eq("kind", "other").eq("status", "open").eq("message", message).limit(1);
   if (!open?.length) await client.from("docs_review_items").insert({ plate_no: plate, unit_id: unit?.id ?? null, kind: "other", message });
+}
+
+/** The date sold the SOLD INFORMATION sheet uses for this sale: the day the car was released to this buyer (the Sold tabs), else MAD's sale date. */
+export async function dateSoldForSheet(plate: string, buyer: string | null, soldOn: string | null): Promise<string | null> {
+  if (!buyer?.trim()) return soldOn;
+  const { data } = await db().from("sheet_sold_rows").select("tab, row_no, plate_no, buyer, release_date").eq("plate_no", plate);
+  const rows = (data ?? []).map((r) => ({ tab: String(r.tab), row: Number(r.row_no), plate: String(r.plate_no), buyer: String(r.buyer ?? ""), releaseDate: (r.release_date as string | null) ?? null }));
+  return releaseDayOf(rows, plate, buyer) ?? soldOn;
 }

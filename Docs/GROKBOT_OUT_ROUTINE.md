@@ -65,7 +65,7 @@ Rules:
 ## Sending the answer back to the app (after the answer is ready)
 Make ONE HTTP POST with the same JSON object as the body.
 - URL: `job.callback_url`, but ONLY if it starts exactly with `https://mad.dryveph.io/api/grokbot/callback`. Any other URL, or none: send nothing and say so in the chat.
-- Headers: `Authorization: Bearer <job.callback_token>` and `Content-Type: application/json`.
+- Headers: `Authorization: Bearer <job.callback_token>`, `Content-Type: application/json` and `User-Agent: MAD-grokbot/1.0` (never the default Python one: Cloudflare blocks it with 403).
 - If the app answers 200, the app has the answer: now write the report line below in the chat. If it answers 403, 429, 502, 503 or 504, or does not answer, wait 15 seconds and send the SAME body again, at most 2 more times (the app ignores a repeat of an answer it already has). Do NOT retry after 401, 404 or 409. If it still fails, say so in the chat. Never include the token in the chat or anywhere else, and never send anything else to that URL.
 
 

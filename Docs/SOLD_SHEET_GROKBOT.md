@@ -96,7 +96,7 @@ MAD shows the test as passed only when `pong` is `true`. Any other answer (for e
 
 ## 2. grokbot → MAD: the answer
 
-When the sheet is written (or when you stop), `POST <callback_url>` with `Authorization: Bearer <callback_token>` (the token of this job, not the
+When the sheet is written (or when you stop), `POST <callback_url>` with `User-Agent: MAD-grokbot/1.0` (never the default Python one: Cloudflare blocks it with 403), `Authorization: Bearer <callback_token>` (the token of this job, not the
 webhook secret) and a JSON body. Answer once per job: a second answer gets `409`.
 
 Done:

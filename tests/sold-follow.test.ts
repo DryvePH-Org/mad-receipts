@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancelledInMad, followSold, sameBuyerLoose, tabOrder, typoSameBuyer, type SoldRowFacts } from "@/lib/sales/sold-follow";
+import { cancelledInMad, followSold, otherBuyer, releaseDayOf, sameBuyerLoose, tabOrder, typoSameBuyer, type SoldRowFacts } from "@/lib/sales/sold-follow";
 
 const row = (over: Partial<SoldRowFacts>): SoldRowFacts => ({ tab: "Nov2026_Sold", row: 1, plate: "NIJ6385", status: "RESERVATION", salesman: ["SWEET"], buyer: "INOCENTES V. AMOROSO", agreedPrice: 460000, reservationDate: "2026-10-14", releaseDate: null, financing: "GDFI", ...over });
 
@@ -56,5 +56,24 @@ describe("a sale MAD cancelled", () => {
     expect(cancelledInMad({ tab: "Nov2026_Sold", row: 8, buyer: "JENNYLYN HUY" }, cancelled)).toBe(cancelled[0]);
     expect(cancelledInMad({ tab: "Nov2026_Sold", row: 8, buyer: "ANDRELLE S. VICARIO" }, cancelled)).toBeNull();
     expect(cancelledInMad({ tab: "Nov2026_Sold", row: 8, buyer: "" }, cancelled)).toBeNull();
+  });
+});
+
+describe("a car sold again (NDZ7659: Dwight in August, Sherico in November)", () => {
+  it("is another buyer only when it is another person, not the same name spelled differently", () => {
+    expect(otherBuyer("DWIGHT RAVEN CRUZ", "SHERICO CASTILLO VICEDA")).toBe(true);
+    expect(otherBuyer("SHERICO", "SHERICO CASTILLO VICEDA")).toBe(false);
+    expect(otherBuyer("JOHN XEDRIC PAZZINAGAN", "JOHN XEDRIC PAZZIUAGAN")).toBe(false);
+    expect(otherBuyer(null, "SHERICO CASTILLO VICEDA")).toBe(false);
+  });
+  it("is sold, for the SOLD INFORMATION sheet, on the day it was released to that buyer", () => {
+    const rows = [
+      { tab: "Aug2026_Sold", row: 17, plate: "NDZ7659", buyer: "DWIGHT RAVEN CRUZ", releaseDate: "2026-08-10" },
+      { tab: "Nov2026_Sold", row: 35, plate: "NDZ7659", buyer: "SHERICO CASTILLO VICEDA", releaseDate: "2026-11-26" },
+    ];
+    expect(releaseDayOf(rows, "NDZ7659", "SHERICO")).toBe("2026-11-26");
+    expect(releaseDayOf(rows, "NDZ7659", "DWIGHT RAVEN CRUZ")).toBe("2026-08-10");
+    expect(releaseDayOf([{ ...rows[1], releaseDate: null }], "NDZ7659", "SHERICO")).toBeNull(); // only reserved: the reservation stays the date sold
+    expect(releaseDayOf(rows, "NDZ7659", null)).toBeNull();
   });
 });

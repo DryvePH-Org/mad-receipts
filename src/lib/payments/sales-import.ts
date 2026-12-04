@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { SalePayment } from "./parse";
 import { manilaToday } from "@/lib/dates";
 import { carStateFor, chainSales, rowOrder, isRecentSale, planSales, planSheetSale, type ExistingSale, type SalePlan, type SheetSalePlan, type SheetSaleRow, type SoldFact } from "./sales-plan";
-import { sameBuyerLoose, tabOrder, typoSameBuyer } from "@/lib/sales/sold-follow";
+import { otherBuyer, sameBuyerLoose, tabOrder, typoSameBuyer } from "@/lib/sales/sold-follow";
 
 const db = (): SupabaseClient => createAdminClient() as unknown as SupabaseClient;
 const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
@@ -52,10 +52,12 @@ export async function importSheetSales(tab: string, dryRun = false): Promise<Sal
       saleId = data.id as string; out.created++;
     } else {
       // a record a deal made now belongs to the sheet, so removing the deal later does not remove the sale
-      const { data: was } = await client.from("car_sales").select("source_key").eq("id", saleId!).maybeSingle();
+      const { data: was } = await client.from("car_sales").select("source_key, buyer").eq("id", saleId!).maybeSingle();
       const key = (was?.source_key as string | null) ?? null;
+      // another person takes the record over (the car sold again): the earlier buyer's address, contact and agent go (the Sold tab gives the agent again)
+      const newBuyer = otherBuyer(was?.buyer as string | null, p.buyer) ? { address: null, contact: null, sales: null } : {};
       const detach = !key || key.startsWith("deal|") ? { source: "sheet", source_key: p.sourceKey, deal_id: null } : {};
-      const { error } = await client.from("car_sales").update({ ...facts, ...detach }).eq("id", saleId!);
+      const { error } = await client.from("car_sales").update({ ...facts, ...detach, ...newBuyer }).eq("id", saleId!);
       if (error) throw new Error(`The sale of ${p.plate} could not be updated: ${error.message}`);
       out.updated++;
     }
@@ -142,10 +144,12 @@ async function importSheetSalesWhole(tab: string, dryRun: boolean): Promise<Sale
       if (error || !data) throw new Error(`The sale of ${p.plate} could not be made: ${error?.message}`);
       saleId = data.id as string; claimed.add(saleId); out.created++;
     } else {
-      const { data: was } = await client.from("car_sales").select("source_key").eq("id", saleId!).maybeSingle();
+      const { data: was } = await client.from("car_sales").select("source_key, buyer").eq("id", saleId!).maybeSingle();
       const key = (was?.source_key as string | null) ?? null;
+      // another person takes the record over (the car sold again): the earlier buyer's address, contact and agent go (the Sold tab gives the agent again)
+      const newBuyer = otherBuyer(was?.buyer as string | null, p.buyer) ? { address: null, contact: null, sales: null } : {};
       const detach = !key || key.startsWith("deal|") || key.startsWith("sheet|") ? { source: "sheet", source_key: p.sourceKey, deal_id: null } : {};
-      const { error } = await client.from("car_sales").update({ ...facts, ...detach }).eq("id", saleId!);
+      const { error } = await client.from("car_sales").update({ ...facts, ...detach, ...newBuyer }).eq("id", saleId!);
       if (error) throw new Error(`The sale of ${p.plate} could not be updated: ${error.message}`);
       out.updated++;
     }

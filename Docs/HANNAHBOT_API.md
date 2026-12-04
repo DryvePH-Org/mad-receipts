@@ -2,7 +2,7 @@
 
 Three token-protected routes so the Hannah bot (a Grok assistant Hannah of Documentation drives in Telegram) can do on a sold car's **Sale and transfer** tab what a person does there. MAD has no Telegram code for this: the owner connects the bot to these routes.
 
-Host: `https://mad.dryveph.io`. Every route needs `Authorization: Bearer <HANNAHBOT_API_TOKEN>` (not DocsBot's token). With the variable empty the routes answer **503** and write nothing. A login session is not used. The logic is in `src/lib/docs/bot-hannah.ts`; it calls the same functions as the staff tab.
+Host: `https://mad.dryveph.io`. Every route needs `Authorization: Bearer <HANNAHBOT_API_TOKEN>` (not DocsBot's token). Send `User-Agent: MAD-grokbot/1.0` (never the default Python one: Cloudflare blocks it with 403). With the variable empty the routes answer **503** and write nothing. A login session is not used. The logic is in `src/lib/docs/bot-hannah.ts`; it calls the same functions as the staff tab.
 
 Hannah still needs her own MAD login to open the links the routes return.
 

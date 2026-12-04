@@ -15,7 +15,7 @@ It does the staff sequence with the existing functions:
 
 A plate that is already in MAD only receives photos. Saved car fields are not written again.
 
-Auth is `Authorization: Bearer <DOCSBOT_API_TOKEN>`, compared in constant time. If that variable is missing or blank, the route answers 503 and writes nothing. The login session is not used for this one path. Every other `/api` route is unchanged.
+Auth is `Authorization: Bearer <DOCSBOT_API_TOKEN>`, compared in constant time. Send `User-Agent: MAD-grokbot/1.0` (never the default Python one: Cloudflare blocks it with 403). If that variable is missing or blank, the route answers 503 and writes nothing. The login session is not used for this one path. Every other `/api` route is unchanged.
 
 Actions are attributed to a switched-off profile named **DocsBot** (`00000000-0000-4000-8000-00000000d0c5`). Those columns are user ids, so a bare name cannot be stored. See [Actor](#actor).
 

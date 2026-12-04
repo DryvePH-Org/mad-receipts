@@ -5,6 +5,7 @@ import { enqueueJob, SOLD_SHEET_ACTION } from "@/lib/grokbot/client";
 import { defaultGrokbotDeps } from "@/lib/grokbot/store";
 import { normalizePlate } from "@/lib/rules/plate";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { dateSoldForSheet } from "@/lib/sales/sold-follow-server";
 import { differences, type Difference } from "./chat-plan";
 import { soldInfoOf } from "./copy-server";
 import { CORRECTABLE_LABEL, jobFields, type Correctable, type SoldSheetDetails, type SoldSheetKind } from "./request-plan";
@@ -87,7 +88,8 @@ export async function sheetVsMad(plate: string): Promise<Difference[]> {
   const key = normalizePlate(plate);
   const [[row], sale] = await Promise.all([soldInfoOf(key).catch(() => []), saleRow(key)]);
   if (!row || !sale) return [];
-  return differences({ agent: row.agent, dateSold: row.dateSold, agreedPrice: row.agreedPrice, buyer: row.buyer }, { sales: sale.sales, soldOn: sale.sold_on, agreedPrice: sale.agreed_price === null ? null : Number(sale.agreed_price), buyer: sale.buyer });
+  const soldOn = await dateSoldForSheet(key, sale.buyer, sale.sold_on); // compared the way the sheet counts it: the release day once there is one
+  return differences({ agent: row.agent, dateSold: row.dateSold, agreedPrice: row.agreedPrice, buyer: row.buyer }, { sales: sale.sales, soldOn, agreedPrice: sale.agreed_price === null ? null : Number(sale.agreed_price), buyer: sale.buyer });
 }
 
 /** The names to choose a sales agent from: those already in the sheet and in MAD's sales, most used first. */
