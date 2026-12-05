@@ -10,6 +10,8 @@ describe("what the activity history says", () => {
     expect(describeActivity("docs.payment_status", { status: "Fully paid" })).toBe("Set the payment status to Fully paid");
     expect(describeActivity("docs.payment_status", { status: "" })).toBe("Cleared the payment status");
     expect(describeActivity("docs.save_details", {})).toBe("Saved the details about the car");
+    expect(describeActivity("docs.remove_file", { file: "OUT_1.jpg", area: "out" })).toBe("Removed a photo from the folder (OUT_1.jpg)");
+    expect(describeActivity("docs.remove_file", { file: "OUT_1.jpg", area: "out", afterApproval: true })).toBe("Removed a photo from the folder after the approval (OUT_1.jpg)");
   });
   it("says whether the approval or the move to Sold left things open", () => {
     expect(describeActivity("docs.approve", { missing: [] })).toBe("Approved the documents");

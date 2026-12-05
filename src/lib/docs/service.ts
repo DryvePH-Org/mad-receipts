@@ -402,14 +402,15 @@ export async function resetFile(fileId: string, actor: string, deps: DocsDeps = 
 }
 
 /** Takes a photo out of the car's folder: it goes to the Drive trash (30 days to restore it there) and leaves the checklist. */
-export async function removeFile(fileId: string, actor: string, deps: DocsDeps = defaultDocsDeps()): Promise<{ plate: string; name: string }> {
+/** `note`: more facts for the history (afterApproval: the stage was already approved). */
+export async function removeFile(fileId: string, actor: string, deps: DocsDeps = defaultDocsDeps(), note: { afterApproval?: true } = {}): Promise<{ plate: string; name: string }> {
   const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, drive_file_id, stage").eq("id", fileId).single();
   if (!file) throw new Error("File not found.");
   await deps.bridge.trashFile(file.drive_file_id);
   const { error } = await deps.admin.from("folder_files").delete().eq("id", fileId);
   if (error) throw new Error(`The file is in the Drive trash, but could not be taken off the list: ${error.message}`);
   await recompute(file.plate_no, deps);
-  await log(deps.admin, actor, "docs.remove_file", file.plate_no, { file: file.filename, driveFileId: file.drive_file_id, area: file.stage });
+  await log(deps.admin, actor, "docs.remove_file", file.plate_no, { file: file.filename, driveFileId: file.drive_file_id, area: file.stage, ...note });
   return { plate: file.plate_no, name: file.filename };
 }
 

@@ -20,4 +20,13 @@ describe("DocsBot's photos become the page's JPEG", () => {
     expect(await sharp(await photoToJpeg(big, "png")).metadata()).toMatchObject({ format: "jpeg", width: 2400, height: 1800 });
     await expect(photoToJpeg(Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]), "jpeg")).rejects.toThrow();
   });
+  it("a car page's HEIC the browser could not convert is filed as JPEG; other files pass as they are", async () => {
+    const { heicUploadToJpeg } = await import("@/lib/docs/photo-convert");
+    const out = await heicUploadToJpeg(new File([HEIC], "IMG_0001.HEIC", { type: "" }));
+    expect([out.type, out.name]).toEqual(["image/jpeg", "IMG_0001.jpg"]);
+    expect([...new Uint8Array(await out.arrayBuffer()).subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+    const pdf = new File(["%PDF"], "deed.pdf", { type: "application/pdf" });
+    expect(await heicUploadToJpeg(pdf)).toBe(pdf);
+    await expect(heicUploadToJpeg(new File(["not a photo"], "x.heic", { type: "image/heic" }))).rejects.toThrow();
+  });
 });

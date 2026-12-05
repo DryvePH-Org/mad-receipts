@@ -2,6 +2,7 @@ import { readerMode, scheduleScan } from "@/lib/docs/bot-scan";
 import { loadCar, docsErrorText, uploadPhoto } from "@/lib/docs/service";
 import { lookupForSales, salesViewOf } from "@/lib/docs/sales";
 import { after } from "next/server";
+import { heicUploadToJpeg } from "@/lib/docs/photo-convert";
 import { getCurrentUser } from "@/lib/auth";
 import { driveProblem, soldPapersAdded } from "@/lib/notify/events";
 
@@ -17,10 +18,12 @@ export async function POST(request: Request) {
 
   const form = await request.formData().catch(() => null);
   const plate = String(form?.get("plate") ?? "").slice(0, 20);
-  const file = form?.get("file");
-  if (!form || !plate || !(file instanceof File) || file.size === 0) return fail("Choose a car and a photo.", 400);
+  const sent = form?.get("file");
+  if (!form || !plate || !(sent instanceof File) || sent.size === 0) return fail("Choose a car and a photo.", 400);
+  if (sent.size > MAX_BYTES) return fail("That photo is too large.", 413);
+  const file = await heicUploadToJpeg(sent).catch(() => null); // an iPhone photo the browser could not convert is converted here
+  if (!file) return fail("That iPhone photo could not be opened. Send it as JPEG or PNG.", 415);
   if (!ALLOWED.test(file.type)) return fail("Send a photo (JPEG, PNG or WebP) or a PDF scan.", 415);
-  if (file.size > MAX_BYTES) return fail("That photo is too large.", 413);
 
   // The plate must belong to a car that has an AR: never file a photo under a plate nobody has sold.
   // the three OUT photos come in any order (the AR itself is one of them): the scanner places them, so a car with no sale recorded yet is fine

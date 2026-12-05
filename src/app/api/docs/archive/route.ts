@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { heicUploadToJpeg } from "@/lib/docs/photo-convert";
 import { readerMode, scheduleScan } from "@/lib/docs/bot-scan";
 import { getCurrentUser } from "@/lib/auth";
 import { uploadArchive } from "@/lib/docs/archive";
@@ -19,10 +20,12 @@ export async function POST(request: Request) {
   const transfer = form?.get("kind") === "transfer";
   if (!seesSales(user.role) || !user.modules.includes(transfer ? "transfer" : "upload")) return fail("You cannot add papers here.", 403);
   const plate = String(form?.get("plate") ?? "").slice(0, 20);
-  const file = form?.get("file");
-  if (!form || !plate || !(file instanceof File) || file.size === 0) return fail("Choose a car and a file.", 400);
+  const sent = form?.get("file");
+  if (!form || !plate || !(sent instanceof File) || sent.size === 0) return fail("Choose a car and a file.", 400);
+  if (sent.size > MAX_BYTES) return fail("That file is too large (8 MB at most).", 413);
+  const file = await heicUploadToJpeg(sent).catch(() => null); // an iPhone photo the browser could not convert is converted here
+  if (!file) return fail("That iPhone photo could not be opened. Send it as JPEG or PNG.", 415);
   if (!ALLOWED.test(file.type)) return fail("Send a photo (JPEG, PNG, WebP) or a PDF.", 415);
-  if (file.size > MAX_BYTES) return fail("That file is too large (8 MB at most).", 413);
   try {
     const r = await uploadArchive({ plate, actor: user.id, bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, name: file.name, tag: String(form.get("tag") ?? ""), kind: form.get("kind") === "transfer" ? "transfer" : "payment", amount: form.get("amount"), on: form.get("on"), note: form.get("note") });
     if (transfer && readerMode() === "grokbot") scheduleScan(plate, 25_000, undefined, "transfer"); // the transfer scanner reads the papers together, shortly after the last one

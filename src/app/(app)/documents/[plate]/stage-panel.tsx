@@ -60,6 +60,7 @@ export function StagePanel(p: StagePanelProps) {
   const total = p.items.reduce((n, i) => n + i.files.length, 0) + p.loose.length;
   const locked = !!p.approval && !p.isAdmin; // an approved stage is changed by an Admin only
   const readOnly = !p.canEdit || locked;
+  const canRemove = !readOnly || (p.canEdit && p.stage === "out" && p.canApprove); // Sales may still remove a wrong OUT photo after the approval (kept in the history)
   const runNow = (fn: () => Promise<{ ok: boolean; message: string }>) => start(async () => { const r = await fn(); if (r.ok) toast.success(r.message); else toast.error(r.message); router.refresh(); });
   const scan = () => runNow(() => scanStageAction(p.plate, p.stage));
   const approve = (moveToo: boolean) => step(moveToo ? "Approve and move to Sold with things still open?" : "Approve with things still open?", (c) => (p.stage === "out" ? approveOutAction(p.plate, c, moveToo) : approveTransferAction(p.plate, c)));
@@ -139,7 +140,7 @@ export function StagePanel(p: StagePanelProps) {
         open={open !== null && (selectedItem !== null || selectedFiles.length > 0)} onOpenChange={(o) => !o && setOpen(null)}
         title={selectedItem ? selectedItem.label : selectedFiles[0]?.name ?? ""}
         description={selectedItem ? (selectedItem.present ? "The photo of this paper, what the bot read, and what you can change." : "This paper is not in the list yet.") : "The photo and what the bot read."}
-        files={selectedFiles} busy={busy || p.scanning} readOnly={readOnly} run={runNow} runNow={runNow} onSetTypes={setTypes}
+        files={selectedFiles} busy={busy || p.scanning} readOnly={readOnly} canRemove={canRemove} run={runNow} runNow={runNow} onSetTypes={setTypes}
         intro={selectedItem && !selectedItem.present && !readOnly ? <p className="text-sm text-muted-foreground">Add a photo of it with the box above, or, if it is in the list under another paper, change that photo from <b>Other photos</b>.</p> : undefined}
       />
     </Card>

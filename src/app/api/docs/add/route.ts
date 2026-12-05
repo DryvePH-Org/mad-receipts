@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { heicUploadToJpeg } from "@/lib/docs/photo-convert";
 import { getCurrentUser } from "@/lib/auth";
 import { driveProblem } from "@/lib/notify/events";
 import { defaultDocsDeps, docsErrorText, ensureCarFolder, staleFolderError, uploadPhoto } from "@/lib/docs/service";
@@ -20,10 +21,12 @@ export async function POST(request: Request) {
 
   const form = await request.formData().catch(() => null);
   const plate = String(form?.get("plate") ?? "").slice(0, 20);
-  const file = form?.get("file");
-  if (!form || !plate || !(file instanceof File) || file.size === 0) return fail("Type the plate and choose a photo.", 400);
+  const sent = form?.get("file");
+  if (!form || !plate || !(sent instanceof File) || sent.size === 0) return fail("Type the plate and choose a photo.", 400);
+  if (sent.size > MAX_BYTES) return fail("That photo is too large.", 413);
+  const file = await heicUploadToJpeg(sent).catch(() => null); // an iPhone photo the browser could not convert is converted here
+  if (!file) return fail("That iPhone photo could not be opened. Send it as JPEG or PNG.", 415);
   if (!ALLOWED.test(file.type)) return fail("Send a photo (JPEG, PNG or WebP) or a PDF scan.", 415);
-  if (file.size > MAX_BYTES) return fail("That photo is too large.", 413);
 
   // The staff are told once when the whole batch has been read (finishAddAction), not after every photo.
   const deps = { ...defaultDocsDeps(), after: undefined };

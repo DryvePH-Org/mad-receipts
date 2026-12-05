@@ -115,6 +115,11 @@ async function approvedLock(fileId: string, role: Role): Promise<string | null> 
   if (data.stage === "out" || data.stage === "transfer") return (await loadStageApprovals(data.plate_no))[data.stage as "out" | "transfer"] ? "This stage is approved. Ask an Admin to take the approval back first." : null;
   return (await inApproved(data.plate_no)) ? "The IN documents are approved. Ask an Admin to take the approval back first." : null;
 }
+/** A photo of the OUT documents, and a person who approves them (Sales): they may remove it even when the stage is approved. */
+async function approvedOutRemoval(fileId: string, role: Role): Promise<boolean> {
+  if (!approvesOut(role) || !z.uuid().safeParse(fileId).success) return false;
+  return (await createAdminClient().from("folder_files").select("stage").eq("id", fileId).maybeSingle()).data?.stage === "out";
+}
 const inApproved = async (plate: string) => !!(await createAdminClient().from("unit_workflow").select("docs_approved_at").eq("plate_no", normalizePlate(plate)).maybeSingle()).data?.docs_approved_at;
 
 export async function setFileTypesAction(fileId: string, types: string[] | null): Promise<Done> {
@@ -167,11 +172,14 @@ export async function rescanFileAction(fileId: string): Promise<Done> {
 /** Remove a photo from the car's folder (Drive trash, restorable for 30 days). Documentation and Admin work in this module; the server asks for the module again. */
 export async function removeFileAction(fileId: string): Promise<Done> {
   const user = await requireFileModule(fileId);
-  { const lock = await approvedLock(fileId, user.role); if (lock) return { ok: false, message: lock }; }
+  const lock = await approvedLock(fileId, user.role);
+  // Sales (who approve the OUT documents) may still take a wrong photo out after the approval; the history says it was after the approval
+  const afterApproval = !!lock && await approvedOutRemoval(fileId, user.role);
+  if (lock && !afterApproval) return { ok: false, message: lock };
   const id = z.uuid().safeParse(fileId);
   if (!id.success) return { ok: false, message: "Bad file." };
   return guard<Done>(async () => {
-    const r = await removeFile(id.data, user.id);
+    const r = await removeFile(id.data, user.id, undefined, afterApproval ? { afterApproval: true } : {});
     revalidatePath("/documents", "layout");
     return { ok: true as const, message: `${r.name} was removed. It is in the Drive trash for 30 days.` };
   }, (message) => ({ ok: false as const, message }));
@@ -574,17 +582,19 @@ export async function setStageFileTypeAction(fileId: string, stage: "out" | "tra
   }, (message) => ({ ok: false as const, message }));
 }
 
-/** Removes a photo of the OUT documents or of the transfer papers (a wrong photo). Once the stage is approved only an Admin can. */
+/** Removes a photo of the OUT documents or of the transfer papers (a wrong photo). Once the stage is approved only an Admin can, and Sales for an OUT photo. */
 export async function removeStageFileAction(fileId: string, stage: "out" | "transfer"): Promise<Done> {
   const user = stage === "out" ? await requireModule("upload") : await requireModule("transfer");
   if (!z.string().uuid().safeParse(fileId).success) return { ok: false, message: "That file was not found." };
   const admin = createAdminClient();
   const { data: file } = await admin.from("folder_files").select("id, plate_no, stage").eq("id", fileId).maybeSingle();
   if (!file || file.stage !== stage) return { ok: false, message: "That file was not found." };
-  if (!isAdmin(user.role) && (await loadStageApprovals(file.plate_no))[stage]) return { ok: false, message: "This stage is approved. Ask an Admin to take the approval back first." };
+  const approved = !isAdmin(user.role) && !!(await loadStageApprovals(file.plate_no))[stage];
+  const afterApproval = approved && stage === "out" && approvesOut(user.role); // Sales may still remove an OUT photo after the approval
+  if (approved && !afterApproval) return { ok: false, message: "This stage is approved. Ask an Admin to take the approval back first." };
   return guard<Done>(async () => {
     if (stage === "transfer") { const r = await deleteArchiveFile(fileId, user.id); if (!r.ok) return { ok: false as const, message: r.message }; }
-    else await removeFile(fileId, user.id);
+    else await removeFile(fileId, user.id, undefined, afterApproval ? { afterApproval: true } : {});
     revalidatePath(`/documents/${file.plate_no}`);
     return { ok: true as const, message: "Removed." };
   }, (message) => ({ ok: false as const, message }));

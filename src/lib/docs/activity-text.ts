@@ -31,7 +31,7 @@ export function describeActivity(action: string, afterRaw: unknown): string {
     case "docs.accept_flag": return `Checked a warning: it is fine${f}`;
     case "docs.unaccept_flag": return `Brought a warning back${f}`;
     case "docs.reset_file": return `Went back to the bot's reading${f}`;
-    case "docs.remove_file": return `Removed a photo from the folder${f}`;
+    case "docs.remove_file": return `Removed a photo from the folder${a.afterApproval ? " after the approval" : ""}${f}`;
     case "docs.transmittal": return "Saved the transmittal receipt";
     case "docs.out_approved": return "Approved the OUT documents";
     case "docs.out_approval_withdrawn": return "An Admin withdrew the approval of the OUT documents";

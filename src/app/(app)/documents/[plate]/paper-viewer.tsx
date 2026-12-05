@@ -38,9 +38,12 @@ const TYPE_GROUPS: [string, DocType[]][] = [
  * One paper, looked at properly: the whole window. The photo is as large as the window allows (zoom, pinch and double-tap as before) with the other
  * photos of this paper under it; the controls and the details are in a panel beside it (under it on a phone or a narrow window).
  */
-export function PaperViewer({ open, onOpenChange, title, description, files, intro, busy, readOnly, onSetTypes, run, runNow }: {
+export function PaperViewer({ open, onOpenChange, title, description, files, intro, busy, readOnly, canRemove = !readOnly, onSetTypes, run, runNow }: {
   open: boolean; onOpenChange: (open: boolean) => void; title: string; description: string; files: FileView[]; intro?: React.ReactNode;
-  busy: boolean; readOnly: boolean; onSetTypes: (fileId: string, types: string[] | null) => void; run: Run; runNow: Run;
+  busy: boolean; readOnly: boolean;
+  /** the photo can be removed although the rest is read-only (Sales on approved OUT documents) */
+  canRemove?: boolean;
+  onSetTypes: (fileId: string, types: string[] | null) => void; run: Run; runNow: Run;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const index = Math.max(0, files.findIndex((f) => f.id === activeId));
@@ -98,7 +101,7 @@ export function PaperViewer({ open, onOpenChange, title, description, files, int
         <aside aria-label="Details and controls" className="border-t lg:w-[clamp(22rem,26vw,26rem)] lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-l">
           <div className="space-y-6 p-4">
             {intro}
-            {active && <FileControls key={active.id} f={active} busy={busy} readOnly={readOnly} onSetTypes={(t) => onSetTypes(active.id, t)} run={run} runNow={runNow} />}
+            {active && <FileControls key={active.id} f={active} busy={busy} readOnly={readOnly} canRemove={canRemove} onSetTypes={(t) => onSetTypes(active.id, t)} run={run} runNow={runNow} />}
           </div>
         </aside>
       </div>
@@ -109,7 +112,7 @@ export function PaperViewer({ open, onOpenChange, title, description, files, int
 const H = ({ children }: { children: React.ReactNode }) => <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{children}</h3>;
 
 /** What this photo is, the warnings on it, what the bot saw, and the actions: one column of sections. */
-function FileControls({ f, busy, readOnly, onSetTypes, run, runNow }: { f: FileView; busy: boolean; readOnly: boolean; onSetTypes: (types: string[] | null) => void; run: Run; runNow: Run }) {
+function FileControls({ f, busy, readOnly, canRemove, onSetTypes, run, runNow }: { f: FileView; busy: boolean; readOnly: boolean; canRemove: boolean; onSetTypes: (types: string[] | null) => void; run: Run; runNow: Run }) {
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<string[]>(f.types);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -166,14 +169,14 @@ function FileControls({ f, busy, readOnly, onSetTypes, run, runNow }: { f: FileV
 
       {f.readStatus === "done" && <Seen f={f} busy={busy} run={run} readOnly={readOnly} />}
 
-      {!readOnly && (
+      {canRemove && (
         <section aria-label="Actions">
           <H>Actions</H>
           <div className="space-y-2">
-            {f.readStatus !== "pending" && <Button variant="outline" className="w-full justify-start" disabled={busy} onClick={() => run(() => rescanFileAction(f.id))}>Scan this photo again</Button>}
+            {!readOnly && f.readStatus !== "pending" && <Button variant="outline" className="w-full justify-start" disabled={busy} onClick={() => run(() => rescanFileAction(f.id))}>Scan this photo again</Button>}
             {confirmRemove
               ? <div className="space-y-2 rounded-lg bg-red-50 p-3 text-sm text-red-900 dark:bg-red-500/10 dark:text-red-200">
-                <p>Take this photo out of the car&apos;s folder? It goes to the Drive trash for 30 days.</p>
+                <p>Take this photo out of the car&apos;s folder? It goes to the Drive trash for 30 days.{readOnly ? " These papers are approved: the removal is kept in the history." : ""}</p>
                 <div className="flex gap-2"><Button size="sm" variant="destructive" disabled={busy} onClick={() => { setConfirmRemove(false); runNow(() => removeFileAction(f.id)); }}>Yes, remove it</Button><Button size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>Keep it</Button></div></div>
               : <Button variant="ghost" className="w-full justify-start text-red-700 dark:text-red-300" disabled={busy} onClick={() => setConfirmRemove(true)}><Trash2 aria-hidden /> Remove this photo from the folder</Button>}
           </div>
