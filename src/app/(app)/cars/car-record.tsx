@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Loader2, Pencil } from "lucide-react";
+import { Check, Copy, Loader2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
@@ -29,6 +29,24 @@ const GROUPS: { title: string; keys: DetailKey[] }[] = [
   { title: "Who it is", keys: ["year_model", "make", "model_variant", "color"] },
   { title: "What it is like", keys: ["body_type", "trans", "fuel", "mileage", "spare_key"] },
 ];
+
+/** The plate, big enough to read across a desk, with a button that copies it. */
+function PlateLine({ plate }: { plate: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(plate).then(
+    () => { setCopied(true); toast.success(`Plate ${plate} copied.`); setTimeout(() => setCopied(false), 1500); },
+    () => toast.error("Could not copy: select the plate and copy it."),
+  );
+  return (
+    <span className="flex items-center gap-2 text-foreground">
+      <span className="text-muted-foreground">Plate</span>
+      <span className="font-mono text-xl font-bold tracking-wider select-all sm:text-2xl">{plate}</span>
+      <Button type="button" variant="outline" size="sm" onClick={copy} aria-label={`Copy plate ${plate}`}>
+        {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}
+      </Button>
+    </span>
+  );
+}
 
 const Row = ({ k, v, flag }: { k: string; v: React.ReactNode; flag?: boolean }) => (
   <div className="min-w-0"><dt className="flex items-center gap-1.5 text-xs text-muted-foreground">{k}{flag && <span className="rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">not standard</span>}</dt><dd className="font-medium break-words">{v}</dd></div>
@@ -59,7 +77,7 @@ export function CarRecord({ car, onClose, canEditStatus, canEditDetails, canOpen
   const oddCount = DETAIL_FIELDS.filter(odd).length;
 
   return (
-    <ResponsiveDialog open onOpenChange={(o) => { if (!o) onClose(); }} title={title(car)} description={`Plate ${car.plateDisplay}`} size="half">
+    <ResponsiveDialog open onOpenChange={(o) => { if (!o) onClose(); }} title={title(car)} titleClassName="text-xl sm:text-2xl font-bold" description={<PlateLine plate={car.plateDisplay} />} size="half">
       <div className="space-y-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-muted/60 p-3">
           <Pill tone={TONE[car.availability]}>{AVAILABILITY_LABEL[car.availability]}</Pill>

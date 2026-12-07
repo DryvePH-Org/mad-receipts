@@ -36,6 +36,7 @@ export function ResponsiveDialog({
   size = "md",
   className,
   bodyClassName,
+  titleClassName,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -47,6 +48,8 @@ export function ResponsiveDialog({
   size?: DialogSize;
   className?: string;
   bodyClassName?: string;
+  /** For a record whose name should read big (the car window). */
+  titleClassName?: string;
 }) {
   const big = size === "half" || size === "lg" || size === "xl" || size === "full";
   return (
@@ -64,7 +67,7 @@ export function ResponsiveDialog({
         )}
       >
         <DialogHeader className="shrink-0 gap-1 border-b px-4 pt-4 pb-3 sm:px-5">
-          <DialogTitle className="pr-10 font-heading text-lg leading-snug font-semibold break-words">{title}</DialogTitle>
+          <DialogTitle className={cn("pr-10 font-heading text-lg leading-snug font-semibold break-words", titleClassName)}>{title}</DialogTitle>
           {description && <DialogDescription className="pr-10 text-sm text-muted-foreground">{description}</DialogDescription>}
         </DialogHeader>
         <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5", big && "max-sm:px-3", bodyClassName)}>{children}</div>
