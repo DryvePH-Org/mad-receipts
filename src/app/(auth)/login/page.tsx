@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
@@ -25,8 +25,13 @@ const HIGHLIGHTS = [
   { icon: Wrench, text: "Repairs and reminders reach the right people on Telegram." },
 ];
 
+const noop = () => () => {};
+
 export default function LoginPage() {
   const router = useRouter();
+  // Until the page's script runs, pressing Log in would make the browser send the form itself. The button waits, and the form says POST,
+  // so the email and password can never end up in the address bar, the browser history or the server's logs (the old GET leak).
+  const ready = useSyncExternalStore(noop, () => true, () => false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -88,7 +93,7 @@ export default function LoginPage() {
             <p className="text-sm text-muted-foreground">Use the account your admin gave you.</p>
           </div>
 
-          <form onSubmit={onSubmit} noValidate className="space-y-4">
+          <form method="post" action="/login" onSubmit={onSubmit} noValidate className="space-y-4">
             <FormField id="email" label="Email" error={errors.email?.message}>
               <Input id="email" type="email" autoComplete="email" inputMode="email" aria-invalid={!!errors.email} {...register("email")} />
             </FormField>
@@ -100,8 +105,8 @@ export default function LoginPage() {
                 {error}
               </p>
             )}
-            <Button type="submit" size="lg" disabled={pending} className="w-full">
-              {pending ? "Logging in…" : "Log in"}
+            <Button type="submit" size="lg" disabled={pending || !ready} className="w-full">
+              {pending ? "Logging in…" : !ready ? "Loading…" : "Log in"}
             </Button>
           </form>
           <PoweredBy className="justify-center" />

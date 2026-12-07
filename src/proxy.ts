@@ -12,11 +12,31 @@ export function sessionNotRequired(pathname: string): boolean {
   return CRON_PATHS.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
 }
 
+// A password must never sit in a link: the address bar, the history and the server's logs all keep it. If one arrives anyway
+// (an old bookmark, a form sent before the page loaded), the request is turned straight round to the same page without it.
+const SECRET_PARAMS = ["password", "confirm", "pass", "passwd", "pwd"];
+
+/** The same link without any password in it, or null when there was none. */
+export function withoutSecrets(url: URL): URL | null {
+  const found = [...url.searchParams.keys()].filter((k) => SECRET_PARAMS.includes(k.toLowerCase()));
+  if (!found.length) return null;
+  const clean = new URL(url);
+  found.forEach((k) => clean.searchParams.delete(k));
+  return clean;
+}
+
 // Refreshes the Supabase session cookie on every request, then:
 // logged out → /login (API routes get 401); logged in on /login → /.
 // This is an optimistic check only; pages and routes still verify the user.
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const clean = withoutSecrets(request.nextUrl);
+  if (clean) {
+    const res = NextResponse.redirect(clean, 303);
+    res.headers.set("Cache-Control", "no-store");
+    res.headers.set("Referrer-Policy", "no-referrer");
+    return res;
+  }
   if (sessionNotRequired(pathname)) return NextResponse.next();
 
   let response = NextResponse.next({ request });

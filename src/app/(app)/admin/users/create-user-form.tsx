@@ -24,7 +24,7 @@ export function CreateUserForm({ onDone, canMakeAdmin = true }: { onDone?: () =>
   const { register, formState: { errors } } = form;
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-4">
+    <form method="post" onSubmit={onSubmit} noValidate className="space-y-4">
       <FormField id="fullName" label="Full name" error={errors.fullName?.message}>
         <Input id="fullName" aria-invalid={!!errors.fullName} {...register("fullName")} />
       </FormField>

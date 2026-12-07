@@ -142,7 +142,7 @@ export function SettingsEditor({ initial, canDelete = false, today }: { initial:
                   <Button variant="ghost" size="icon" aria-label="Remove note" onClick={() => set("notes", cfg.notes.filter((_, j) => j !== i))}><Trash2 /></Button>
                 </div>
               ))}
-              <form className="flex gap-2 border-t border-dashed pt-3" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget.elements.namedItem("note") as HTMLInputElement; const t = f.value.trim(); if (t) { set("notes", [...cfg.notes, { text: t, on: true }]); f.value = ""; } }}>
+              <form method="post" className="flex gap-2 border-t border-dashed pt-3" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget.elements.namedItem("note") as HTMLInputElement; const t = f.value.trim(); if (t) { set("notes", [...cfg.notes, { text: t, on: true }]); f.value = ""; } }}>
                 <Input name="note" placeholder="Write a standard note" aria-label="New standard note" /><Button type="submit"><Plus /> Add</Button></form>
             </CardContent>
           </Card>
@@ -194,7 +194,7 @@ export function SettingsEditor({ initial, canDelete = false, today }: { initial:
                       </div>
                     );
                   })}
-                  <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const m = new FormData(e.currentTarget).get("month")?.toString() ?? ""; if (/^\d{4}-\d{2}$/.test(m) && !cfg.dashboard.months[m]) { set("dashboard", { ...cfg.dashboard, months: { ...cfg.dashboard.months, [m]: { buy: cfg.dashboard.buyGoal, sell: cfg.dashboard.sellGoal } } }); e.currentTarget.reset(); } }}>
+                  <form method="post" className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const m = new FormData(e.currentTarget).get("month")?.toString() ?? ""; if (/^\d{4}-\d{2}$/.test(m) && !cfg.dashboard.months[m]) { set("dashboard", { ...cfg.dashboard, months: { ...cfg.dashboard.months, [m]: { buy: cfg.dashboard.buyGoal, sell: cfg.dashboard.sellGoal } } }); e.currentTarget.reset(); } }}>
                     <div className="space-y-1"><Label htmlFor="new-month" className="text-xs text-muted-foreground">Month</Label><Input id="new-month" name="month" type="month" required className="w-44" /></div>
                     <Button type="submit"><Plus /> Add a month</Button>
                   </form>

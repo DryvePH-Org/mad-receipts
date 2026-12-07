@@ -32,7 +32,7 @@ export function ResetPasswordDialog({ userId, name }: { userId: string; name: st
         Reset password
       </Button>
       <ResponsiveDialog open={open} onOpenChange={setOpen} title="Reset password" description={`Set a new password for ${name}.`}>
-        <form onSubmit={onSubmit} noValidate className="space-y-4">
+        <form method="post" onSubmit={onSubmit} noValidate className="space-y-4">
           <FormField id={id} label="New password" error={errors.password?.message} hint="At least 8 characters. Tell them to keep it private.">
             <PasswordInput id={id} autoComplete="new-password" aria-invalid={!!errors.password} {...register("password")} />
           </FormField>

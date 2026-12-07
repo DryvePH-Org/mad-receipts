@@ -166,7 +166,7 @@ export function AddFlow({ suggestions, initialPlate = "", botScans = false }: { 
               <p className="text-muted-foreground">Add its documents below, or <button type="button" className="underline underline-offset-2" onClick={() => setAgain(true)}>this car arrived again: add it as a new arrival</button>.</p>
             </div>
           ) : (
-            <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void saveUnit(); }}>
+            <form method="post" className="space-y-4" onSubmit={(e) => { e.preventDefault(); void saveUnit(); }}>
               <p className="text-sm text-muted-foreground">{again ? "A second arrival of this plate: the earlier one is kept." : unit ? "This plate is not in MAD yet." : "Type the plate, then the car's details."} Only the plate, brand, make, model (year) and color are needed (*). The rest can be filled in later.</p>
               <div className="space-y-2 rounded-lg border border-dashed p-3 text-sm">
                 <p className="font-medium">Quick scan (optional)</p>

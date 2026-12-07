@@ -99,7 +99,7 @@ export function SheetChat({ plate, lines, agents, agent, diffs, canEdit }: { pla
         </ol>
 
         {canEdit && (
-          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => sendSheetMessageAction(plate, text), () => setText("")); }}>
+          <form method="post" className="space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => sendSheetMessageAction(plate, text), () => setText("")); }}>
             <Label htmlFor="sheet-message">Tell the grokbot</Label>
             <textarea id="sheet-message" value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={1000} placeholder="e.g. The date sold is 11/26/2026, not 11/27. Please fix W373."
               className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
