@@ -33,7 +33,8 @@ export function describeActivity(action: string, afterRaw: unknown): string {
     case "docs.reset_file": return `Went back to the bot's reading${f}`;
     case "docs.remove_file": return `Removed a photo from the folder${a.afterApproval ? " after the approval" : ""}${f}`;
     case "docs.transmittal": return "Saved the transmittal receipt";
-    case "docs.out_approved": return "Approved the OUT documents";
+    case "docs.out_approved": return a.auto ? "Approved the OUT documents by itself: all three papers in, nothing to check" : str(a.confirmedBy) ? `Approved the OUT documents: ${str(a.confirmedBy)} confirmed it in Telegram${str(a.open) ? ` with ${str(a.open).replace(/\.$/, "")}` : ""}${str(a.note) ? ` ("${str(a.note)}")` : ""}` : "Approved the OUT documents";
+    case "docs.out_bot_sent": { const n = Number(a.count) || 0; return `Sent ${n === 1 ? "an OUT photo" : `${n} OUT photos`} from Telegram${str(a.sender) ? ` (from ${str(a.sender)})` : ""}${str(a.arNumber) ? `, AR ${str(a.arNumber)}` : ""}${str(a.notes) ? `: "${str(a.notes)}"` : ""}`; }
     case "docs.out_approval_withdrawn": return "An Admin withdrew the approval of the OUT documents";
     case "docs.transfer_approved": return "Approved the papers back from the transfer";
     case "docs.transfer_approval_withdrawn": return "An Admin withdrew the approval of the papers back from the transfer";
@@ -51,7 +52,7 @@ export function describeActivity(action: string, afterRaw: unknown): string {
 export type ActivityArea = "in" | "out" | "transfer";
 export interface ActivityEntry { id: string; at: string; who: string; text: string; area: ActivityArea | null }
 
-const OUT_ACTIONS = new Set(["docs.archive_add", "docs.archive_remove", "docs.sale_add", "docs.sale_from_ar", "docs.payment_status", "docs.move_to_sold", "docs.out_approved", "docs.out_approval_withdrawn"]);
+const OUT_ACTIONS = new Set(["docs.archive_add", "docs.archive_remove", "docs.sale_add", "docs.sale_from_ar", "docs.payment_status", "docs.move_to_sold", "docs.out_approved", "docs.out_approval_withdrawn", "docs.out_bot_sent"]);
 const TRANSFER_ACTIONS = new Set(["docs.transfer_paper_add", "docs.transfer_paper_remove", "docs.transfer_released", "docs.transfer_delivered", "docs.handoff", "docs.handoff_returned", "docs.transmittal", "docs.transfer_approved", "docs.transfer_approval_withdrawn", "docs.admin_handoff_reopen", "docs.admin_handoff_undo", "docs.admin_handoff_edit", "docs.admin_step_back"]);
 /** Which part of the car's documents an entry belongs to, so each tab shows its own history. */
 export function areaOf(action: string, afterRaw: unknown): ActivityArea | null {

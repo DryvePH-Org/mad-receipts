@@ -32,6 +32,7 @@ export async function POST(request: Request) {
   try {
     const result = await uploadPhoto({ area: "out", plate: found.view.plate, actor: user.id, bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, label: String(form.get("label") ?? "").replace(/[^\w-]+/g, "").slice(0, 20) || undefined, deferRead: readerMode() === "grokbot" });
     if (readerMode() === "grokbot") scheduleScan(found.view.plate, 25_000, undefined, "out"); // the OUT scanner reads these; photos added one by one are scanned together, shortly after the last one
+    else after(() => import("@/lib/docs/bot-out").then((m) => m.settleOutQuietly(found.view.plate))); // read already: approved by itself when nothing is open
     const car = await loadCar(found.view.plate);
     console.info(`[docs] upload status=${result.readStatus}`);
     after(() => soldPapersAdded(found.view.plate, car?.folder.folder_name ?? found.view.plate, user.id));

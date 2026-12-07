@@ -12,6 +12,9 @@ describe("what the activity history says", () => {
     expect(describeActivity("docs.save_details", {})).toBe("Saved the details about the car");
     expect(describeActivity("docs.remove_file", { file: "OUT_1.jpg", area: "out" })).toBe("Removed a photo from the folder (OUT_1.jpg)");
     expect(describeActivity("docs.remove_file", { file: "OUT_1.jpg", area: "out", afterApproval: true })).toBe("Removed a photo from the folder after the approval (OUT_1.jpg)");
+    expect(describeActivity("docs.out_approved", { auto: true })).toBe("Approved the OUT documents by itself: all three papers in, nothing to check");
+    expect(describeActivity("docs.out_approved", { confirmedBy: "Ana", open: "still missing: Deed.", note: "coming tomorrow" })).toBe('Approved the OUT documents: Ana confirmed it in Telegram with still missing: Deed ("coming tomorrow")');
+    expect(describeActivity("docs.out_bot_sent", { count: 3, sender: "Ana", arNumber: "2516", notes: "complete" })).toBe('Sent 3 OUT photos from Telegram (from Ana), AR 2516: "complete"');
   });
   it("says whether the approval or the move to Sold left things open", () => {
     expect(describeActivity("docs.approve", { missing: [] })).toBe("Approved the documents");

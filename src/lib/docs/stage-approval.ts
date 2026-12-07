@@ -18,11 +18,12 @@ export async function loadStageApprovals(plate: string, client: SupabaseClient =
   return out;
 }
 
-export async function approveStage(plate: string, stage: ApprovedStage, actor: { id: string; name: string }, client: SupabaseClient = db()): Promise<{ ok: true } | { ok: false; error: string }> {
+/** `note`: more facts for the history (the OUT bot: approved by itself, or who confirmed it in Telegram). */
+export async function approveStage(plate: string, stage: ApprovedStage, actor: { id: string; name: string }, client: SupabaseClient = db(), note: Record<string, unknown> = {}): Promise<{ ok: true } | { ok: false; error: string }> {
   const key = normalizePlate(plate);
   const { error } = await client.from("unit_stage_approvals").upsert({ plate_no: key, stage, approved_at: new Date().toISOString(), approved_by: actor.id, approved_by_name: actor.name }, { onConflict: "plate_no,stage" });
   if (error) return { ok: false, error: `Could not save the approval: ${error.message}` };
-  await client.from("audit_logs").insert({ actor_id: actor.id, action: `docs.${stage}_approved`, entity: "unit_folder", entity_id: null, after: { plate: key, stage } });
+  await client.from("audit_logs").insert({ actor_id: actor.id, action: `docs.${stage}_approved`, entity: "unit_folder", entity_id: null, after: { plate: key, stage, ...note } });
   return { ok: true };
 }
 

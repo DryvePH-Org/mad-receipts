@@ -11,25 +11,28 @@ export class GrokbotError extends Error {}
 
 /**
  * Three scanners, each with its own instructions and its own line in the queue: the IN documents, the OUT documents (after the sale) and the papers that come back
- * from the transfer. And the sheet grokbot, which writes the SOLD INFORMATION sheet from a sold car's papers (Docs/SOLD_SHEET_GROKBOT.md).
+ * from the transfer. And the sheet grokbot, which writes the SOLD INFORMATION sheet from a sold car's papers (Docs/SOLD_SHEET_GROKBOT.md), and the OUT bot
+ * in the Sales Telegram group, which is told what the OUT scanner found so it can post it there (Docs/OUTBOT_API.md).
  */
-export type BotName = "scan" | "scan_out" | "scan_transfer" | "sold_sheet";
-export const BOTS: readonly BotName[] = ["scan", "scan_out", "scan_transfer", "sold_sheet"];
+export type BotName = "scan" | "scan_out" | "scan_transfer" | "sold_sheet" | "out_bot";
+export const BOTS: readonly BotName[] = ["scan", "scan_out", "scan_transfer", "sold_sheet", "out_bot"];
 /** The sheet grokbot's job: a sold car's papers, for the SOLD INFORMATION sheet. */
 export const SOLD_SHEET_ACTION = "sold_sheet_update";
+/** The OUT bot's job: what the OUT scanner found on a car's OUT documents (approved by itself, or what needs a person), for the Telegram group. */
+export const OUT_RESULT_ACTION = "out_result";
 /** Bots that are only ever called on their own address: never on the first scanner's (their jobs wait until the address is set). */
-export const OWN_LINE_ONLY: readonly BotName[] = ["sold_sheet"];
+export const OWN_LINE_ONLY: readonly BotName[] = ["sold_sheet", "out_bot"];
 /** The scan job of each stage of a car's documents. */
 export const SCAN_ACTION = { in: "docs_scan", out: "docs_scan_out", transfer: "docs_scan_transfer" } as const;
 /** Which bot takes a job: the OUT scanner and the transfer scanner have their own; everything else (the IN scan, the connection test) is the first scanner's. */
-export const botOf = (action: string): BotName => (action === SCAN_ACTION.out ? "scan_out" : action === SCAN_ACTION.transfer ? "scan_transfer" : action === SOLD_SHEET_ACTION ? "sold_sheet" : "scan");
+export const botOf = (action: string): BotName => (action === SCAN_ACTION.out ? "scan_out" : action === SCAN_ACTION.transfer ? "scan_transfer" : action === SOLD_SHEET_ACTION ? "sold_sheet" : action === OUT_RESULT_ACTION ? "out_bot" : "scan");
 export const isSoldSheetJob = (jobId: string): boolean => jobId.startsWith(`${SOLD_SHEET_ACTION}-`);
 /** A job id starts with its action: the ids of every scan job. */
 export const isScanJob = (jobId: string): boolean => /^docs_scan(_out|_transfer)?-/.test(jobId);
 /** Higher goes first: a person waiting for a connection test before a scan. */
 export const priorityOf = (action: string): number => (action === "ping" ? 8 : 0);
 /** A job the bot has not answered after this long is given up, so it never blocks the queue. */
-export const STALE_MS: Record<BotName, number> = { scan: 15 * 60_000, scan_out: 15 * 60_000, scan_transfer: 15 * 60_000, sold_sheet: 30 * 60_000 }; // the sheet grokbot reads, zooms and writes: give it longer
+export const STALE_MS: Record<BotName, number> = { scan: 15 * 60_000, scan_out: 15 * 60_000, scan_transfer: 15 * 60_000, sold_sheet: 30 * 60_000, out_bot: 15 * 60_000 }; // the sheet grokbot reads, zooms and writes: give it longer
 
 export interface QueueJob { id: string; action: string; bot: BotName; priority: number; request: Record<string, unknown> }
 export interface JobRow { id: string; action: string; status: "queued" | "sent" | "done" | "failed"; result: unknown; error: string | null }
@@ -66,7 +69,7 @@ export function grokbotConfig(env: Record<string, string | undefined> = process.
   const callbackBase = (env.APP_BASE_URL || "").trim().replace(/\/+$/, "");
   if (!(webhookUrl && webhookSecret && callbackSecret && callbackBase)) return null;
   const lines: Partial<Record<BotName, BotLine>> = {};
-  for (const [bot, name] of [["scan_out", "SCAN_OUT"], ["scan_transfer", "SCAN_TRANSFER"], ["sold_sheet", "SOLD_SHEET"]] as const) {
+  for (const [bot, name] of [["scan_out", "SCAN_OUT"], ["scan_transfer", "SCAN_TRANSFER"], ["sold_sheet", "SOLD_SHEET"], ["out_bot", "OUT_BOT"]] as const) {
     const url = (env[`GROKBOT_${name}_WEBHOOK_URL`] ?? "").trim(), secret = (env[`GROKBOT_${name}_WEBHOOK_SECRET`] ?? "").trim();
     if (url && secret) lines[bot] = { webhookUrl: url, webhookSecret: secret };
   }
@@ -98,7 +101,7 @@ export interface SendOptions { timeoutMs?: number; pollMs?: number; createdBy?: 
 /** How many jobs each bot may run at once. */
 export type Capacity = Record<BotName, number>;
 export interface Deps { store: JobStore; config: GrokbotConfig | null; capacity?: Capacity; /** called for a job that failed without an answer (refused, unreachable or given up), so its owner can react */ onFailed?: (jobId: string) => Promise<unknown>; fetch?: typeof fetch; rand?: () => string; now?: () => Date; sleep?: (ms: number) => Promise<void> }
-export const DEFAULT_CAPACITY: Capacity = { scan: 1, scan_out: 1, scan_transfer: 1, sold_sheet: 1 };
+export const DEFAULT_CAPACITY: Capacity = { scan: 1, scan_out: 1, scan_transfer: 1, sold_sheet: 1, out_bot: 1 };
 
 /**
  * Sends the waiting jobs the bots have room for. Called when a job is added, when an answer arrives, and by the scheduler, so the queue

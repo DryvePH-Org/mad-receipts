@@ -134,6 +134,8 @@ export async function applyScanAnswer(jobId: string, deps: ScanDeps = defaultSca
   await recompute(plate, deps.docs);
   if (read > 0) await deps.docs.after?.(plate).catch(() => undefined);
   if (job.status === "done") await startBotScan(plate, deps, Date.now(), stage).catch(() => undefined); // more photos waiting: the next batch
+  // the OUT documents are read: approved by themselves when nothing is open, and the OUT bot tells the Telegram group (Docs/OUTBOT_API.md)
+  if (stage === "out") await import("./bot-out").then((m) => m.settleOutQuietly(plate));
   // the papers back from the transfer are all read: the SOLD INFORMATION sheet follows (the grokbot marks the row; the same photos are never sent twice)
   if (stage === "transfer" && read > 0) {
     const { count } = await admin.from("folder_files").select("id", { count: "exact", head: true }).eq("plate_no", plate).eq("archive", "transfer").eq("read_status", "pending");

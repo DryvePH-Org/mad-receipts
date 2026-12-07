@@ -2,8 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // These endpoints authenticate inside the route, not with a session: the scheduled jobs with CRON_SECRET, the grokbot's answers with the token of the job they answer,
-// Telegram's webhook with its secret header, the repairs bot with REPAIRS_BOT_TOKEN, DocsBot with DOCSBOT_API_TOKEN (POST /api/bot/docs/add only), and the Hannah bot with HANNAHBOT_API_TOKEN (its three exact paths).
-const CRON_PATHS = ["/api/sync/run", "/api/reminders/run", "/api/docs/handoff-reminders", "/api/grokbot/callback", "/api/telegram/webhook", "/api/repairs", "/api/repairs/telegram", "/api/bot/docs/add", "/api/bot/docs/car", "/api/bot/docs/transfer", "/api/bot/docs/handoff"];
+// Telegram's webhook with its secret header, the repairs bot with REPAIRS_BOT_TOKEN, DocsBot with DOCSBOT_API_TOKEN (POST /api/bot/docs/add only), the Hannah bot with HANNAHBOT_API_TOKEN (its three exact paths), and the OUT bot with OUTBOT_API_TOKEN (its two).
+const CRON_PATHS = ["/api/sync/run", "/api/reminders/run", "/api/docs/handoff-reminders", "/api/grokbot/callback", "/api/telegram/webhook", "/api/repairs", "/api/repairs/telegram", "/api/bot/docs/add", "/api/bot/docs/car", "/api/bot/docs/transfer", "/api/bot/docs/handoff", "/api/bot/docs/out", "/api/bot/docs/out/confirm"];
 // The grokbot opens a photo with a signed, short-lived link instead of a login.
 const PUBLIC_PREFIXES = ["/api/docs/scan-file/"];
 
