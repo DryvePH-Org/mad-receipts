@@ -25,6 +25,12 @@ describe("the transfer steps the sheet tells", () => {
       .toEqual({ out: { on: "2026-10-16" }, back: { on: null }, released: { on: "2026-11-28", to: "CLIENT" } });
     expect(sheetSteps(row({ state: "released", liaisonStatus: "LTO - SUBMITTED TO JEP ON 10/29/26", remarks: "11/24/26 RECEIVED BY GDFI STEFF" })).released).toEqual({ on: "2026-11-24", to: "GDFI STEFF" });
   });
+  it("reads the bot's own remarks: the plate before the docs-on-hand day, and the release to the client or to the financing", () => {
+    expect(sheetSteps(row({ state: "transferred", liaisonStatus: "COMPLETED", remarks: "ORIG DOCS ON HAND", daily: "NER9658  11/27/26 DOCS ON HAND" })).back).toEqual({ on: "2026-11-27" });
+    expect(sheetSteps(row({ state: "released", liaisonStatus: "COMPLETED", daily: "NER9658  11/27/26 DOCS ON HAND", next: "11/29/26 RELEASE TO CLIENT" })))
+      .toEqual({ out: { on: null }, back: { on: "2026-11-27" }, released: { on: "2026-11-29", to: "CLIENT" } });
+    expect(sheetSteps(row({ state: "released", next: "11/29/26 RELEASE TO GDFI STEFF" })).released).toEqual({ on: "2026-11-29", to: "GDFI STEFF" });
+  });
   it("reads the ways staff write the same steps without a day, or with a typo", () => {
     expect(sheetSteps(row({ state: "transferred", remarks: "ORIG DOCS ON HAND", daily: "ORIG DOCS AT S' JEP FOR TRANSFER" })).back).toEqual({ on: null });
     expect(sheetSteps(row({ state: "transferred", daily: "ORIG DOCS AT S' JEP FOR TRANSFER", next: "09/16/2026 orig docs received by client" })).released).toEqual({ on: "2026-09-16", to: "CLIENT" });

@@ -52,8 +52,8 @@ export function sheetSteps(r: SheetRowText): SheetSteps {
   const text = [r.docStatus, r.liaison, r.liaisonStatus, r.remarks, r.needToDo, r.daily, r.next].filter(Boolean).join(" / ").toUpperCase();
   // the liaison is Sir Jep or Sir Leo
   const outM = new RegExp(String.raw`(?:SUBMITTED TO|AT|TO)\s+(?:S'?\s*)?(?:JEP|LEO)(?: ON)?(?: FOR TRANSFER)?\s*${DAY}`).exec(text);
-  // "11/23 DOCS ON HAND", or "ORIG DOCS ON HAND" with no day
-  const backM = new RegExp(String.raw`(?:${DAY}\s*)?(?:ORIG(?:INAL)?\s+)?DOCS ON HAND`).exec(text);
+  // "11/23 DOCS ON HAND" or the bot's "NER9658 11/27/26 DOCS ON HAND", else "ORIG DOCS ON HAND" with no day (a dated one wins wherever it is written)
+  const backM = new RegExp(String.raw`${DAY}\s*(?:ORIG(?:INAL)?\s+)?DOCS ON HAND`).exec(text) ?? /(?:ORIG(?:INAL)?\s+)?DOCS ON HAND/.exec(text);
   // "11/28/2026 RELEASE TO CLIENT", "11/24/26 RECEIVED BY GDFI STEF", "09/16/2026 ORIG DOCS RECEIVED BY CLIENT", and the typos staff make ("RECIEVD", "RECEIVED GDFI")
   const relM = new RegExp(String.raw`${DAY}\s*(?:(?:ORIG(?:INAL)?\s+)?DOCS\s+)?(?:RELEASED?|RECEIVED|RECIEVED|RECIEVD|RECIVED|CLAIMED)\s*(?:TO|BY)?\s*([^/]*)`).exec(text)
     ?? new RegExp(String.raw`${DAY}\s*(CLIENT|BUYER)\s+(?:RECEIVED|RECIEVED|RECIEVD|CLAIMED)`).exec(text); // "10/26/26 CLIENT RECEIVED ORIGINAL DOCS"

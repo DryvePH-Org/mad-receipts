@@ -72,7 +72,7 @@ makes MAD try again later; a `4xx` fails the job.
 
 | Field | Meaning |
 |---|---|
-| `kind` | What happened, the same events staff send in Telegram today: `new_sale` (a sold car: fill A–K, P–S, V, W, X, Z), `transferred_cr` (the transferred CR is back: check its owner against X, highlight yellow or flag), `transferred_orcr` (write "MM/DD/YYYY DOCS ON HAND BY HAN" in AH), `release` (write "MM/DD/YYYY RELEASE TO CLIENT" in AI and highlight green). |
+| `kind` | What happened, the same events staff send in Telegram today: `new_sale` (a sold car: fill A–K, P–S, V, W, X, Z), `transferred_cr` and `transferred_orcr` (the transferred CR is back: AH "NER9658  11/27/26 DOCS ON HAND", AD "COMPLETED", row yellow; flag a CR owner that is not X), `release` (AI "11/27/26 RELEASE TO CLIENT" or "11/27/26 RELEASE TO GDFI STEFF", AD "COMPLETED", row green). The exact rules, the same as for photos sent in Telegram, are in `GROKBOT_SOLD_SHEET_ROUTINE.md`. |
 | `plate` | The car, letters and digits only. For `new_sale` it is the plate MAD knows; read the CR's own plate too and flag a difference. |
 | `row`, `between`, `replace` | For the events: null / false, follow your rules (the next empty row of the month, never overwrite, never delete). For `message` and `correction`: `row` is the car's row as MAD last copied it (check the plate in E before writing). |
 | `sales_agent`, `date_sold`, `transmission`, `agreed_price`, `buyer_address` | What staff told you in the chat, now from MAD's records (null when MAD does not know it). `date_sold` is `YYYY-MM-DD` (write it as MM/DD/YYYY). `agreed_price` is a number of pesos or null (then use the amount written on the CR/OR, or flag it). `buyer_address` null means: use the buyer's ID. |
@@ -141,6 +141,8 @@ row), and shows the `summary` and the `flags` to the person who uploaded. A fail
 The person sends it again from the same form.
 
 ## Rules that stay the grokbot's
+
+A green row's LIAISON STATUS (AD) is always `COMPLETED`: the bot sets it after every change it makes (`GROKBOT_SOLD_SHEET_ROUTINE.md`, section 3).
 
 Everything in the sheet stays as the grokbot does it today: which row, inserting instead of overwriting, never deleting, the column formats
 (₱x,xxx.00, MM/DD/YYYY), AA–AF untouched, the CHANGELOG, the yellow and green highlights, and leaving hand edits alone.
