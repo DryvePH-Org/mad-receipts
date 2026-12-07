@@ -16,7 +16,7 @@ export const CONSOLIDATED_SHEET_ID = "1WK3BQzn-OgAyyNZc3pko_2tBvLMtsF_xI3Pl5i3oa
 export const BUYING_SHEET_ID = "13JneAqaYx_qxYR44o_cqNl-awAUZSqvymCR-82-YSqU";
 // until DASHBOARD_SELL_SHEET_ID is set to the real MAD CONSOLIDATED (CONSOLIDATED_SHEET_ID, once the Apps Script bridge may open it), the Sell tab keeps reading the old public copy
 export const SELL_SHEET_ID = process.env.DASHBOARD_SELL_SHEET_ID || "10k3ENWKgIi634cl91jPnqrdsNBZLEWrN4uAryyuPgwo";
-export const PASSBOOK_SHEET_ID = process.env.PAYMENTS_SHEET_ID || "1CMJtnSUwIgMD-0sstgGMPArVWGC35k80KsZ-jvAG9pA";
+export const PASSBOOK_SHEET_ID = process.env.PAYMENTS_SHEET_ID || "1vLgX7eBB1KuFHxkGPjo1vjpHn3d53TjHzuCUOf8cNMY";
 /** The SOLD INFORMATION sheet (its SOLD - FOR TRANSFER tab is copied by the button on Sold Information; the sheet grokbot writes it): private. */
 export const SOLD_INFO_SHEET_ID = process.env.SOLD_INFO_SHEET_ID || "1wL7-ZeCPwu_BXRg16nhlODwNKIhDTa7Q5xq1GY5Tyo4";
 /** The MAD PRICE LIST (its INVENTORY 2026 tab is copied by the button on Car Inventory): private, read through the bridge. */
