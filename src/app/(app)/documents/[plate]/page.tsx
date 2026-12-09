@@ -175,7 +175,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   const inNext = linked ? { anchor: stage.next.anchor, title: stage.next.title } : { anchor: "folder", title: "Add the car's documents" };
   // from the OUT checklist itself (the buyer's ID, the deed, the AR): the sale record comes later from the passbook, and is shown as a note, not as a step
   const outToGo = outCheck.missing.length;
-  const outNext = linked && transfers ? (outToGo ? { anchor: "sold-upload", title: `Upload the OUT documents (${outToGo} to go)` } : !approvals.out && approvesOut(user.role) && outFiles.length ? { anchor: "sold-upload", title: "Approve the OUT documents" } : null) : null;
+  const outNext = !linked && canUpload && soldCar ? { anchor: "sold-upload", title: "Upload the OUT documents" } : linked && transfers ? (outToGo ? { anchor: "sold-upload", title: `Upload the OUT documents (${outToGo} to go)` } : !approvals.out && approvesOut(user.role) && outFiles.length ? { anchor: "sold-upload", title: "Approve the OUT documents" } : null) : null;
   const next = canAct ? inNext : canUpload ? outNext : null;
   const who = { editsIn: canAct, editsOut: canUpload, seesSales: !!transfers, editsTransfer: canTransfer };
   const panels: Panel[] = [
@@ -203,7 +203,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
           canMoveToSold={!soldCar && stage.rules.moveToSold.allowed && approvesOut(user.role)} uploadTitle="Upload the OUT documents" uploadDescription="After the sale: the buyer's ID, the deed of sale signed with the buyer and the physical AR. One photo for each paper, in any order: the OUT scanner puts each in its place." uploader={<OutUploader plate={key} />} />
         {movesToSold(user.role) && <SoldCard plate={key} location={data.location} items={soldItems} rule={stage.rules.moveToSold} isAdmin={data.isAdmin} openItems={openItems} />}
         <Card id="out-activity"><CardHeader><CardTitle>Activity on the OUT documents</CardTitle></CardHeader><CardContent><ActivityList entries={outActivity} /></CardContent></Card>
-      </div>) }] : []),
+      </div>) }] : (transfers || canUpload) ? [{ key: "payments" as CarTab, label: "OUT documents", tone: "zinc" as Tone2, node: <NoFolderOut plate={key} canUpload={canUpload} /> }] : []),
     ...(transfers ? [{ key: "sale" as CarTab, label: "Sale and transfer", badge: sale ? STAGE_LABEL[sale.stage].split(" (")[0].split(",")[0].replace("In process at LTO", "In process") : null, tone: (sale?.flags.length ? "amber" : "zinc") as Tone2, node: (
       <div className="space-y-6">
         <HandoffCard isAdmin={data.isAdmin} canEdit={canTransfer} rules={stage.rules} data={handData} />
@@ -256,6 +256,17 @@ function saleOf(list: Transfer[]): Transfer | null { return list.find((t) => t.s
 /** The Documents tab of a car with no single folder in Drive yet: the way to find or make it. */
 function NoFolder({ data, canAct }: { data: CarViewData; canAct: boolean }) {
   return <div className="space-y-4"><Empty>This car has no folder in Drive yet, so there are no papers to check. {canAct ? "Add its documents or link its folder below." : "Documentation adds them."}</Empty><FolderBox data={data} readOnly={!canAct} /></div>;
+}
+
+/** The OUT tab of a car sold before its folder was made: Sales uploads the OUT documents here and the folder is found or made with the first photo. */
+function NoFolderOut({ plate, canUpload }: { plate: string; canUpload: boolean }) {
+  if (!canUpload) return <Empty>This car has no folder in Drive yet, so there are no OUT documents. Documentation adds the car&apos;s folder first.</Empty>;
+  return (
+    <Card id="sold-upload"><CardHeader><CardTitle>Upload the OUT documents</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
+      <p className="text-muted-foreground">This car has no folder in Drive yet. Upload the buyer&apos;s ID, the deed of sale signed with the buyer and the physical AR: the car&apos;s folder is made with the first photo, and the checklist shows here once they are read.</p>
+      <OutUploader plate={plate} />
+    </CardContent></Card>
+  );
 }
 
 const Empty = ({ children }: { children: React.ReactNode }) => <Card><CardContent className="pt-4 text-sm text-muted-foreground">{children}</CardContent></Card>;
@@ -321,13 +332,7 @@ async function RegisterOnly({ plate, role, modules, canAct, canUpload, wanted }:
   const panels: Panel[] = [
     { key: "overview", label: "Overview", node: <Overview buyerPapers={null} data={data} facts={facts} sale={sale} steps={hand ? { ...hand, stage: sale?.stage ?? hand.stage } : sale ? { handedOffAt: null, backAt: null, releasedOn: null, deliveredOn: null, stage: sale.stage } : null} approval={{ at: null, by: null }} payments={seesSales(role) ? { count: archive.length, total: archiveTotal(archive) } : null} canSale={!!transfers} detailsMissing={0} carDescription={[register.values.year_model, register.values.make, register.values.model_variant, register.values.color].filter(Boolean).join(" ") || null} /> },
     { key: "documents", label: "IN documents", node: <NoFolder data={data} canAct={canAct} /> },
-    // a car sold before its folder was made: Sales uploads the OUT documents here and the folder is found or made with the first photo
-    ...(transfers || canUpload ? [{ key: "payments" as CarTab, label: "OUT documents", tone: "zinc" as Tone2, node: canUpload ? (
-      <Card id="sold-upload"><CardHeader><CardTitle>Upload the OUT documents</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
-        <p className="text-muted-foreground">This car has no folder in Drive yet. Upload the buyer&apos;s ID, the deed of sale signed with the buyer and the physical AR: the car&apos;s folder is made with the first photo, and the checklist shows here once they are read.</p>
-        <OutUploader plate={key} />
-      </CardContent></Card>
-    ) : <Empty>This car has no folder in Drive yet, so there are no OUT documents. Documentation adds the car&apos;s folder first.</Empty> }] : []),
+    ...(transfers || canUpload ? [{ key: "payments" as CarTab, label: "OUT documents", tone: "zinc" as Tone2, node: <NoFolderOut plate={key} canUpload={canUpload} /> }] : []),
     ...(transfers ? [{ key: "sale" as CarTab, label: "Sale and transfer", badge: sale ? STAGE_LABEL[sale.stage].split(" (")[0].split(",")[0].replace("In process at LTO", "In process") : null, tone: (sale?.flags.length ? "amber" : "zinc") as Tone2, node: (
       <div className="space-y-6">
         <HandoffCard isAdmin={isAdmin(role)} canEdit={modules.includes("transfer")} rules={rules} data={handData} />
