@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyze, checklist, folderStatus, type FileInput } from "@/lib/docs/analyze";
-import { normName, sameName } from "@/lib/docs/names";
+import { normName, sameBuyer, sameName } from "@/lib/docs/names";
 import { PRIVATE_DOCS, type Detection } from "@/lib/docs/types";
 
 let n = 0;
@@ -353,5 +353,44 @@ describe("the stencil", () => {
     const a = analyze([cr, bad], folder, deal);
     expect(a.files[0].flags.some((x) => /chassis number does not match/.test(x))).toBe(true);
     expect(a.files[1].flags.some((x) => /chassis number does not match/.test(x))).toBe(true);
+  });
+});
+
+describe("the OUT papers of a sale whose record has a short or other name (found on real cars)", () => {
+  const sold = { buyerName: "JAVE MACEDA", hasReceipt: false, linked: true };
+  it("the buyer's full name on the ID and the deed matches a short name with the same surname and first initial", () => {
+    expect(sameBuyer("JAVE MACEDA", "MACEDA, JAN VIKTOR GIMENEZ")).toBe(true);
+    expect(sameBuyer("JAVE MACEDA", "SANTOS, JAN VIKTOR")).toBe(false); // another surname
+    expect(sameBuyer("JAVE MACEDA", "MACEDA, PEDRO")).toBe(false); // another first name
+    const a = analyze([file([det("government_id", { holderName: "MACEDA, JAN VIKTOR GIMENEZ" })]), file([det("deed_of_sale", { buyerName: "JAN VIKTOR G. MACEDA", sellerName: "ARIEL CRUDA ARNALDO" })])], folder, sold);
+    expect(types(a, 0)).toEqual(["buyer_id"]);
+    expect(types(a, 1)).toEqual(["deed_to_buyer"]);
+    expect(a.files.every((f) => f.flags.length === 0)).toBe(true);
+  });
+  it("the buyer named on the physical AR counts as the buyer, even when the sale record names someone else", () => {
+    const a = analyze([
+      file([det("acknowledgement_receipt", { buyerName: "ANDRELLE S. VICARIO" })]),
+      file([det("government_id", { holderName: "VICARIO, ANDRELLE SANTOS" })]),
+      file([det("deed_of_sale", { buyerName: "ANDRELLE S. VICARIO", sellerName: "KRISTEL V. CORNELIO" })]),
+    ], folder, { buyerName: "HAZEL SAN JUAN", hasReceipt: false, linked: true });
+    expect(types(a, 1)).toEqual(["buyer_id"]);
+    expect(types(a, 2)).toEqual(["deed_to_buyer"]);
+  });
+  it("a deed to someone else is still asked about, until a person says what it is", () => {
+    const deed = det("deed_of_sale", { buyerName: "RDC CORPORATION", sellerName: "KEVIN JAMES A. BAILON" });
+    const asked = analyze([file([deed])], folder, { buyerName: "ROSALIE SARMIENTO", hasReceipt: false, linked: true });
+    expect(types(asked, 0)).toEqual(["deed_unmatched"]);
+    expect(asked.files[0].flags.length).toBe(1);
+    const chosen = analyze([file([deed], { manualTypes: ["deed_to_buyer"] })], folder, { buyerName: "ROSALIE SARMIENTO", hasReceipt: false, linked: true });
+    expect(types(chosen, 0)).toEqual(["deed_to_buyer"]);
+    expect(chosen.files[0].flags).toEqual([]);
+  });
+  it("an ID chosen by hand is no longer asked about", () => {
+    const a = analyze([file([det("government_id", { holderName: "SOMEONE ELSE" })], { manualTypes: ["buyer_id"] })], folder, sold);
+    expect(a.files[0].flags).toEqual([]);
+  });
+  it("a problem on an unrecognised part of a photo does not hold the papers up", () => {
+    const a = analyze([file([det("acknowledgement_receipt", { buyerName: "Alyssa Gomez" }), det("other", { defects: ["cut off, partly covered"] })])], folder, sold);
+    expect(a.files[0].flags).toEqual([]);
   });
 });

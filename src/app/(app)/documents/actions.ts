@@ -110,9 +110,13 @@ async function requireFileModule(fileId: string) {
 /** A photo of approved papers (IN, OUT or the papers back from the transfer) is changed only by an Admin; the page locks it too. A late paper can still be added. */
 async function approvedLock(fileId: string, role: Role): Promise<string | null> {
   if (isAdmin(role) || !z.uuid().safeParse(fileId).success) return null;
-  const { data } = await createAdminClient().from("folder_files").select("plate_no, stage").eq("id", fileId).maybeSingle();
+  const { data } = await createAdminClient().from("folder_files").select("plate_no, stage, created_at").eq("id", fileId).maybeSingle();
   if (!data) return null;
-  if (data.stage === "out" || data.stage === "transfer") return (await loadStageApprovals(data.plate_no))[data.stage as "out" | "transfer"] ? "This stage is approved. Ask an Admin to take the approval back first." : null;
+  if (data.stage === "out" || data.stage === "transfer") {
+    const approval = (await loadStageApprovals(data.plate_no))[data.stage as "out" | "transfer"];
+    // a paper added after the approval (the missing AR, say) can still be checked and corrected; the approved ones stay locked
+    return approval && Date.parse(data.created_at) <= Date.parse(approval.at) ? "This stage is approved. Ask an Admin to take the approval back first." : null;
+  }
   return (await inApproved(data.plate_no)) ? "The IN documents are approved. Ask an Admin to take the approval back first." : null;
 }
 /** A photo of the OUT documents, and a person who approves them (Sales): they may remove it even when the stage is approved. */

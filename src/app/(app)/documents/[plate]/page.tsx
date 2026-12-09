@@ -21,6 +21,8 @@ import { isScanning, readerMode } from "@/lib/docs/bot-scan";
 import { deedTag } from "@/lib/docs/notarized";
 import { readingNotes, reviewedOf, rotationOf, detectionsOf, wasEdited } from "@/lib/docs/car";
 import { getCarDetail } from "@/lib/docs/data";
+import { recompute } from "@/lib/docs/service";
+import type { Car } from "@/lib/docs/car";
 import { cleanDetails, missingDetails } from "@/lib/docs/details";
 import { deriveStage } from "@/lib/docs/stage";
 import { stageInputOf } from "@/lib/docs/stage-server";
@@ -80,7 +82,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   // only the tab that is open needs the Docs Bible row (IN documents and Details): the other tabs do not wait for it
   const opening = isTab(wanted) ? wanted : "overview";
   const needsRegister = opening === "documents" || opening === "details";
-  const [detail, flow, settings, botWork, scanning, lastScanRow, approvals, scanningOut, scanningTransfer, orRow, transfers, hand, register, receipts, activity, facts] = await Promise.all([
+  const [found, flow, settings, botWork, scanning, lastScanRow, approvals, scanningOut, scanningTransfer, orRow, transfers, hand, register, receipts, activity, facts] = await Promise.all([
     getCarDetail(plate),
     loadWorkflow(key0).catch(() => ({ workflow: EMPTY_WORKFLOW, details: cleanDetails({}), detailsSaved: false })),
     getSettings(), workForPlate(key0).catch(() => []), isScanning(key0).catch(() => false),
@@ -94,6 +96,8 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
     loadCarActivity(key0).catch(() => [] as ActivityEntry[]),
     loadCarFacts(key0).catch(() => ({ unit: null, repairs: [] } as CarFacts)),
   ]);
+  // the saved types and warnings are brought up to the current rules once (a rule changed since the photos were read): the photo viewer shows the same as the checklist
+  const detail = found && staleReading(found.car) ? await recompute(key0).then(() => getCarDetail(plate)) : found;
   if (!detail) return <RegisterOnly plate={plate} role={user.role} modules={user.modules} canAct={canAct} canUpload={canUpload} wanted={wanted} />;
   const { car, deal } = detail;
   const key = car.folder.plate_no;
@@ -238,6 +242,14 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
 type Tone2 = "amber" | "emerald" | "zinc";
 interface Panel { key: CarTab; label: string; badge?: string | null; tone?: Tone2; node: React.ReactNode }
 
+/** A photo whose saved types or warnings are not what the rules give now. */
+function staleReading(car: Car): boolean {
+  return car.analysis.files.some((r) => {
+    const f = car.files.find((x) => x.id === r.id);
+    return !!f && f.read_status === "done" && JSON.stringify([f.doc_types_source === "manual" ? f.doc_types : r.types, r.flags]) !== JSON.stringify([f.doc_types, f.flags]);
+  });
+}
+
 /** The latest sale of the car that is not cancelled (the page lists them newest first). */
 function saleOf(list: Transfer[]): Transfer | null { return list.find((t) => t.stage !== "cancelled") ?? null; }
 
@@ -309,7 +321,13 @@ async function RegisterOnly({ plate, role, modules, canAct, canUpload, wanted }:
   const panels: Panel[] = [
     { key: "overview", label: "Overview", node: <Overview buyerPapers={null} data={data} facts={facts} sale={sale} steps={hand ? { ...hand, stage: sale?.stage ?? hand.stage } : sale ? { handedOffAt: null, backAt: null, releasedOn: null, deliveredOn: null, stage: sale.stage } : null} approval={{ at: null, by: null }} payments={seesSales(role) ? { count: archive.length, total: archiveTotal(archive) } : null} canSale={!!transfers} detailsMissing={0} carDescription={[register.values.year_model, register.values.make, register.values.model_variant, register.values.color].filter(Boolean).join(" ") || null} /> },
     { key: "documents", label: "IN documents", node: <NoFolder data={data} canAct={canAct} /> },
-    ...(transfers ? [{ key: "payments" as CarTab, label: "OUT documents", tone: "zinc" as Tone2, node: <Empty>This car has no folder in Drive yet, so there are no OUT documents. Documentation adds the car&apos;s folder first.</Empty> }] : []),
+    // a car sold before its folder was made: Sales uploads the OUT documents here and the folder is found or made with the first photo
+    ...(transfers || canUpload ? [{ key: "payments" as CarTab, label: "OUT documents", tone: "zinc" as Tone2, node: canUpload ? (
+      <Card id="sold-upload"><CardHeader><CardTitle>Upload the OUT documents</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
+        <p className="text-muted-foreground">This car has no folder in Drive yet. Upload the buyer&apos;s ID, the deed of sale signed with the buyer and the physical AR: the car&apos;s folder is made with the first photo, and the checklist shows here once they are read.</p>
+        <OutUploader plate={key} />
+      </CardContent></Card>
+    ) : <Empty>This car has no folder in Drive yet, so there are no OUT documents. Documentation adds the car&apos;s folder first.</Empty> }] : []),
     ...(transfers ? [{ key: "sale" as CarTab, label: "Sale and transfer", badge: sale ? STAGE_LABEL[sale.stage].split(" (")[0].split(",")[0].replace("In process at LTO", "In process") : null, tone: (sale?.flags.length ? "amber" : "zinc") as Tone2, node: (
       <div className="space-y-6">
         <HandoffCard isAdmin={isAdmin(role)} canEdit={modules.includes("transfer")} rules={rules} data={handData} />
@@ -322,6 +340,5 @@ async function RegisterOnly({ plate, role, modules, canAct, canUpload, wanted }:
         {data.isAdmin && <RemoveCarCard plate={key} name={data.name} />}
       </div>) },
   ];
-  void canUpload;
-  return <Shell data={data} who={{ editsIn: canAct, editsOut: canUpload, seesSales: !!transfers, editsTransfer: modules.includes("transfer") }} linked={false} busy={false} canSync={canAct} next={canAct ? { anchor: "folder", title: "Add the car's documents" } : null} panels={panels} wanted={wanted} />;
+  return <Shell data={data} who={{ editsIn: canAct, editsOut: canUpload, seesSales: !!transfers, editsTransfer: modules.includes("transfer") }} linked={false} busy={false} canSync={canAct} next={canAct ? { anchor: "folder", title: "Add the car's documents" } : canUpload && facts.unit?.stockState === "Sold" ? { anchor: "sold-upload", title: "Upload the OUT documents" } : null} panels={panels} wanted={wanted} />;
 }

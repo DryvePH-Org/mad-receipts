@@ -1,5 +1,5 @@
 import { editDistance } from "@/lib/rules/words";
-import { looksLikeBank, looksLikeCompany, normName, sameName } from "./names";
+import { looksLikeBank, looksLikeCompany, normName, sameBuyer, sameName } from "./names";
 import { AR_PHOTO_LABEL, CASE_LABELS, DOC_LABELS, EXTRA_DOCS, OPTIONAL_DOCS, REQUIRED_BY_CASE, SOLD_EXTRAS, type CaseType, type Detection, type DocType } from "./types";
 
 /*
@@ -81,21 +81,24 @@ export function analyze(files: FileInput[], folder: FolderContext, deal: DealCon
   const reps = all.filter((d) => d.type === "secretary_certificate").map((d) => d.representativeName).filter(Boolean) as string[];
   const isDealer = (n: string | null | undefined) => { const x = normName(n); return !!x && dealerNames.some((d) => x.includes(normName(d))); };
 
-  // With no AR linked, the buyer is whoever a deed (not to the dealership) names as the buyer.
-  const deedBuyer = all.filter((d) => d.type === "deed_of_sale" && d.buyerName && !isDealer(d.buyerName)).map((d) => d.buyerName!)[0] ?? null;
-  const buyerName = deal.buyerName ?? deedBuyer;
+  // The buyer: the sale's (the AR or the sale record), and whoever the physical AR photographed for this car names (the sale record may carry a short or another name).
+  // A deed to one of them adds its fuller name, so the ID matches it too. With none of these, the buyer is whoever a deed (not to the dealership) names.
+  const deedBuyers = all.filter((d) => d.type === "deed_of_sale" && d.buyerName && !isDealer(d.buyerName)).map((d) => d.buyerName!);
+  const known = [deal.buyerName, ...all.filter((d) => d.type === "acknowledgement_receipt" && d.buyerName && !isDealer(d.buyerName)).map((d) => d.buyerName)].filter((n): n is string => !!n);
+  const isKnownBuyer = (n: string) => known.some((b) => sameBuyer(b, n));
+  const buyers = known.length ? [...known, ...deedBuyers.filter(isKnownBuyer)] : deedBuyers.slice(0, 1);
   const resolveId = (holder: string | null | undefined): DocType => {
     if (!holder) return "id_unmatched";
     if (secretaries.some((n) => sameName(n, holder))) return "secretary_id";
     if (reps.some((n) => sameName(n, holder))) return "representative_id";
     if (owners.some((n) => sameName(n, holder))) return "owner_id";
-    if (buyerName && sameName(buyerName, holder)) return "buyer_id";
+    if (buyers.some((n) => sameBuyer(n, holder))) return "buyer_id";
     return "id_unmatched";
   };
   const resolveDeed = (d: Detection): DocType => {
     if (isDealer(d.buyerName)) return d.deedKind === "closed" ? "deed_closed" : "deed_owner_to_dealer"; // a notarized deed with the dealership named is the closed one, kept private
     if (!d.buyerName) return "deed_owner_to_dealer"; // an open deed: the owner signed it and the buyer's line is blank, as dealers usually receive it
-    if (deal.buyerName ? sameName(deal.buyerName, d.buyerName) : !!d.buyerName) return "deed_to_buyer"; // no AR: any deed to a person is the buyer's
+    if (known.length ? isKnownBuyer(d.buyerName) : true) return "deed_to_buyer"; // no AR and no sale: any deed to a person is the buyer's
     return "deed_unmatched";
   };
   const resolve = (d: Detection): DocType => (d.type === "government_id" ? resolveId(d.holderName) : d.type === "deed_of_sale" ? resolveDeed(d) : d.type);
@@ -107,14 +110,15 @@ export function analyze(files: FileInput[], folder: FolderContext, deal: DealCon
       if (d.confidence < 0.6 && d.type !== "other") flags.push(`Not sure this is a ${labelOf(resolve(d)).toLowerCase()}. Please check.`);
       const t = resolve(d);
       if (d.copy === "photocopy" && ORIGINAL_ONLY.has(d.type)) flags.push(`The ${labelOf(t).toLowerCase()} looks like a photocopy (xerox), not the original.`);
-      if (d.defects?.length) flags.push(`The ${labelOf(t).toLowerCase()} shows a problem: ${d.defects.join(", ")}.`);
+      if (d.defects?.length && d.type !== "other") flags.push(`The ${labelOf(t).toLowerCase()} shows a problem: ${d.defects.join(", ")}.`);
       if (d.plate) { // any paper with a clearly different plate may belong to another car
         const seen = squash(d.plate);
         if (looksLikePlate(seen) && !nearlySame(seen, folder.plate, 1)) flags.push(`The plate on the ${labelOf(t).toLowerCase()} reads ${d.plate}, but this folder is ${folder.plate}.`);
       }
       if (t === "deed_owner_to_dealer" && d.sellerName && owners.length && !owners.some((o) => sameName(o, d.sellerName))) flags.push(`The seller on the deed (${d.sellerName}) is not the registered owner on the CR (${owners[0]}).`);
-      if (t === "id_unmatched" && d.holderName) flags.push(`${d.holderName} is not the owner, the secretary, the representative or the buyer on file. Choose whose ID this is.`);
-      if (t === "deed_unmatched") flags.push("The buyer on this deed is neither the dealership nor the buyer of this deal. Choose what it is.");
+      // a person who chose what the photo is has answered these two
+      if (t === "id_unmatched" && d.holderName && !f.manualTypes) flags.push(`${d.holderName} is not the owner, the secretary, the representative or the buyer on file. Choose whose ID this is.`);
+      if (t === "deed_unmatched" && !f.manualTypes) flags.push("The buyer on this deed is neither the dealership nor the buyer of this deal. Choose what it is.");
     }
     if (f.lookalike) flags.push(`The names or numbers on this photo are exactly the same as on a photo in ${f.lookalike}'s folder. The paper may belong to that car, or the bot may have mixed the photos up. Scan this photo again, or check it yourself.`);
     if (f.readStatus === "failed") flags.push("Could not read this file. Try reading it again, or choose what it is.");

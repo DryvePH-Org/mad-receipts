@@ -60,6 +60,10 @@ export function StagePanel(p: StagePanelProps) {
   const total = p.items.reduce((n, i) => n + i.files.length, 0) + p.loose.length;
   const locked = !!p.approval && !p.isAdmin; // an approved stage is changed by an Admin only
   const readOnly = !p.canEdit || locked;
+  // after the approval a paper that is still missing can be added late (the AR, say), read, and checked: only the photos approved stay locked
+  const addsLate = p.canEdit && locked && (p.items.some((i) => !i.present && !i.optional) || p.pending > 0 || p.failed > 0);
+  const canAdd = p.canEdit && (!locked || addsLate);
+  const lateFile = (f: FileView) => !!p.approval && Date.parse(f.addedAt) > Date.parse(p.approval.at);
   const canRemove = !readOnly || (p.canEdit && p.stage === "out" && p.canApprove); // Sales may still remove a wrong OUT photo after the approval (kept in the history)
   const runNow = (fn: () => Promise<{ ok: boolean; message: string }>) => start(async () => { const r = await fn(); if (r.ok) toast.success(r.message); else toast.error(r.message); router.refresh(); });
   const scan = () => runNow(() => scanStageAction(p.plate, p.stage));
@@ -104,8 +108,8 @@ export function StagePanel(p: StagePanelProps) {
           <span className="text-sm font-normal text-muted-foreground">{unchecked ? "Not final until every photo is read" : `${have} of ${needed} in`}</span>
           {p.approval ? <Pill tone="emerald">Approved</Pill> : <Pill tone="zinc">Not approved yet</Pill>}
           <span className="ml-auto flex flex-wrap gap-2">
-            {p.canEdit && !locked && <Button size="sm" onClick={() => setUploadOpen(true)}><Camera /> Upload documents</Button>}
-            {p.canEdit && !locked && <Button size="sm" disabled={busy || p.scanning || (p.pending === 0 && p.failed === 0)} onClick={scan}>{busy || p.scanning ? <Loader2 className="animate-spin" /> : <ScanText />}{label}</Button>}
+            {canAdd && <Button size="sm" onClick={() => setUploadOpen(true)}><Camera /> Upload documents</Button>}
+            {canAdd && <Button size="sm" disabled={busy || p.scanning || (p.pending === 0 && p.failed === 0)} onClick={scan}>{busy || p.scanning ? <Loader2 className="animate-spin" /> : <ScanText />}{label}</Button>}
           </span>
         </CardTitle>
         <p className="text-sm text-muted-foreground">{p.intro}</p>
@@ -135,13 +139,13 @@ export function StagePanel(p: StagePanelProps) {
         {p.approval && p.isAdmin && <AdminFixButton plate={p.plate} fix={{ kind: "approval" }} label="Withdraw the approval (Admin)" title="Withdraw the approval?" warning="The stage goes back to Not approved, so a mistake can be corrected and approved again." confirmLabel="Yes, withdraw it" run={() => withdrawStageAction(p.plate, p.stage)} />}
         {dialog}
       </CardContent>
-      {p.canEdit && !locked && <ResponsiveDialog open={uploadOpen} onOpenChange={setUploadOpen} size="lg" title={p.uploadTitle} description={p.uploadDescription}>{p.uploader}</ResponsiveDialog>}
+      {canAdd && <ResponsiveDialog open={uploadOpen} onOpenChange={setUploadOpen} size="lg" title={p.uploadTitle} description={p.uploadDescription}>{p.uploader}</ResponsiveDialog>}
       <PaperViewer
         open={open !== null && (selectedItem !== null || selectedFiles.length > 0)} onOpenChange={(o) => !o && setOpen(null)}
         title={selectedItem ? selectedItem.label : selectedFiles[0]?.name ?? ""}
         description={selectedItem ? (selectedItem.present ? "The photo of this paper, what the bot read, and what you can change." : "This paper is not in the list yet.") : "The photo and what the bot read."}
-        files={selectedFiles} busy={busy || p.scanning} readOnly={readOnly} canRemove={canRemove} run={runNow} runNow={runNow} onSetTypes={setTypes}
-        intro={selectedItem && !selectedItem.present && !readOnly ? <p className="text-sm text-muted-foreground">Add a photo of it with the box above, or, if it is in the list under another paper, change that photo from <b>Other photos</b>.</p> : undefined}
+        files={selectedFiles} busy={busy || p.scanning} readOnly={readOnly && !(p.canEdit && selectedFiles.length > 0 && selectedFiles.every(lateFile))} canRemove={canRemove || (p.canEdit && selectedFiles.length > 0 && selectedFiles.every(lateFile))} run={runNow} runNow={runNow} onSetTypes={setTypes}
+        intro={selectedItem && !selectedItem.present && canAdd ? <p className="text-sm text-muted-foreground">Add a photo of it with the box above, or, if it is in the list under another paper, change that photo from <b>Other photos</b>.</p> : undefined}
       />
     </Card>
   );

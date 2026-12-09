@@ -2,7 +2,8 @@ import "server-only";
 import { normalizePlate } from "@/lib/rules/plate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Car } from "./car";
-import { defaultDocsDeps, linkFolder, loadCar, saleOfPlate } from "./service";
+import { defaultDocsDeps, ensureCarFolder, linkFolder, loadCar, saleOfPlate } from "./service";
+import { unitForFolder } from "@/lib/docsbible/unit-lookup";
 
 /** What Sales is asked for: the buyer's ID, the signed deed and the signed AR. */
 export interface SalesView {
@@ -37,6 +38,11 @@ export async function lookupForSales(plateInput: string, opts: { allowNoSale?: b
   let car = await loadCar(plate);
   if (unit && (!car || car.folder.match_status !== "linked" || !car.folder.folder_id)) {
     await linkFolder(unit.plate_display, unit.deal_id, defaultDocsDeps());
+    car = await loadCar(plate);
+  }
+  // a sold car with no folder in Drive yet (sold before its IN documents were added): its folder is found or made now, so Sales is never stuck waiting for it
+  if ((unit || sale) && car?.folder.match_status !== "several" && (!car || car.folder.match_status !== "linked" || !car.folder.folder_id)) {
+    await ensureCarFolder(unit?.plate_display ?? plate, defaultDocsDeps(), unitForFolder); // a Drive error is told to the person who uploads
     car = await loadCar(plate);
   }
   if (!car || car.folder.match_status !== "linked" || !car.folder.folder_id) {

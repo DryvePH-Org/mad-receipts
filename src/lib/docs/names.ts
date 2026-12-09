@@ -34,6 +34,25 @@ export function sameName(a: string | null | undefined, b: string | null | undefi
   return small.length === 1 ? shared === 1 && large.length <= 2 : shared >= Math.min(2, small.length) && shared / small.length >= 0.66;
 }
 
+/**
+ * The buyer of a sale, more forgiving than sameName: the sale record often has a short or nick name ("JAVE MACEDA", "JANE MACEDA")
+ * for the full name on the ID and the deed ("MACEDA, JAN VIKTOR GIMENEZ"). The same surname (4 letters or more) and the same first initial is enough.
+ * Only for the buyer's papers of this car, never to tell an owner or a secretary apart.
+ */
+export function sameBuyer(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (sameName(a, b)) return true;
+  if (!a || !b) return false;
+  const x = significant(a), y = significant(b);
+  for (const w of x) {
+    if (w.length < 4) continue;
+    const v = y.find((u) => u.length >= 4 && close(w, u));
+    if (!v) continue;
+    const restX = x.filter((u) => u !== w), restY = y.filter((u) => u !== v);
+    if (restX.some((p) => restY.some((q) => p[0] === q[0]))) return true;
+  }
+  return false;
+}
+
 const COMPANY = /\b(corp|corporation|inc|incorporated|company|co|trading|enterprises?|ent|bank|finance|financing|lending|leasing|holdings|ltd|llc|cooperative|coop|auto display)\b/;
 export const looksLikeCompany = (name: string | null | undefined) => COMPANY.test(normName(name));
 export const looksLikeBank = (name: string | null | undefined) => /\b(bank|financ\w*|lending|leasing|savings|credit)\b/.test(normName(name));

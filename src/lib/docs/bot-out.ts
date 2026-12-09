@@ -13,7 +13,7 @@ import { autoSoldSheetQuietly } from "@/lib/soldinfo/auto";
 import { docsBotAuth, MAX_AT_ONCE, MAX_PHOTO_BYTES, MAX_PHOTOS, MAX_REQUEST_BYTES, sniffImage, type ImageKind } from "./bot-add";
 import { readerMode, scheduleScan } from "./bot-scan";
 import { IDEMPOTENCY_MS, type Remembered } from "./bot-hannah";
-import { lookupForSales } from "./sales";
+import { lookupForSales, type LookupResult } from "./sales";
 import { docsErrorText, moveToSold, PLATE_INPUT, uploadPhoto } from "./service";
 import { approveStage, loadStageApprovals } from "./stage-approval";
 import { outCheck } from "./stage-checks";
@@ -112,7 +112,7 @@ export const arKey = (v: string) => v.replace(/\D/g, "").replace(/^0+/, "") || v
 export function defaultOutDeps(): OutDeps {
   return {
     findCar: async (plate) => {
-      const r = await lookupForSales(plate, { allowNoSale: true });
+      const r = await lookupForSales(plate, { allowNoSale: true }).catch((e): LookupResult => ({ ok: false, message: docsErrorText(e) })); // the folder is made on the way: a Drive error is told, not thrown
       if (!r.ok) return r;
       const { data } = await db().from("unit_folders").select("folder_name").eq("plate_no", r.view.plate).maybeSingle();
       return { ok: true, plate: r.view.plate, name: (data?.folder_name as string | null) || r.view.plate };
