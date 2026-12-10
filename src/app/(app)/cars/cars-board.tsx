@@ -48,9 +48,8 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
         {tile("Can be sold", summary.sellable, "available or sell as is", () => set({ sellableOnly: !f.sellableOnly, availability: [] }), f.sellableOnly)}
-        {tile("Available", summary.available, "ready to sell", () => only("available"), f.availability.includes("available") && f.availability.length === 1)}
         {tile("Reserved", summary.reserved, "someone has it", () => only("reserved"), f.availability.includes("reserved") && f.availability.length === 1)}
         {tile("For repair", summary.repair, "not ready", () => only("repair"), f.availability.includes("repair") && f.availability.length === 1)}
         {tile("Sell as is", summary.asis, "no repair planned", () => only("asis"), f.availability.includes("asis") && f.availability.length === 1)}
@@ -74,8 +73,9 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
           </div>
         </div>
 
+        {/* no Sold chip: the Sold tile above still shows the sold cars */}
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Status">
-          {(Object.keys(AVAILABILITY_LABEL) as Availability[]).filter((a) => summary.total === 0 || cars.some((c) => c.availability === a)).map((a) => (
+          {(Object.keys(AVAILABILITY_LABEL) as Availability[]).filter((a) => a !== "sold" && (summary.total === 0 || cars.some((c) => c.availability === a))).map((a) => (
             <button key={a} type="button" aria-pressed={f.availability.includes(a)} onClick={() => toggle("availability", a)} className={`rounded-full border px-3 py-1 text-sm ${f.availability.includes(a) ? "border-primary bg-primary/10 font-medium" : "hover:bg-muted"}`}>{AVAILABILITY_LABEL[a]} <span className="text-muted-foreground">{cars.filter((c) => c.availability === a).length}</span></button>
           ))}
         </div>
