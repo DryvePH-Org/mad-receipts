@@ -19,10 +19,19 @@ const rowOf = (r: Record<string, unknown>): Repair => ({
 
 export interface Actor { name: string; userId?: string | null }
 
+/** The repairs Google Sheet follows each save, in the background (the save never waits for Google). */
+const followSheet = () => { void import("./sheet-server").then((m) => m.queueRepairsSheet()).catch(() => undefined); };
+
 /** Every job, newest first. Empty when migration 42 is not applied yet. */
 export async function loadRepairs(plate?: string): Promise<Repair[]> {
+  return loadRepairsOrThrow(plate).catch(() => []);
+}
+
+/** Every job, newest first; a failed read throws (the sheet copy must never take "could not read" for "no jobs"). */
+export async function loadRepairsOrThrow(plate?: string): Promise<Repair[]> {
   const { data, error } = await allRows((from, to) => { const q = docsDb().from("car_repairs").select(COLS); return (plate ? q.eq("plate_no", plate) : q).order("created_at", { ascending: false }).order("id").range(from, to); });
-  return error ? [] : (data ?? []).map(rowOf);
+  if (error) throw new Error(`Could not read the repair jobs: ${error.message}`);
+  return (data ?? []).map(rowOf);
 }
 
 async function event(repairId: string, kind: string, detail: string | null, by: Actor) {
@@ -77,6 +86,7 @@ export async function reportRepairs(input: ReportInput, by: Actor): Promise<{ ok
     ids.push(data.id as string);
     await event(data.id as string, "reported", it.problem, by);
   }
+  followSheet();
   // with an escalation chain set, the first person in line is asked (with Approve / Reject buttons); without one, everyone whose role decides is told
   if ((await loadChain().catch(() => [])).length) { await escalateRepairApprovals().catch((e) => console.warn(`[repair-chain] ${e instanceof Error ? e.message : "unknown"}`)); return { ok: true, ids, plate, found: !!car }; }
   await tell({ category: "repair_waiting", dedupe: `repair:${reportId}`, text: `🔧 Repair report waiting for approval\n${plate}${input.vehicle ? ` · ${input.vehicle}` : ""}\n${items.map((x) => `• ${x.problem}`).join("\n")}\n${appUrl("/repairs")}` });
@@ -99,6 +109,7 @@ export async function decideRepairs(ids: string[], approve: boolean, reason: str
     await event(j.id as string, approve ? "approved" : "rejected", approve ? null : reason.trim(), by);
     plates.add(j.plate_no as string);
   }
+  followSheet();
   if (approve) for (const p of plates) await syncCarRepairState(p);
   await closeAsks(jobs.map((j) => j.id as string), approve, by.name, reason.trim()); // the Telegram asks of this report show who decided
   return { ok: true, changed: jobs.length };
@@ -128,5 +139,6 @@ export async function updateRepair(id: string, u: RepairUpdate, by: Actor): Prom
   if (patch.supplier !== undefined || patch.company !== undefined) await event(id, "edited", [u.supplier && `supplier ${u.supplier}`, u.company && `company ${u.company}`].filter(Boolean).join(", "), by);
   if ("can_display" in patch) await event(id, "display", displayText(u.canDisplay).toLowerCase(), by);
   if (patch.status || "can_display" in patch) await syncCarRepairState(job.plate_no as string);
+  followSheet();
   return { ok: true };
 }

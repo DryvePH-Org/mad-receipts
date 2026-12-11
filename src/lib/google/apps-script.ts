@@ -22,7 +22,7 @@ export function scriptError(message: string, code?: number): Error {
 }
 
 export async function appsScriptCall<T>(action: string, params: Record<string, unknown> = {}): Promise<T> {
-  if (action === "sheets.update" || action === "sheets.append") assertSheetsWritable(); // the freeze: no write to any sheet
+  if (action === "sheets.update" || action === "sheets.append") assertSheetsWritable(typeof params.spreadsheetId === "string" ? params.spreadsheetId : undefined); // the freeze: no write to any sheet
   const url = bridgeUrl();
   const secret = bridgeSecret();
   if (!url || !secret) {

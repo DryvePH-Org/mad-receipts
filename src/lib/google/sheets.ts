@@ -29,7 +29,7 @@ export function createSheetsClient(): SheetsClient {
       return (res.data.values ?? []).map((row) => row.map((cell) => String(cell ?? "")));
     },
     async updateValues(spreadsheetId, range, values) {
-      assertSheetsWritable();
+      assertSheetsWritable(spreadsheetId);
       await api.spreadsheets.values.update({
         spreadsheetId,
         range,
@@ -38,7 +38,7 @@ export function createSheetsClient(): SheetsClient {
       });
     },
     async appendValues(spreadsheetId, range, values) {
-      assertSheetsWritable();
+      assertSheetsWritable(spreadsheetId);
       await api.spreadsheets.values.append({
         spreadsheetId,
         range,
