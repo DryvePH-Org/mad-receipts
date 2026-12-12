@@ -91,6 +91,14 @@ describe("reading the tab", () => {
     expect(filterCars(cars, { ...EMPTY_FILTER, availability: ["sold"] }).map((c) => c.plate)).toEqual(["NBM7701"]);
     expect(filterCars(cars, { ...EMPTY_FILTER, q: "nbm7701" }).map((c) => c.plate)).toEqual(["NBM7701"]);
   });
+  it("filters by the OR: expired, and expiring within 30 days", () => {
+    const dated = cars.map((c, i) => ({ ...c, orExp: ["2026-12-01", "2026-12-20", "2027-06-01", null, "2026-11-01"][i] ?? null }));
+    const plates = (or: ("overdue" | "soon")[]) => filterCars(dated, { ...EMPTY_FILTER, or }, "2026-12-12").map((c) => c.plate);
+    const expect1 = (i: number) => dated[i].availability === "sold" ? [] : [dated[i].plate];
+    expect(plates(["overdue"])).toEqual([...expect1(0), ...expect1(4)]);
+    expect(plates(["soon"])).toEqual(expect1(1));
+    expect(plates(["overdue", "soon"]).sort()).toEqual([...expect1(0), ...expect1(1), ...expect1(4)].sort());
+  });
   it("sorts, with cars that have no price or date last", () => {
     expect(sortCars(cars, "priceLow").map((c) => c.plate)).toEqual(["NBU4875", "ASA9497", "NBM7701", "NKU8411", "IAE5345"]);
     expect(sortCars(cars, "priceHigh").map((c) => c.plate)[0]).toBe("NKU8411");

@@ -6,7 +6,8 @@ import { Pill, type Tone } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { AVAILABILITY_LABEL, EMPTY_FILTER, filterCars, sortCars, spareKeyState, summarize, type Availability, type CarFilter, type CarRow, type SortKey } from "@/lib/cars/model";
+import { orLabel } from "@/lib/docsbible/or-expiry";
+import { AVAILABILITY_LABEL, carOr, EMPTY_FILTER, filterCars, sortCars, spareKeyState, summarize, type Availability, type CarFilter, type CarRow, type SortKey } from "@/lib/cars/model";
 import { editsCars, isRole } from "@/lib/roles";
 import { CarRecord, peso } from "./car-record";
 
@@ -32,7 +33,11 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
   const fuels = useMemo(() => unique(cars, (c) => c.fuel), [cars]);
   // the target price: Sales and the Admins only (the server also leaves it out for Buying, Documentation and Online Marketing)
   const showTarget = isRole(role) && editsCars(role) && cars.some((c) => c.target !== null);
-  const active = f.q || f.availability.length || f.brands.length || f.bodyTypes.length || f.fuels.length || f.priceMin !== null || f.priceMax !== null || f.yearMin !== null || f.yearMax !== null || f.sellableOnly || f.repairOnly || f.spareKey;
+  // the OR renewal: expired, or expiring within 30 days (cars not yet sold; Online Marketing gets no OR dates, so sees no chips)
+  const orOf = useMemo(() => new Map(cars.map((c) => [c.plate, carOr(c)])), [cars]);
+  const orCount = (k: "overdue" | "soon") => cars.filter((c) => c.availability !== "sold" && orOf.get(c.plate)?.state === k).length;
+  const orNote = (c: CarRow) => { const o = orOf.get(c.plate); return o && (o.state === "overdue" || o.state === "soon") && c.availability !== "sold" ? <span className={`block text-xs font-medium ${o.state === "overdue" ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>{orLabel(o)}</span> : null; };
+  const active = f.or.length || f.q || f.availability.length || f.brands.length || f.bodyTypes.length || f.fuels.length || f.priceMin !== null || f.priceMax !== null || f.yearMin !== null || f.yearMax !== null || f.sellableOnly || f.repairOnly || f.spareKey;
 
   const toggle = <K extends "availability" | "brands" | "bodyTypes" | "fuels">(k: K, v: CarFilter[K][number]) => set({ [k]: (f[k] as string[]).includes(v as string) ? (f[k] as string[]).filter((x) => x !== v) : [...(f[k] as string[]), v] } as Partial<CarFilter>);
   const num = (v: string) => (v.trim() === "" || !/^\d+$/.test(v.trim()) ? null : Number(v.trim()));
@@ -78,6 +83,9 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
           {(Object.keys(AVAILABILITY_LABEL) as Availability[]).filter((a) => a !== "sold" && (summary.total === 0 || cars.some((c) => c.availability === a))).map((a) => (
             <button key={a} type="button" aria-pressed={f.availability.includes(a)} onClick={() => toggle("availability", a)} className={`rounded-full border px-3 py-1 text-sm ${f.availability.includes(a) ? "border-primary bg-primary/10 font-medium" : "hover:bg-muted"}`}>{AVAILABILITY_LABEL[a]} <span className="text-muted-foreground">{cars.filter((c) => c.availability === a).length}</span></button>
           ))}
+          {cars.some((c) => c.orExp) && ([["overdue", "OR expired", "border-red-600 bg-red-50 text-red-900 dark:bg-red-500/10 dark:text-red-200"], ["soon", "OR expires within 30 days", "border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"]] as const).map(([k, label, on]) => (
+            <button key={k} type="button" aria-pressed={f.or.includes(k)} onClick={() => set({ or: f.or.includes(k) ? f.or.filter((x) => x !== k) : [...f.or, k] })} className={`rounded-full border px-3 py-1 text-sm ${f.or.includes(k) ? `${on} font-medium` : "hover:bg-muted"}`}>{label} <span className="opacity-70">{orCount(k)}</span></button>
+          ))}
         </div>
 
         {more && (
@@ -108,6 +116,7 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
             <li key={c.plate}>
               <button type="button" onClick={() => setOpen(c)} className="flex h-full w-full flex-col gap-2 rounded-xl p-4 text-left ring-1 ring-foreground/10 transition hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary">
                 <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><p className="truncate font-medium">{title(c)}</p><p className="font-mono text-xs text-muted-foreground">{c.plateDisplay}</p></div><Pill tone={TONE[c.availability]}>{AVAILABILITY_LABEL[c.availability]}</Pill></div>
+                {orNote(c)}
                 <p className="text-xs text-muted-foreground">{[c.color, c.mileage, c.trans, c.fuel].filter(Boolean).join(" · ") || "—"}</p>
                 <div className="mt-auto flex items-end justify-between gap-2">
                   <div><p className="text-lg font-semibold tabular-nums">{c.listed === false ? "Off the list" : peso(c.price)}</p>{c.repriced && c.originalPrice && c.listed !== false && <p className="text-xs text-muted-foreground line-through">{peso(c.originalPrice)}</p>}{showTarget && c.target !== null && c.listed !== false && <p className="text-xs text-muted-foreground">Target {peso(c.target)}</p>}{c.agreedPrice && <p className="text-xs font-medium text-blue-900 dark:text-blue-200">Agreed {c.agreedPrice}</p>}</div>
@@ -136,7 +145,7 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
                   <td className="px-3 py-2 text-muted-foreground">{c.color || "—"}</td>
                   <td className="px-3 py-2 tabular-nums">{c.listed === false ? <span className="text-muted-foreground">Off the list</span> : peso(c.price)}{c.repriced && c.listed !== false && <span className="ml-1 text-xs text-muted-foreground line-through">{peso(c.originalPrice)}</span>}{c.agreedPrice && <span className="block text-xs font-medium text-blue-900 dark:text-blue-200">Agreed {c.agreedPrice}</span>}</td>
                   {showTarget && <td className="px-3 py-2 tabular-nums text-muted-foreground">{c.listed === false || c.target === null ? "—" : peso(c.target)}</td>}
-                  <td className="px-3 py-2"><Pill tone={TONE[c.availability]}>{AVAILABILITY_LABEL[c.availability]}</Pill></td>
+                  <td className="px-3 py-2"><Pill tone={TONE[c.availability]}>{AVAILABILITY_LABEL[c.availability]}</Pill>{orNote(c)}</td>
                   <td className="px-3 py-2">{docs[c.plate] ? <Pill tone={docs[c.plate].tone}>{docs[c.plate].label}</Pill> : <span className="text-muted-foreground">Not started</span>}</td>
                   <td className="px-3 py-2 tabular-nums">{c.daysInStock ?? "—"}</td>
                   <td className="px-3 py-2">{c.repairStatus || "—"}</td>

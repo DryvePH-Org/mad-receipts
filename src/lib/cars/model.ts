@@ -1,4 +1,6 @@
 import { editsCars, seesSales, type Role } from "@/lib/roles";
+import { manilaToday } from "@/lib/dates";
+import { orStatus, type OrState } from "@/lib/docsbible/or-expiry";
 import { parseStatus } from "@/lib/inventory/remarks";
 import { fullYear } from "@/lib/inventory/year";
 import { normalizePlate } from "@/lib/rules/plate";
@@ -164,10 +166,15 @@ export function forRole(car: CarRow, role: Role): CarRow {
 export interface CarFilter {
   q: string; availability: Availability[]; brands: string[]; bodyTypes: string[]; fuels: string[]; trans: string[];
   priceMin: number | null; priceMax: number | null; yearMin: number | null; yearMax: number | null; sellableOnly: boolean; repairOnly: boolean; spareKey: boolean;
+  /** the OR: expired ("overdue") and/or expiring within 30 days ("soon"); empty = any */
+  or: ("overdue" | "soon")[];
 }
-export const EMPTY_FILTER: CarFilter = { q: "", availability: [], brands: [], bodyTypes: [], fuels: [], trans: [], priceMin: null, priceMax: null, yearMin: null, yearMax: null, sellableOnly: false, repairOnly: false, spareKey: false };
+export const EMPTY_FILTER: CarFilter = { q: "", availability: [], brands: [], bodyTypes: [], fuels: [], trans: [], priceMin: null, priceMax: null, yearMin: null, yearMax: null, sellableOnly: false, repairOnly: false, spareKey: false, or: [] };
 
-export function filterCars(cars: CarRow[], f: CarFilter): CarRow[] {
+/** Where the car's OR stands today (expired, expiring within 30 days, fine, or no date). */
+export const carOr = (c: CarRow, today: string = manilaToday()) => orStatus(c.orExp, today);
+
+export function filterCars(cars: CarRow[], f: CarFilter, today: string = manilaToday()): CarRow[] {
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
   return cars.filter((c) => {
     if (words.length) {
@@ -188,6 +195,7 @@ export function filterCars(cars: CarRow[], f: CarFilter): CarRow[] {
     if (f.sellableOnly && !c.sellable) return false;
     if (f.repairOnly && c.availability !== "repair") return false;
     if (f.spareKey && spareKeyState(c.spareKey) !== "yes") return false;
+    if (f.or.length && !(f.or as OrState[]).includes(carOr(c, today).state)) return false;
     return true;
   });
 }
