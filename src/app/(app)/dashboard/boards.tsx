@@ -22,22 +22,27 @@ export interface Filter<T> { id: string; label: string; all: string; options: st
 export interface Column<T> { head: string; cell: (row: T) => ReactNode; right?: boolean }
 
 export interface Detail<T> { title: (row: T) => string; body: (row: T) => ReactNode }
+/** An order the list can be put in besides its own (the first choice in the Sort box is the list as given). */
+export interface Sort<T> { label: string; compare: (a: T, b: T) => number }
 
 /** A list with a search box and filters: a table on a laptop, cards on a phone; a row opens its details. (Also used by Sold information.) */
-export function Board<T>({ rows, search, filters, columns, card, empty, note, extra, detail, initial }: {
-  rows: T[]; search: (row: T) => string; filters: Filter<T>[]; columns: Column<T>[]; card: (row: T) => ReactNode; empty: string; note?: (shown: T[]) => ReactNode; extra?: ReactNode; detail?: Detail<T>; /** the filters picked when the list opens (a person can change them) */ initial?: Record<string, string>;
+export function Board<T>({ rows, search, filters, columns, card, empty, note, extra, detail, initial, sorts, sortLabel }: {
+  rows: T[]; search: (row: T) => string; filters: Filter<T>[]; columns: Column<T>[]; card: (row: T) => ReactNode; empty: string; note?: (shown: T[]) => ReactNode; extra?: ReactNode; detail?: Detail<T>; /** the filters picked when the list opens (a person can change them) */ initial?: Record<string, string>; sorts?: Sort<T>[]; /** what the list's own order is called in the Sort box */ sortLabel?: string;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<T | null>(null);
   const opener = (r: T) => (detail ? { role: "button" as const, tabIndex: 0, onClick: () => setOpen(r), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(r); } }, "aria-label": `Details: ${detail.title(r)}` } : {});
   const [picked, setPicked] = useState<Record<string, string>>(initial ?? {});
+  const [sortBy, setSortBy] = useState(-1);
   const shown = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return rows.filter((r) => {
+    const kept = rows.filter((r) => {
       const hay = search(r).toLowerCase();
       return words.every((w) => hay.includes(w)) && filters.every((f) => !picked[f.id] || f.pick(r).includes(picked[f.id]));
     });
-  }, [rows, q, picked, filters, search]);
+    const order = sorts?.[sortBy];
+    return order ? [...kept].sort(order.compare) : kept;
+  }, [rows, q, picked, filters, search, sorts, sortBy]);
   const active = q.trim() !== "" || Object.values(picked).some(Boolean);
   return (
     <div className="space-y-3">
@@ -49,6 +54,9 @@ export function Board<T>({ rows, search, filters, columns, card, empty, note, ex
             <option value="">{f.all}</option>{f.options.map((o) => <option key={o} value={o}>{o}</option>)}
           </NativeSelect></div>
         ))}
+        {sorts && sorts.length > 0 && <div className="w-full sm:w-56"><NativeSelect aria-label="Sort" value={String(sortBy)} onChange={(e) => setSortBy(Number(e.target.value))}>
+          <option value="-1">{sortLabel ?? "As listed"}</option>{sorts.map((s, i) => <option key={s.label} value={i}>{s.label}</option>)}
+        </NativeSelect></div>}
         {extra}
         {active && <button type="button" className="flex items-center gap-1 text-sm text-muted-foreground underline" onClick={() => { setQ(""); setPicked({}); }}><X className="size-3.5" aria-hidden /> Clear</button>}
       </div>

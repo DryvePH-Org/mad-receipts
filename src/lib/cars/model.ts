@@ -200,7 +200,7 @@ export function filterCars(cars: CarRow[], f: CarFilter, today: string = manilaT
   });
 }
 
-export type SortKey = "newest" | "oldest" | "priceLow" | "priceHigh" | "yearNew" | "brand" | "days";
+export type SortKey = "newest" | "oldest" | "priceLow" | "priceHigh" | "yearNew" | "brand" | "days" | "orOld" | "orNew";
 export function sortCars(cars: CarRow[], by: SortKey): CarRow[] {
   const n = (v: number | null, empty: number) => v ?? empty;
   const cmp: Record<SortKey, (a: CarRow, b: CarRow) => number> = {
@@ -211,6 +211,9 @@ export function sortCars(cars: CarRow[], by: SortKey): CarRow[] {
     yearNew: (a, b) => Number(b.year) - Number(a.year) || a.brand.localeCompare(b.brand),
     brand: (a, b) => a.brand.localeCompare(b.brand) || a.make.localeCompare(b.make),
     days: (a, b) => n(b.daysInStock, -1) - n(a.daysInStock, -1),
+    // by the OR date: the most days expired first, or the latest expiry first; cars with no OR date last
+    orOld: (a, b) => (a.orExp ?? "9999").localeCompare(b.orExp ?? "9999"),
+    orNew: (a, b) => (b.orExp ?? "").localeCompare(a.orExp ?? ""),
   };
   return [...cars].sort(cmp[by] ?? cmp.newest);
 }

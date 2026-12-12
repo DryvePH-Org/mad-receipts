@@ -5,7 +5,7 @@ import { Pill, type Tone } from "@/components/shared/status-badge";
 import type { SoldInfoView } from "@/lib/soldinfo/copy-server";
 import { formatDate, manilaToday } from "@/lib/dates";
 import { orLabel, orStatus } from "@/lib/docsbible/or-expiry";
-import { Board, type Column, type Detail, type Filter } from "../dashboard/boards";
+import { Board, type Column, type Detail, type Filter, type Sort } from "../dashboard/boards";
 import { peso } from "../dashboard/parts";
 
 // The SOLD - FOR TRANSFER tab as MAD copied it: newest first, a search box, filters, and each row opening its details and the car's Sale and transfer tab.
@@ -30,6 +30,9 @@ const filters: Filter<SoldInfoView>[] = [
 
 /** "OR expired 5 days ago" (red) or "OR expires in 12 days" (amber); nothing when the OR is fine or has no date */
 const orNote = (r: SoldInfoView) => { const o = orStatus(r.orExpiry, manilaToday()); return o.state === "overdue" || o.state === "soon" ? <p className={`text-xs font-medium ${o.state === "overdue" ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>{orLabel(o)}</p> : null; };
+/** By the OR date: the most days expired first, or the latest expiry first; rows with no OR date always last. */
+const byOr = (dir: 1 | -1) => (a: SoldInfoView, b: SoldInfoView) => (!a.orExpiry ? (b.orExpiry ? 1 : 0) : !b.orExpiry ? -1 : dir * a.orExpiry.localeCompare(b.orExpiry));
+const sorts: Sort<SoldInfoView>[] = [{ label: "OR: most days expired first", compare: byOr(1) }, { label: "OR: latest expiry first", compare: byOr(-1) }];
 const unit = (r: SoldInfoView) => <div>{r.car || "Unit not written"}<p className={sub}><span className="font-mono">{r.plate || "no plate"}</span>{r.agent ? ` · ${r.agent}` : ""} · row {r.rowNo}</p></div>;
 const columns: Column<SoldInfoView>[] = [
   { head: "Unit", cell: unit },
@@ -67,6 +70,6 @@ export function SoldInfoBoard({ rows }: { rows: SoldInfoView[] }) {
   return (
     <Board rows={rows} search={(r) => `${r.plate} ${r.car} ${r.buyer} ${r.agent} ${r.owner} ${r.chassis} ${r.engine} ${r.liaison} ${r.remarks} ${r.daily} ${r.next}`} filters={withOptions} columns={columns}
       card={(r) => <div className="space-y-2">{unit(r)}<div className="flex flex-wrap items-center gap-2 text-sm"><Pill tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>{r.buyer && <span>{r.buyer}</span>}{r.dateSold && <span className="text-muted-foreground">{formatDate(r.dateSold)}</span>}</div>{orNote(r)}{r.state === "attention" && latest(r) && <p className="text-sm font-medium text-red-700 dark:text-red-300">{latest(r)}</p>}</div>}
-      empty="No rows match." detail={detail} initial={newest ? { month: newest } : undefined} />
+      empty="No rows match." detail={detail} sorts={sorts} sortLabel="Newest row first" initial={newest ? { month: newest } : undefined} />
   );
 }

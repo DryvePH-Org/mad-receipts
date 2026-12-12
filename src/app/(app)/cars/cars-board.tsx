@@ -69,7 +69,7 @@ export function CarsBoard({ cars, role, canEdit, canEditDetails, canOpenDocs, do
             <Input aria-label="Search cars" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Search plate, brand, model, color…" className="pl-9" />
           </div>
           <div className="w-48 shrink-0"><NativeSelect aria-label="Sort" className="w-full" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-            <option value="newest">Newest arrival</option><option value="oldest">Longest in stock</option><option value="priceLow">Price: low to high</option><option value="priceHigh">Price: high to low</option><option value="yearNew">Year: newest</option><option value="brand">Brand A to Z</option><option value="days">Days in stock</option>
+            <option value="newest">Newest arrival</option><option value="oldest">Longest in stock</option><option value="priceLow">Price: low to high</option><option value="priceHigh">Price: high to low</option><option value="yearNew">Year: newest</option><option value="brand">Brand A to Z</option><option value="days">Days in stock</option>{cars.some((c) => c.orExp) && <><option value="orOld">OR: most days expired first</option><option value="orNew">OR: latest expiry first</option></>}
           </NativeSelect></div>
           <Button type="button" variant={more ? "secondary" : "outline"} onClick={() => setMore((m) => !m)} aria-expanded={more}><SlidersHorizontal /> Filters</Button>
           <div className="flex rounded-lg ring-1 ring-foreground/10" role="group" aria-label="View">

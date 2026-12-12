@@ -99,6 +99,12 @@ describe("reading the tab", () => {
     expect(plates(["soon"])).toEqual(expect1(1));
     expect(plates(["overdue", "soon"]).sort()).toEqual([...expect1(0), ...expect1(1), ...expect1(4)].sort());
   });
+  it("sorts by the OR date both ways, with cars that have no OR date last", () => {
+    const dated = cars.map((c, i) => ({ ...c, orExp: ["2026-12-01", "2026-12-20", "2027-06-01", null, "2026-11-01"][i] ?? null }));
+    const order = (by: "orOld" | "orNew") => sortCars(dated, by).map((c) => c.orExp);
+    expect(order("orOld")).toEqual(["2026-11-01", "2026-12-01", "2026-12-20", "2027-06-01", null]);
+    expect(order("orNew")).toEqual(["2027-06-01", "2026-12-20", "2026-12-01", "2026-11-01", null]);
+  });
   it("sorts, with cars that have no price or date last", () => {
     expect(sortCars(cars, "priceLow").map((c) => c.plate)).toEqual(["NBU4875", "ASA9497", "NBM7701", "NKU8411", "IAE5345"]);
     expect(sortCars(cars, "priceHigh").map((c) => c.plate)[0]).toBe("NKU8411");

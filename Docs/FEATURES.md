@@ -195,7 +195,8 @@ Two dashboards, **Buy** and **Sell / Online marketing**, read live from the team
   removed on 30 Nov 2026: Sold information is the list, and the old address opens it.
   The **OR** filter shows the rows whose OR has expired, expires within 30 days, or either; the date is the car record's OR expiry, else the
   sheet's LATEST OR (S) when it reads as a date. Those rows say "OR expired 5 days ago" or "OR expires in 12 days" under the status. The list opens
-  on the newest month: pick Every month to see them all.
+  on the newest month: pick Every month to see them all. The **Sort** box puts the rows by the OR date (most days expired first, or the latest
+  expiry first; rows with no OR date last); Car Inventory's sort has the same two choices.
 - Staff type these sheets by hand, so reading is forgiving: "₱458,000", "Php20,000", "400K", "290+20k", "October 14", "11/03/2026" all work, and a car price typed
   without its K ("460") or with a typo ("1,030M") is read as thousands.
 - Only the Super Admin, and the people given a tab on the Users page, see it. `npm run test:live` reads the real sheets and prints counts.
