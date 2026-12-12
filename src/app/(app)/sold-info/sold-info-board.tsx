@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { Pill, type Tone } from "@/components/shared/status-badge";
 import type { SoldInfoView } from "@/lib/soldinfo/copy-server";
-import { formatDate } from "@/lib/dates";
+import { formatDate, manilaToday } from "@/lib/dates";
+import { orLabel, orStatus } from "@/lib/docsbible/or-expiry";
 import { Board, type Column, type Detail, type Filter } from "../dashboard/boards";
 import { peso } from "../dashboard/parts";
 
@@ -23,15 +24,18 @@ const filters: Filter<SoldInfoView>[] = [
   { id: "month", label: "Month", all: "Every month", options: [], pick: (r) => [r.month ?? "No month"] },
   { id: "state", label: "Status", all: "Every status", options: Object.values(STATE).map((s) => s.label), pick: (r) => [STATE[r.state].label] },
   { id: "agent", label: "Sales agent", all: "Every agent", options: [], pick: (r) => [r.agent || "No agent"] },
+  { id: "or", label: "OR", all: "Any OR", options: ["OR expired", "OR expires within 30 days", "OR expired or expires within 30 days"], pick: (r) => { const s = orStatus(r.orExpiry, manilaToday()).state; return s === "overdue" ? ["OR expired", "OR expired or expires within 30 days"] : s === "soon" ? ["OR expires within 30 days", "OR expired or expires within 30 days"] : []; } },
   { id: "check", label: "To check", all: "Every row", options: ["Something to check"], pick: (r) => (r.problems.length ? ["Something to check"] : []) },
 ];
 
+/** "OR expired 5 days ago" (red) or "OR expires in 12 days" (amber); nothing when the OR is fine or has no date */
+const orNote = (r: SoldInfoView) => { const o = orStatus(r.orExpiry, manilaToday()); return o.state === "overdue" || o.state === "soon" ? <p className={`text-xs font-medium ${o.state === "overdue" ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>{orLabel(o)}</p> : null; };
 const unit = (r: SoldInfoView) => <div>{r.car || "Unit not written"}<p className={sub}><span className="font-mono">{r.plate || "no plate"}</span>{r.agent ? ` · ${r.agent}` : ""} · row {r.rowNo}</p></div>;
 const columns: Column<SoldInfoView>[] = [
   { head: "Unit", cell: unit },
   { head: "Buyer", cell: (r) => <div>{r.buyer || "—"}<p className={sub}>{r.contact || r.buyerAddress || ""}</p></div> },
   { head: "Sold", cell: (r) => <div>{r.dateSold ? formatDate(r.dateSold) : "—"}<p className={sub}>{r.agreedPrice !== null ? peso(r.agreedPrice) : ""}</p></div> },
-  { head: "Status", cell: (r) => <div className="space-y-1"><Pill tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>{r.problems.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{r.problems.length} to check</p>}</div> },
+  { head: "Status", cell: (r) => <div className="space-y-1"><Pill tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>{orNote(r)}{r.problems.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{r.problems.length} to check</p>}</div> },
   { head: "Latest", cell: (r) => <p className={r.state === "attention" ? "max-w-64 text-xs font-medium text-red-700 dark:text-red-300" : "max-w-64 text-xs text-muted-foreground"}>{latest(r) || "—"}</p> },
 ];
 
@@ -46,7 +50,7 @@ const detail: Detail<SoldInfoView> = {
       <div className="space-y-1.5">
         {line("Sales agent", r.agent)}{line("Date sold", r.dateSold ? formatDate(r.dateSold) : null)}{line("Agreed price", r.agreedPrice !== null ? peso(r.agreedPrice) : null)}
         {line("Buyer", r.buyer)}{line("Contact", r.contact)}{line("Buyer address", r.buyerAddress)}
-        {line("CR owner", r.owner)}{line("CR field office", r.crOffice)}{line("OR valid until", r.latestOr)}{line("Chassis", r.chassis)}{line("Engine", r.engine)}
+        {line("CR owner", r.owner)}{line("CR field office", r.crOffice)}{line("OR valid until", r.orExpiry ? `${formatDate(r.orExpiry)} (${orLabel(orStatus(r.orExpiry, manilaToday()))})` : r.latestOr)}{line("Chassis", r.chassis)}{line("Engine", r.engine)}
         {line("Liaison", r.liaison)}{line("Liaison status", r.liaisonStatus)}{line("Need to do", r.needToDo)}{line("Remarks", r.remarks)}{line("Daily remarks", r.daily)}{line("Next procedure", r.next)}
       </div>
       {r.plate && <Link href={`/documents/${r.plate}?tab=sale`} className="inline-block font-medium text-primary underline underline-offset-2">Open the car&apos;s Sale and transfer</Link>}
@@ -62,7 +66,7 @@ export function SoldInfoBoard({ rows }: { rows: SoldInfoView[] }) {
   const newest = rows.filter((r) => r.dateSold).sort((a, b) => b.dateSold!.localeCompare(a.dateSold!))[0]?.month ?? null;
   return (
     <Board rows={rows} search={(r) => `${r.plate} ${r.car} ${r.buyer} ${r.agent} ${r.owner} ${r.chassis} ${r.engine} ${r.liaison} ${r.remarks} ${r.daily} ${r.next}`} filters={withOptions} columns={columns}
-      card={(r) => <div className="space-y-2">{unit(r)}<div className="flex flex-wrap items-center gap-2 text-sm"><Pill tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>{r.buyer && <span>{r.buyer}</span>}{r.dateSold && <span className="text-muted-foreground">{formatDate(r.dateSold)}</span>}</div>{r.state === "attention" && latest(r) && <p className="text-sm font-medium text-red-700 dark:text-red-300">{latest(r)}</p>}</div>}
+      card={(r) => <div className="space-y-2">{unit(r)}<div className="flex flex-wrap items-center gap-2 text-sm"><Pill tone={STATE[r.state].tone}>{STATE[r.state].label}</Pill>{r.buyer && <span>{r.buyer}</span>}{r.dateSold && <span className="text-muted-foreground">{formatDate(r.dateSold)}</span>}</div>{orNote(r)}{r.state === "attention" && latest(r) && <p className="text-sm font-medium text-red-700 dark:text-red-300">{latest(r)}</p>}</div>}
       empty="No rows match." detail={detail} initial={newest ? { month: newest } : undefined} />
   );
 }
