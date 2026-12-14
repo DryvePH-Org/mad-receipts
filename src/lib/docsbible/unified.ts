@@ -65,8 +65,12 @@ export const CHIPS: { key: ChipKey; label: string; stages: StageKey[] }[] = [
   { key: "approved", label: "Approved", stages: ["approved"] }, { key: "sold", label: "In Sold", stages: ["sold"] }, { key: "handoff", label: "With processor", stages: ["handoff"] },
   { key: "none", label: "Not started", stages: ["none"] },
 ];
-export function filterUnified(rows: UnifiedRow[], chip: ChipKey, q: string, onlyAttention: boolean, folder: FolderFilter = "all", orDue = false): UnifiedRow[] {
+/** The OR filter: expired, expiring within 30 days, or either ("due"). */
+export type OrFilter = "all" | "overdue" | "soon" | "due";
+const orMatches = (r: UnifiedRow, or: OrFilter) => or === "all" || (or === "due" ? r.or.state === "overdue" || r.or.state === "soon" : r.or.state === or);
+
+export function filterUnified(rows: UnifiedRow[], chip: ChipKey, q: string, onlyAttention: boolean, folder: FolderFilter = "all", or: OrFilter = "all"): UnifiedRow[] {
   const stages = CHIPS.find((c) => c.key === chip)?.stages ?? [];
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return rows.filter((r) => (chip === "all" || stages.includes(r.stage)) && (folder === "all" || r.folder === folder) && (!orDue || r.or.state === "overdue" || r.or.state === "soon") && (!onlyAttention || r.flagged || r.decisions > 0) && words.every((w) => r.searchText.includes(w)));
+  return rows.filter((r) => (chip === "all" || stages.includes(r.stage)) && (folder === "all" || r.folder === folder) && orMatches(r, or) && (!onlyAttention || r.flagged || r.decisions > 0) && words.every((w) => r.searchText.includes(w)));
 }

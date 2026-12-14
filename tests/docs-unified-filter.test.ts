@@ -30,7 +30,9 @@ describe("the OR due filter", () => {
   it("shows only cars whose OR is overdue or due within 30 days", () => {
     const withOr = (plate: string, state: UnifiedRow["or"]["state"]) => ({ ...row(plate, "available"), or: { state, days: 5 } });
     const list = [withOr("AAA1111", "soon"), withOr("BBB2222", "overdue"), withOr("CCC3333", "ok"), withOr("DDD4444", "unknown")];
-    expect(filterUnified(list, "all", "", false, "all", true).map((r) => r.plate)).toEqual(["AAA1111", "BBB2222"]);
-    expect(filterUnified(list, "all", "", false, "all", false).length).toBe(4);
+    expect(filterUnified(list, "all", "", false, "all", "due").map((r) => r.plate)).toEqual(["AAA1111", "BBB2222"]);
+    expect(filterUnified(list, "all", "", false, "all", "overdue").map((r) => r.plate)).toEqual(["BBB2222"]);
+    expect(filterUnified(list, "all", "", false, "all", "soon").map((r) => r.plate)).toEqual(["AAA1111"]);
+    expect(filterUnified(list, "all", "", false, "all", "all").length).toBe(4);
   });
 });
