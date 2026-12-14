@@ -13,7 +13,7 @@ import { fakeReading, readDocument, ReaderError, type Reading } from "./reader";
 import { DOC_TYPES, type CaseType, type DocType } from "./types";
 import { hasWarning } from "./stage";
 import { manilaToday } from "@/lib/dates";
-import { nextOrExpiry, orFromPapers } from "./or-from-papers";
+import { nextOrExpiry, OR_SOURCES, orFromPapers } from "./or-from-papers";
 
 type Admin = ReturnType<typeof createAdminClient>;
 export interface DocsDeps {
@@ -275,19 +275,21 @@ export async function recompute(plate: string, deps: Pick<DocsDeps, "admin"> = {
 async function syncOrExpiry(admin: Admin, car: Car): Promise<void> {
   const plate = car.folder.plate_no;
   const papers = [...car.files, ...car.archive.filter((f) => f.archive === "transfer")]; // the new OR back from the transfer counts too; payment papers do not
-  const fromPapers = orFromPapers(papers.filter((f) => f.read_status === "done").flatMap((f) => detectionsOf(f.details) ?? []), plate, manilaToday());
-  if (!fromPapers) return;
   const db = admin as unknown as SupabaseClient;
-  const { data: unit } = await db.from("docs_units_current").select("id, or_expiry").eq("plate_no", plate).maybeSingle();
+  const { data: unit } = await db.from("docs_units_current").select("id, or_expiry, year_model").eq("plate_no", plate).maybeSingle();
   if (!unit) return;
+  const model = Number(fullYear(String(unit.year_model ?? "")));
+  const found = orFromPapers(papers.filter((f) => f.read_status === "done").flatMap((f) => detectionsOf(f.details) ?? []), plate, manilaToday(), Number.isInteger(model) && model > 1900 ? model : null);
+  if (!found) return;
+  const fromPapers = found.date;
   const saved = (unit.or_expiry as string | null) ?? null;
   let byScanner = false;
   if (saved && fromPapers < saved.slice(0, 10)) { // only then does it matter who wrote the saved date
     const { data: last } = await db.from("docs_unit_history").select("source").eq("unit_id", unit.id).eq("field", "or_expiry").order("at", { ascending: false }).limit(1).maybeSingle();
-    byScanner = last?.source === "scanner";
+    byScanner = OR_SOURCES.includes(String(last?.source ?? ""));
   }
   const next = nextOrExpiry(saved, fromPapers, byScanner);
-  if (next) await db.from("docs_units").update({ or_expiry: next, last_change_source: "scanner", updated_by: null }).eq("id", unit.id);
+  if (next) await db.from("docs_units").update({ or_expiry: next, last_change_source: found.how, updated_by: null }).eq("id", unit.id);
 }
 
 export interface ReadProgress { read: number; remaining: number; waitSeconds: number | null; error: string | null }

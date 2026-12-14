@@ -55,7 +55,9 @@ describe("the AR: the money received and its date", () => {
     expect(await one({ type: "acknowledgement_receipt", buyer_name: "JUAN DELA CRUZ", amount: "Php 150,000.50", document_date: "2026-11-20" })).toMatchObject({ amount: 150000.5, documentDate: "2026-11-20", buyerName: "JUAN DELA CRUZ" });
     expect(await one({ type: "acknowledgement_receipt", amount: 50000, document_date: "11/20/2026" })).toMatchObject({ amount: 50000, documentDate: null });
     expect(await one({ type: "acknowledgement_receipt", amount: "lots" })).toMatchObject({ amount: null });
-    expect(await one({ type: "official_receipt", amount: 5000, document_date: "2026-11-20" })).toMatchObject({ amount: null, documentDate: null });
+    // an official receipt keeps its payment date (the OR date is worked out from it and the plate when no valid-until is printed), never an amount
+    expect(await one({ type: "official_receipt", amount: 5000, document_date: "2026-11-20" })).toMatchObject({ amount: null, documentDate: "2026-11-20" });
+    expect(await one({ type: "deed_of_sale", document_date: "2026-11-20" })).toMatchObject({ documentDate: null });
   });
 });
 

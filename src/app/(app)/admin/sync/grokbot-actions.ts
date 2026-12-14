@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireSuper, requireModule } from "@/lib/auth";
 import { isDocStage, startBotScan } from "@/lib/docs/bot-scan";
+import { rereadUndatedOrs } from "@/lib/docs/or-reread";
 import { BOTS, GrokbotError, grokbotMissing, sendJob, type BotName } from "@/lib/grokbot/client";
 import { BOT_NAME } from "@/lib/grokbot/labels";
 import { defaultGrokbotDeps } from "@/lib/grokbot/store";
@@ -51,4 +52,14 @@ export async function retryScanAction(formData: FormData): Promise<void> {
   await createAdminClient().from("folder_files").update({ read_status: "pending", read_error: null }).eq("plate_no", plate).eq("stage", stage).eq("read_status", "failed");
   await startBotScan(plate, undefined, undefined, stage).catch(() => undefined);
   revalidatePath("/admin/sync");
+}
+
+/** Once, after the scanner's routine 5.6 is pasted: the OR photos of the cars in stock with no date read are scanned again. Super Admin. */
+export async function rereadUndatedOrsAction(): Promise<GrokbotTest> {
+  await requireSuper();
+  await requireModule("sync");
+  if (grokbotMissing().length) return { ok: false, message: "The scanner is not set up on this server." };
+  const r = await rereadUndatedOrs();
+  revalidatePath("/admin/sync");
+  return { ok: true, message: r.photos ? `${r.photos} OR ${r.photos === 1 ? "photo" : "photos"} of ${r.cars} ${r.cars === 1 ? "car" : "cars"} in stock sent to the scanner again. The OR dates follow as each one is read.` : "No OR photo of a car in stock is waiting for a date." };
 }

@@ -88,7 +88,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
     getSettings(), workForPlate(key0).catch(() => []), isScanning(key0).catch(() => false),
     admin.from("grokbot_jobs").select("status, created_at, completed_at, request, error").eq("plate_no", key0).eq("action", "docs_scan").in("status", ["done", "failed"]).order("created_at", { ascending: false }).limit(1).maybeSingle().then((r) => r.data, () => null),
     loadStageApprovals(key0).catch(() => ({ out: null, transfer: null })), isScanning(key0, admin, undefined, "out").catch(() => false), isScanning(key0, admin, undefined, "transfer").catch(() => false),
-    docsDb().from("docs_units_current").select("or_expiry").eq("plate_no", key0).maybeSingle(),
+    docsDb().from("docs_units_current").select("id, or_expiry").eq("plate_no", key0).maybeSingle(),
     seesSales(user.role) ? loadTransfers(key0) : Promise.resolve(null),
     handoffOf(key0).catch(() => null), // the steps of the transfer are kept on the car's sale record
     needsRegister ? loadRegisterRow(key0).catch(() => null) : Promise.resolve(null),
@@ -104,6 +104,8 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
   const linked = car.folder.match_status === "linked" && !!car.folder.folder_id;
   const stage = deriveStage(stageInputOf(car, flow.workflow, settings, scanning));
   const orDate = orRow.data?.or_expiry ? String(orRow.data.or_expiry).slice(0, 10) : null;
+  // a date worked out from the plate's renewal schedule (no valid-until printed on the OR) says so
+  const orHow = orDate && orRow.data?.id ? (await docsDb().from("docs_unit_history").select("source").eq("unit_id", orRow.data.id).eq("field", "or_expiry").order("at", { ascending: false }).limit(1).maybeSingle()).data?.source : null;
 
   // each tab shows its own history: the IN documents (and the car as a whole), the OUT documents, the transfer
   const inActivity = activity.filter((a) => a.area === "in" || a.area === null), outActivity = activity.filter((a) => a.area === "out"), transferActivity = activity.filter((a) => a.area === "transfer");
@@ -131,7 +133,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/documents
     deal: deal ? { id: deal.id, dealNo: deal.dealNo, buyerName: deal.buyerName, hasReceipt: deal.hasReceipt } : null,
     items,
     files: car.files.filter((f) => seesPrivate || !isPrivate(f.doc_types)).map(fileView),
-    botMode: readerMode() === "grokbot", scanning, orExpiry: orDate, orState: orStatus(orDate, manilaToday()),
+    botMode: readerMode() === "grokbot", scanning, orExpiry: orDate, orFromSchedule: orHow === "plate schedule", orState: orStatus(orDate, manilaToday()),
     lastScan: lastScanRow ? { at: lastScanRow.completed_at ?? lastScanRow.created_at, seconds: lastScanRow.completed_at ? Math.round((Date.parse(lastScanRow.completed_at) - Date.parse(lastScanRow.created_at)) / 1000) : null, photos: Array.isArray((lastScanRow.request as { files?: unknown[] } | null)?.files) ? ((lastScanRow.request as { files: unknown[] }).files.length) : 0, ok: lastScanRow.status === "done", error: lastScanRow.error } : null,
     botWork: botWork.map((w) => ({ label: workLabel(w.action, w.status, w.position), waiting: w.status === "queued" })),
     scanned: !!car.folder.scanned_at, pending: car.pending, failed: car.files.filter((f) => f.read_status === "failed").length, statusLabel: car.status.label, statusKey: car.status.key,
@@ -322,7 +324,7 @@ async function RegisterOnly({ plate, role, modules, canAct, canUpload, wanted }:
   const recipient = settings.print.transmittalReceiver || "the receiver";
   const data: CarViewData = {
     plate: key, plateDisplay: register.values.plate_display ?? key, name: [register.values.year_model, register.values.make, register.values.model_variant].filter(Boolean).join(" ") || key, location: "available", match: "none", folderUrl: null, candidates: [],
-    caseType: "clean", suggestedCase: "clean", caseReason: "", caseSource: "auto", deal: null, items: [], files: [], botMode: false, scanning: false, lastScan: null, botWork: [], orExpiry: null, orState: { state: "unknown", days: null }, scanned: false, pending: 0, failed: 0, statusLabel: "No folder", statusKey: "unlinked", isAdmin: isAdmin(role), dealLinks: modules.includes("deals"),
+    caseType: "clean", suggestedCase: "clean", caseReason: "", caseSource: "auto", deal: null, items: [], files: [], botMode: false, scanning: false, lastScan: null, botWork: [], orExpiry: null, orFromSchedule: false, orState: { state: "unknown", days: null }, scanned: false, pending: 0, failed: 0, statusLabel: "No folder", statusKey: "unlinked", isAdmin: isAdmin(role), dealLinks: modules.includes("deals"),
   };
   const sale = transfers ? saleOf(transfers.transfers) : null;
   const archive: ArchiveFile[] = [];
