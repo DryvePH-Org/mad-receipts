@@ -27,14 +27,14 @@ export function scheduleDay(plate: string, year: number): string | null {
 
 /**
  * The OR's expiry worked out from the day it was paid: the renewal deadline nearest that day (an early or a late payment is for that deadline),
- * one year on; three years on for a car's first registration (paid in or before its model year). null when the plate has no schedule.
+ * one year on; three years on for a car's first registration (`firstRegistration`: the big registration OR, paid in or before its model year). null when the plate has no schedule.
  */
-export function expiryFromSchedule(plate: string, paidOn: string, modelYear: number | null): string | null {
+export function expiryFromSchedule(plate: string, paidOn: string, modelYear: number | null, firstRegistration = true): string | null {
   const y = Number(paidOn.slice(0, 4));
   const days = (d: string) => Math.abs(Date.parse(d) - Date.parse(paidOn));
   const near = [y - 1, y, y + 1].map((yy) => scheduleDay(plate, yy)).filter((d): d is string => !!d).sort((a, b) => days(a) - days(b))[0];
   if (!near) return null;
-  const add = modelYear !== null && y <= modelYear ? 3 : 1;
+  const add = firstRegistration && modelYear !== null && y <= modelYear ? 3 : 1;
   const ny = Number(near.slice(0, 4)) + add;
   return scheduleDay(plate, ny);
 }
@@ -51,7 +51,8 @@ export function orFromPapers(detections: Pick<Detection, "type" | "plate" | "val
   const printed = ors.map((d) => d.validUntil).filter(ok).sort().at(-1) ?? null;
   const worked = ors
     .filter((d) => !d.validUntil && (d.orKind === "registration" || d.orKind === "last") && ok(d.documentDate))
-    .map((d) => expiryFromSchedule(plate, d.documentDate as string, modelYear)).filter(ok).sort().at(-1) ?? null;
+    .map((d) => expiryFromSchedule(plate, d.documentDate as string, modelYear, d.orKind === "registration")) // a renewal slip is never a first registration
+    .filter(ok).sort().at(-1) ?? null;
   if (worked && (!printed || worked > printed)) return { date: worked, how: "plate schedule" };
   return printed ? { date: printed, how: "scanner" } : null;
 }

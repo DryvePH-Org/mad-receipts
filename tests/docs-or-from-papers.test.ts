@@ -34,6 +34,10 @@ describe("the car's OR expiry from its scanned papers", () => {
     expect(expiryFromSchedule("NBR9511", "2025-12-10", null)).toBe("2027-01-07"); // early, for the January 2026 deadline
     expect(expiryFromSchedule("NBR9511", "2026-04-20", null)).toBe("2027-01-07"); // late, still for January 2026
     expect(expiryFromSchedule("NBR9511", "2024-05-02", 2024)).toBe("2027-01-07"); // a new 2024 car: three years
+    expect(expiryFromSchedule("NBR9511", "2024-05-02", 2024, false)).toBe("2025-01-07"); // a renewal slip: one year
+    // as on NHD3140 (a 2023 car, registration OR paid 27 Jan 2023, October by the 14th) and NEX7448 (2021, paid 26 May 2021, August by the 14th)
+    expect(expiryFromSchedule("NHD3140", "2023-01-27", 2023)).toBe("2025-10-14");
+    expect(expiryFromSchedule("NEX7448", "2021-05-26", 2021)).toBe("2024-08-14");
   });
   it("uses the schedule only for a registration OR with a payment date and no printed date, and only when it is later", () => {
     expect(orFromPapers([or(null, "NBR9511", "2026-01-05", "last")], "NBR9511", "2026-12-14")).toEqual({ date: "2027-01-07", how: "plate schedule" });
