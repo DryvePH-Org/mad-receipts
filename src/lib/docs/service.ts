@@ -12,6 +12,8 @@ import type { InventoryUnit } from "@/lib/inventory/types";
 import { fakeReading, readDocument, ReaderError, type Reading } from "./reader";
 import { DOC_TYPES, type CaseType, type DocType } from "./types";
 import { hasWarning } from "./stage";
+import { manilaToday } from "@/lib/dates";
+import { nextOrExpiry, orFromPapers } from "./or-from-papers";
 
 type Admin = ReturnType<typeof createAdminClient>;
 export interface DocsDeps {
@@ -265,7 +267,27 @@ export async function recompute(plate: string, deps: Pick<DocsDeps, "admin"> = {
   if (car.folder.case_source === "auto" && car.files.some((f) => f.read_status === "done") && car.folder.case_type !== car.suggestedCase) {
     await deps.admin.from("unit_folders").update({ case_type: car.suggestedCase }).eq("plate_no", car.folder.plate_no);
   }
+  await syncOrExpiry(deps.admin, car).catch(() => undefined); // the car's papers are not held up by it
   return loadCar(plate, deps);
+}
+
+/** The OR's "valid until" read on the car's official receipts becomes the car's OR expiry (Car documents, Car Inventory, the OR reminders). Rules: `nextOrExpiry`. */
+async function syncOrExpiry(admin: Admin, car: Car): Promise<void> {
+  const plate = car.folder.plate_no;
+  const papers = [...car.files, ...car.archive.filter((f) => f.archive === "transfer")]; // the new OR back from the transfer counts too; payment papers do not
+  const fromPapers = orFromPapers(papers.filter((f) => f.read_status === "done").flatMap((f) => detectionsOf(f.details) ?? []), plate, manilaToday());
+  if (!fromPapers) return;
+  const db = admin as unknown as SupabaseClient;
+  const { data: unit } = await db.from("docs_units_current").select("id, or_expiry").eq("plate_no", plate).maybeSingle();
+  if (!unit) return;
+  const saved = (unit.or_expiry as string | null) ?? null;
+  let byScanner = false;
+  if (saved && fromPapers < saved.slice(0, 10)) { // only then does it matter who wrote the saved date
+    const { data: last } = await db.from("docs_unit_history").select("source").eq("unit_id", unit.id).eq("field", "or_expiry").order("at", { ascending: false }).limit(1).maybeSingle();
+    byScanner = last?.source === "scanner";
+  }
+  const next = nextOrExpiry(saved, fromPapers, byScanner);
+  if (next) await db.from("docs_units").update({ or_expiry: next, last_change_source: "scanner", updated_by: null }).eq("id", unit.id);
 }
 
 export interface ReadProgress { read: number; remaining: number; waitSeconds: number | null; error: string | null }
