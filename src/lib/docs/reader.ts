@@ -32,14 +32,20 @@ const doc = z.object({
   owner_name: text, holder_name: text, seller_name: text, buyer_name: text, secretary_name: text, representative_name: text, id_type: text,
 });
 const rotation = z.preprocess((v) => { const n = Number(v); return [0, 90, 180, 270].includes(n) ? n : 0; }, z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)])).default(0);
-const Reply = z.object({ rotation, legible: z.boolean().catch(true), documents: z.preprocess((v) => (Array.isArray(v) ? v.slice(0, 4) : []), z.array(doc)).default([]), notes: text });
+/**
+ * Where the top of the writing points in the picture as it is. A picture model says this far more reliably than "how many degrees clockwise"
+ * (it mixed up the two sideways turns and often answered 0 for an upside-down page), so MAD works the turn out itself.
+ */
+const TOP_TO_TURN = { up: 0, right: 270, down: 180, left: 90 } as const;
+const top = z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : null), z.enum(["up", "right", "down", "left"]).nullable()).catch(null).default(null);
+const Reply = z.object({ top, rotation, legible: z.boolean().catch(true), documents: z.preprocess((v) => (Array.isArray(v) ? v.slice(0, 4) : []), z.array(doc)).default([]), notes: text });
 
 export const readerPrompt = () => `You look at one photo (or one scanned page) from the document folder of a car sold in the Philippines, and say which documents it shows.
 
 Return ONLY a JSON object:
 {
   "legible": true,
-  "rotation": 0,
+  "top": "up",
   "documents": [
     { "type": "...", "confidence": 0.0-1.0, "copy": "original", "defects": [], "document_number": null, "plate": null, "motor_no": null, "chassis_no": null,
       "owner_name": null, "holder_name": null, "seller_name": null, "buyer_name": null, "secretary_name": null, "representative_name": null, "id_type": null, "valid_until": null, "lender_name": null, "or_kind": null, "deed_kind": null, "notarized": null, "amount": null, "document_date": null }
@@ -70,7 +76,7 @@ Return ONLY a JSON object:
 Rules:
 - One photo can show MORE THAN ONE document (an LTO official receipt and the certificate of registration are often photographed together on one sheet, one above the other): list each one separately. Documents can be rotated or at an angle: still read them.
 - The photo may be sideways or upside down (the picture is not turned for you): turn it in your head and read it the right way up. Read every character slowly; a number you cannot read in full is null, never a shortened or guessed one.
-- "rotation": how many degrees clockwise the picture must be turned so the writing reads upright: 0, 90, 180 or 270. 0 when it is already upright.
+- "top": look at the picture exactly as it is, without turning it, and say where the TOP of the main writing points: "up" when the writing reads normally, "down" when the letters are upside down, "right" when the lines of text run from top to bottom (the tops of the letters face the right edge of the picture), "left" when they run from bottom to top (the tops of the letters face the left edge). Decide from the big printed title and the printed lines (for example "LAND TRANSPORTATION OFFICE", "CERTIFICATE OF REGISTRATION", "DEED OF ABSOLUTE SALE"), not from a stamp, a signature or handwriting in a margin. Check it twice: an upside-down page is "down", never "up".
 - "copy": "original" for the paper itself (colour, security pattern, real signatures and stamps, the paper is photographed), "photocopy" for a xerox or black-and-white copy or a screenshot or print of a scan. null if you cannot tell.
 - "defects": a short list (at most 5) of real problems you can SEE on this document: "torn", "cut off", "blurry", "glare", "stained", "folded", "missing signature", "missing stamp", "altered or written over", "partly covered". Empty list when it looks fine. Do not invent any.
 - Fill a detail only if you can read it with confidence. NEVER guess or invent. Otherwise null.
@@ -126,7 +132,7 @@ export function readingFromReply(raw: unknown): Reading | null {
   const r = parsed.data;
   return {
     legible: r.legible,
-    rotation: r.rotation,
+    rotation: r.top ? TOP_TO_TURN[r.top] : r.rotation, // an answer from before "top" (the grokbot until its routine is pasted again) still gives the turn
     notes: r.notes,
     detections: mergeRepeats(r.documents.map((d) => ({
       type: d.type, confidence: d.confidence, documentNumber: d.document_number, plate: cleanPlate(d.plate), motorNo: d.motor_no, chassisNo: d.chassis_no,

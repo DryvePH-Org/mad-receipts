@@ -68,6 +68,17 @@ describe("rotation, copy and defects", () => {
     expect(r.detections[0]).toMatchObject({ copy: "photocopy", defects: ["torn", "cut off"] });
     expect(r.detections[1].copy).toBeNull();
   });
+  it("the turn comes from where the top of the writing points", async () => {
+    const turn = async (top: unknown) => (await readDocument(image, async () => JSON.stringify({ legible: true, top, rotation: 0, documents: [] }))).rotation;
+    expect(await turn("up")).toBe(0);
+    expect(await turn("Down")).toBe(180); // upside down: turned half way round
+    expect(await turn("right")).toBe(270); // the lines run top to bottom: turned a quarter to the left
+    expect(await turn("left")).toBe(90);
+    expect(await turn("sideways")).toBe(0); // an odd answer falls back to the old "rotation"
+  });
+  it("an answer with only the old rotation still turns the photo", async () => {
+    expect((await readDocument(image, async () => '{"legible":true,"rotation":180,"documents":[]}')).rotation).toBe(180);
+  });
   it("a missing or odd rotation means upright", async () => {
     expect((await readDocument(image, async () => '{"legible":true,"rotation":45,"documents":[]}')).rotation).toBe(0);
   });

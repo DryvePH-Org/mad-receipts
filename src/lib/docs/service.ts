@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 import { GroqError } from "@/lib/voice/groq";
-import { buildCar, detectionsOf, toInput, type Car, type FileRow, type FolderRow } from "./car";
+import { buildCar, detectionsOf, rotationOf, toInput, type Car, type FileRow, type FolderRow } from "./car";
 import { docsBridge, plateOfFolderName, type DocsBridge, type DriveFolder, type Root } from "./bridge";
 import { fullYear } from "@/lib/inventory/year";
 import type { InventoryUnit } from "@/lib/inventory/types";
@@ -330,9 +330,12 @@ export async function readPending(plate: string, limit = 2, deps: DocsDeps = def
 export async function saveReading(admin: Admin, file: Pick<FileRow, "id">, reading: Reading) {
   const status = reading.legible ? "done" : "unreadable";
   const best = reading.detections.length ? Math.min(...reading.detections.map((d) => d.confidence)) : null;
+  // a person who turned the photo upright knows better than the bot: their turn stays through a new scan
+  const { data: was } = await admin.from("folder_files").select("details").eq("id", file.id).maybeSingle();
+  const turned = was?.details && typeof was.details === "object" && !Array.isArray(was.details) && (was.details as Record<string, Json>).turned === true;
   const { error } = await admin.from("folder_files").update({
     read_status: status, read_error: null, read_at: new Date().toISOString(), confidence: best,
-    details: { detections: reading.detections, notes: reading.notes, rotation: reading.rotation } as unknown as Json,
+    details: { detections: reading.detections, notes: reading.notes, ...(turned ? { rotation: rotationOf(was!.details), turned: true } : { rotation: reading.rotation }) } as unknown as Json,
   }).eq("id", file.id);
   if (error) throw new Error(`Could not save the reading: ${error.message}`);
 }
@@ -402,6 +405,15 @@ export async function editReading(fileId: string, index: number, patch: ReadingP
   await log(deps.admin, actor, "docs.edit_reading", file.plate_no, { file: file.filename, index, fields: Object.keys(patch), area: file.stage });
 }
 
+/** A person turns the photo upright when the bot guessed the turn wrong. Only how MAD shows it changes (Drive is never changed); a new scan keeps it. */
+export async function turnFile(fileId: string, rotation: 0 | 90 | 180 | 270, actor: string, deps: DocsDeps = defaultDocsDeps()): Promise<void> {
+  const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, details, stage").eq("id", fileId).single();
+  if (!file) throw new Error("File not found.");
+  const details = (file.details && typeof file.details === "object" && !Array.isArray(file.details) ? file.details : {}) as Record<string, unknown>;
+  await deps.admin.from("folder_files").update({ details: { ...details, rotation, turned: true } as unknown as Json }).eq("id", fileId);
+  await log(deps.admin, actor, "docs.turn_file", file.plate_no, { file: file.filename, rotation, area: file.stage });
+}
+
 /** "Checked, this is fine": the warning is not raised again for this file (until the photo is scanned again). */
 export async function reviewFlag(fileId: string, flag: string, accept: boolean, actor: string, deps: DocsDeps = defaultDocsDeps()): Promise<void> {
   const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, details, flags, stage").eq("id", fileId).single();
@@ -417,9 +429,10 @@ export async function reviewFlag(fileId: string, flag: string, accept: boolean, 
 
 /** Puts one photo back to "not read yet" so the next scan reads it again (a person's corrections on it are dropped). */
 export async function resetFile(fileId: string, actor: string, deps: DocsDeps = defaultDocsDeps()): Promise<string> {
-  const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, stage").eq("id", fileId).single();
+  const { data: file } = await deps.admin.from("folder_files").select("plate_no, filename, stage, details").eq("id", fileId).single();
   if (!file) throw new Error("File not found.");
-  await deps.admin.from("folder_files").update({ read_status: "pending", read_error: null, details: {}, confidence: null, doc_types_source: "auto" }).eq("id", fileId);
+  const turned = !!file.details && typeof file.details === "object" && !Array.isArray(file.details) && (file.details as Record<string, Json>).turned === true; // the photo stays the way a person turned it
+  await deps.admin.from("folder_files").update({ read_status: "pending", read_error: null, details: turned ? { rotation: rotationOf(file.details), turned: true } : {}, confidence: null, doc_types_source: "auto" }).eq("id", fileId);
   await recompute(file.plate_no, deps);
   await log(deps.admin, actor, "docs.reset_file", file.plate_no, { file: file.filename, area: file.stage });
   return file.plate_no;

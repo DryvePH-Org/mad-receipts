@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, CircleAlert, Download, ExternalLink, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, Download, ExternalLink, RotateCw, Trash2 } from "lucide-react";
 import { ImageStage } from "@/components/shared/image-viewer";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { notarizedOf } from "@/lib/docs/notarized";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { CHOOSABLE, DOC_LABELS, type Detection, type DocType } from "@/lib/docs/types";
-import { editReadingAction, removeFileAction, rescanFileAction, reviewFlagAction } from "../actions";
+import { editReadingAction, removeFileAction, rescanFileAction, reviewFlagAction, turnFileAction } from "../actions";
 import type { FileView } from "./types";
 
 type Done = { ok: boolean; message: string };
@@ -48,6 +48,10 @@ export function PaperViewer({ open, onOpenChange, title, description, files, int
   const [activeId, setActiveId] = useState<string | null>(null);
   const index = Math.max(0, files.findIndex((f) => f.id === activeId));
   const active = files[index] ?? null;
+  // a turn shows at once, before the page has the saved one
+  const [turns, setTurns] = useState<Record<string, number>>({});
+  const turnOf = (f: FileView) => turns[f.id] ?? f.rotation;
+  const turn = (f: FileView) => { const next = (turnOf(f) + 90) % 360; setTurns((t) => ({ ...t, [f.id]: next })); runNow(() => turnFileAction(f.id, next)); };
   const go = (step: number) => { if (files.length > 1) setActiveId(files[(index + step + files.length) % files.length].id); };
 
   // the arrow keys move between the photos of this paper (not while someone is typing)
@@ -69,7 +73,7 @@ export function PaperViewer({ open, onOpenChange, title, description, files, int
         <section aria-label="Preview" className="flex flex-col gap-2 p-3 lg:min-h-0 lg:flex-1 lg:p-4">
           {active && active.readStatus !== "pending" ? (
             <>
-              <div className="h-[44dvh] lg:h-auto lg:min-h-0 lg:flex-1"><ImageStage key={active.id} src={`/api/docs/file/${active.id}`} name={active.name} rotation={active.rotation} fill /></div>
+              <div className="h-[44dvh] lg:h-auto lg:min-h-0 lg:flex-1"><ImageStage key={active.id} src={`/api/docs/file/${active.id}`} name={active.name} rotation={turnOf(active)} fill /></div>
               {files.length > 1 && (
                 <div className="flex items-center gap-2" role="group" aria-label="Photos of this paper">
                   <Button type="button" size="icon-sm" variant="outline" aria-label="Previous photo" onClick={() => go(-1)}><ChevronLeft /></Button>
@@ -78,7 +82,7 @@ export function PaperViewer({ open, onOpenChange, title, description, files, int
                       <li key={f.id}>
                         <button type="button" onClick={() => setActiveId(f.id)} aria-label={`Show ${f.name}`} aria-current={f.id === active.id} className={`grid size-14 place-items-center overflow-hidden rounded-md border bg-muted ${f.id === active.id ? "ring-2 ring-primary" : "opacity-80 hover:opacity-100"}`}>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={`/api/docs/file/${f.id}?size=thumb`} alt="" loading="lazy" className="max-h-14 max-w-14 object-contain" style={f.rotation ? { transform: `rotate(${f.rotation}deg)` } : undefined} />
+                          <img src={`/api/docs/file/${f.id}?size=thumb`} alt="" loading="lazy" className="max-h-14 max-w-14 object-contain" style={turnOf(f) ? { transform: `rotate(${turnOf(f)}deg)` } : undefined} />
                         </button>
                       </li>
                     ))}
@@ -89,6 +93,7 @@ export function PaperViewer({ open, onOpenChange, title, description, files, int
               )}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                 <span className="min-w-0 flex-1 text-muted-foreground"><span className="block truncate">{active.name}</span><span className="block text-xs">{active.uploadedBy ? <>Uploaded by <b className="font-medium text-foreground">{active.uploadedBy}</b></> : "From the Drive folder"} · {new Date(active.addedAt).toLocaleString("en-PH", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" })}</span></span>
+                <button type="button" onClick={() => turn(active)} className="inline-flex items-center gap-1.5 underline-offset-2 hover:underline" title="Turn the photo a quarter to the right. It is saved for everyone; the file in Drive is not changed."><RotateCw className="size-4" aria-hidden /> Turn</button>
                 <a href={`/api/docs/file/${active.id}?download=1`} download className="inline-flex items-center gap-1.5 underline-offset-2 hover:underline"><Download className="size-4" aria-hidden /> Download</a>
                 {active.url && <a href={active.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 underline-offset-2 hover:underline"><ExternalLink className="size-4" aria-hidden /> Open in Drive</a>}
               </div>

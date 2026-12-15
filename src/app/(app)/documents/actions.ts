@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireModule, requireModuleFor, requireAdmin, requireAnyModule } from "@/lib/auth";
 import { approvesOut, isAdmin, movesToSold, type Role } from "@/lib/roles";
 import { deleteArchiveFile } from "@/lib/docs/archive";
-import { removeFile, resetFile, editReading, reviewFlag, chooseFolder, defaultDocsDeps, docsErrorText, linkFolder, previewCarFolder, type FolderPreview, moveToSold, readPending, refreshFolders, scanFolder, setCase, setFileTypes, type MoveResult, type ReadProgress } from "@/lib/docs/service";
+import { removeFile, resetFile, turnFile, editReading, reviewFlag, chooseFolder, defaultDocsDeps, docsErrorText, linkFolder, previewCarFolder, type FolderPreview, moveToSold, readPending, refreshFolders, scanFolder, setCase, setFileTypes, type MoveResult, type ReadProgress } from "@/lib/docs/service";
 import { CASES, CHOOSABLE, type CaseType, type DocType } from "@/lib/docs/types";
 import { readerMode, scheduleScan, startBotScan } from "@/lib/docs/bot-scan";
 import { approveStage, loadStageApprovals, withdrawStage } from "@/lib/docs/stage-approval";
@@ -186,6 +186,18 @@ export async function removeFileAction(fileId: string): Promise<Done> {
     const r = await removeFile(id.data, user.id, undefined, afterApproval ? { afterApproval: true } : {});
     revalidatePath("/documents", "layout");
     return { ok: true as const, message: `${r.name} was removed. It is in the Drive trash for 30 days.` };
+  }, (message) => ({ ok: false as const, message }));
+}
+
+/** Turn a photo the bot left upside down or sideways. Only how it is shown changes, so it is allowed after the approval too. */
+export async function turnFileAction(fileId: string, rotation: number): Promise<Done> {
+  const user = await requireFileModule(fileId);
+  const id = z.uuid().safeParse(fileId);
+  if (!id.success || ![0, 90, 180, 270].includes(rotation)) return { ok: false, message: "Bad request." };
+  return guard<Done>(async () => {
+    await turnFile(id.data, rotation as 0 | 90 | 180 | 270, user.id);
+    revalidatePath("/documents", "layout");
+    return { ok: true as const, message: "Turned. It shows this way for everyone." };
   }, (message) => ({ ok: false as const, message }));
 }
 
