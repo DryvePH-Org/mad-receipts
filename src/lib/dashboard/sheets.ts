@@ -145,6 +145,12 @@ export async function privateTabs(sheetId: string): Promise<{ name: string; gid:
 
 /** Every cell of one tab of a private sheet, as the sheet shows it (rows are cut after their last filled cell). */
 export async function privateRows(sheetId: string, tab: string): Promise<string[][]> {
-  try { return await appsScriptCall<string[][]>("sheets.get", { spreadsheetId: sheetId, range: `'${tab.replace(/'/g, "''")}'` }); }
+  let got: unknown;
+  try { got = await appsScriptCall<unknown>("sheets.get", { spreadsheetId: sheetId, range: `'${tab.replace(/'/g, "''")}'` }); }
   catch (e) { throw new SheetError(`Could not read the tab "${tab}" through the Google Apps Script bridge: ${e instanceof Error ? e.message : "unknown"}.`); }
+  if (!isTable(got)) throw new SheetError(`Could not read the tab "${tab}": the Google Apps Script bridge answered something that is not a table. Try again in a moment.`);
+  return got;
 }
+
+/** Rows of cells, as the parsers need them: a bridge that answers text or an error page for a moment must not reach a parser (15 Dec 2026: it stopped a whole dashboard). */
+export const isTable = (v: unknown): v is string[][] => Array.isArray(v) && v.every(Array.isArray);

@@ -54,6 +54,27 @@ describe("reading the sheets safely", () => {
     const { listTabInfo } = await import("@/lib/dashboard/sheets");
     await expect(listTabInfo("sheetE")).rejects.toThrow(/far more data/);
   });
+
+  it("reports a private tab the bridge answers with text instead of rows, and never hands it to a parser", async () => {
+    vi.stubEnv("APPS_SCRIPT_URL", "https://bridge.test/exec"); vi.stubEnv("APPS_SCRIPT_SECRET", "s"); vi.stubEnv("DASHBOARD_PRIVATE_SHEETS", "sheetP");
+    const reply = (data: unknown) => new Response(JSON.stringify({ ok: true, data }), { status: 200 });
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) => {
+      const req = JSON.parse(init.body) as { action: string; range?: string; tabs?: string[] };
+      if (req.action === "sheets.tabs") return reply([{ name: "A", gid: "1" }, { name: "B", gid: "2" }]);
+      if (req.action === "sheets.getMany") return reply(req.tabs!.map((tab) => (tab === "B" ? { tab, rows: "<html>busy</html>" } : { tab, rows: [["x"], ["1"]] })));
+      return reply(req.range === "'B'" ? "<html>busy</html>" : [["x"], ["1"]]);
+    }));
+    try {
+      const { readTabs } = await import("@/lib/dashboard/sheets");
+      const r = await readTabs("sheetP", ["A", "B"]);
+      expect(r.tabs).toEqual([{ tab: "A", rows: [["x"], ["1"]] }]);
+      expect(r.notes.failed).toEqual(["B"]);
+      const { readTabsAtOnce } = await import("@/lib/dashboard/fast-copy");
+      const many = await readTabsAtOnce("sheetP", ["A", "B"]);
+      expect(many.get("A")?.rows).toEqual([["x"], ["1"]]);
+      expect(many.get("B")?.error).toMatch(/not a table/);
+    } finally { vi.unstubAllEnvs(); }
+  });
 });
 
 describe("the new year", () => {

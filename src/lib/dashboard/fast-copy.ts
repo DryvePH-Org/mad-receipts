@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { appsScriptCall } from "@/lib/google/apps-script";
-import { isPrivateSheet, loadRows } from "./sheets";
+import { isPrivateSheet, isTable, loadRows } from "./sheets";
 
 // What the copy buttons share (Buy, Sell and Payments): read several tabs at once, skip a tab that has not changed, and replace a tab's rows in one step.
 
@@ -30,7 +30,7 @@ export async function readTabsAtOnce(sheetId: string, tabs: string[], opts: { co
   if (isPrivateSheet(sheetId)) {
     try {
       const got = await twice(() => appsScriptCall<{ tab: string; rows?: string[][]; colors?: string[]; error?: string }[]>("sheets.getMany", { spreadsheetId: sheetId, tabs, ...(opts.colors ? { colors: true } : {}) }));
-      for (const g of got) out.set(g.tab, g.rows ? { rows: g.rows, colors: g.colors } : { error: g.error ?? "could not be read" });
+      for (const g of got) out.set(g.tab, isTable(g.rows) ? { rows: g.rows, colors: g.colors } : { error: g.error ?? "the bridge answered something that is not a table" });
       if (tabs.every((t) => out.has(t))) return out;
     } catch (e) {
       if (!/unknown action/i.test(e instanceof Error ? e.message : "")) { for (const t of tabs) out.set(t, { error: e instanceof Error ? e.message : "could not be read" }); return out; }
