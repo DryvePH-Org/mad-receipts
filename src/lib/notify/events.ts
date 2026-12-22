@@ -3,7 +3,10 @@ import { pesos } from "@/lib/deals";
 import { dealStatusKey } from "@/lib/deal/status";
 import { manilaToday } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { appUrl, nameOf, tell } from "./index";
+import { pricingNoticeText, type PricingCar } from "@/lib/cars/pricing-notice";
+import { docsDb } from "@/lib/docsbible/review-server";
+import { createTelegramClient } from "@/lib/telegram";
+import { appUrl, isTestMessage, nameOf, tell } from "./index";
 
 // The messages that go out the moment something happens. Each one only reads what it needs and never throws.
 
@@ -64,8 +67,31 @@ export async function voidedOrCancelled(kind: "void" | "cancel", actorId: string
 
 export const userChanged = (actorId: string, text: string) => nameOf(actorId).then((who) => tell({ category: "user_change", except: actorId, text: `👤 ${text}\nBy ${who}.` }));
 
-/** A new car was added in MAD: Documentation hears it, unless they added it themselves. */
-export const carAdded = async (plate: string, name: string, actorId: string) => tell({ category: "car_added", except: actorId, text: `🚗 New car added by ${await nameOf(actorId)}\n${name} (${plate})\n${appUrl(`/documents/${plate}`)}` });
+/** A new car was added in MAD: Documentation hears it, unless they added it themselves, and the pricing group is told it waits for a price. */
+export const carAdded = async (plate: string, name: string, actorId: string) => {
+  const who = await nameOf(actorId);
+  await Promise.allSettled([
+    tell({ category: "car_added", except: actorId, text: `🚗 New car added by ${who}\n${name} (${plate})\n${appUrl(`/documents/${plate}`)}` }),
+    newCarForPricing(plate),
+  ]);
+};
+
+/**
+ * The pricing group (TELEGRAM_PRICING_CHAT_ID, sent by the MAD bot TELEGRAM_BOT_TOKEN) hears that a new car waits in "New cars to price", with its
+ * short details. Not set: nothing is sent. A browser test's made-up car is not posted. Never throws.
+ */
+export async function newCarForPricing(plate: string): Promise<void> {
+  const chat = process.env.TELEGRAM_PRICING_CHAT_ID;
+  if (!chat) return;
+  try {
+    const { data } = await docsDb().from("docs_units").select("plate_no, plate_display, year_model, make, model_variant, color, trans, fuel, mileage")
+      .eq("plate_no", plate).eq("in_stock", true).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!data) return;
+    const text = pricingNoticeText(data as PricingCar);
+    if (isTestMessage(text)) return;
+    await createTelegramClient(chat).sendMessage(text);
+  } catch (e) { console.warn(`[notify] pricing group: ${e instanceof Error ? e.message : "unknown"}`); }
+}
 
 /** Sales put sold papers on a car: Documentation hears it once an hour per car, not once per photo. */
 export const soldPapersAdded = async (plate: string, name: string, actorId: string) => tell({ category: "sold_papers_added", except: actorId, dedupe: `sold-added:${plate}:${new Date().toISOString().slice(0, 13)}`, text: `📷 Sold papers added by ${await nameOf(actorId)}\n${name} (${plate})\n${appUrl(`/documents/${plate}`)}` });
